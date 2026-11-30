@@ -95,6 +95,28 @@ function pbKitServeLigacao(kit, ligacao) {
   return !String(inversor?.ficha?.rede || '').startsWith('tri');
 }
 
+// Quantas placas de um módulo UM inversor aceita, conferido na distribuidora
+// (ficha.faixa_placas = { <id do módulo>: [mín, máx] }; [0, 0] = não aceita esse módulo).
+// O limite é por placa e muda com o módulo (corrente/tensão), por isso não sai do kWp.
+// null = sem faixa conferida pra esse par (vale a regra antiga).
+function pbFaixaPlacas(inversorId, moduloId) {
+  const inv = _catalogoDistrib.equipamentos.find((e) => String(e.id) === String(inversorId));
+  const f = inv?.ficha?.faixa_placas?.[String(moduloId)];
+  if (!Array.isArray(f) || f.length !== 2) return null;
+  const [min, max] = f.map(Number);
+  return Number.isFinite(min) && Number.isFinite(max) ? [min, max] : null;
+}
+
+// Kit pronto (lista/campanha): as placas por inversor cabem na faixa da distribuidora?
+// Sem vínculo técnico ou sem faixa conferida, não bloqueia.
+function pbKitDentroDaFaixa(kit) {
+  const placas = Number(kit?.modulo_qtd), invs = Number(kit?.inversor_qtd);
+  if (!(placas > 0) || !(invs > 0) || !kit.modulo_id || !kit.inversor_id) return true;
+  const f = pbFaixaPlacas(kit.inversor_id, kit.modulo_id);
+  if (!f) return true;
+  return f[1] > 0 && Math.floor(placas / invs) >= f[0] && Math.ceil(placas / invs) <= f[1];
+}
+
 // ---------- linha de kits: promocionais × catálogo completo ----------
 // Os promocionais são kits próprios (produtos.linha), com preço próprio: o
 // orçamento só mostra os da linha escolhida no seletor do topo.
@@ -403,6 +425,7 @@ function pbKitCompativel(kit) {
   if (!kit || kit.ativo === false) return false;
   if (!pbKitDaLinha(kit)) return false;
   if (kit._semEstrutura && pbLinhaAtual() === 'catalogo') return false;
+  if (!pbKitDentroDaFaixa(kit)) return false; // placas demais (ou de menos) pro inversor
   const f = _pbFornecimento;
   // Kit sem distribuidora marcada vale para a distribuidora escolhida quando
   // ela oferece o módulo e o inversor dele (conferido no fim).

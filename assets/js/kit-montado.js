@@ -148,10 +148,21 @@ function _kmDaFase(o) {
   return (o?.inversores || []).filter((i) => (_km.fase === 'tri' ? i.fase === 'tri' : i.fase !== 'tri'));
 }
 
-// Placas que o inversor aguenta com o módulo escolhido (faixa de potência DC da distribuidora).
+// Placas que UM inversor aguenta com o módulo escolhido. Primeiro a faixa por placa
+// conferida na distribuidora (ficha.faixa_placas, depende do módulo); sem ela, a faixa
+// de potência DC (kWp) que a distribuidora manda, convertida em placas.
+// [0, 0] = o inversor não aceita esse módulo.
 function _kmFaixa(inv, mod) {
+  const porPlaca = inv && mod && typeof pbFaixaPlacas === 'function' ? pbFaixaPlacas(inv.id, mod.id) : null;
+  if (porPlaca) return porPlaca;
   if (!inv?.faixa || !mod?.w) return null;
   return [Math.ceil(inv.faixa[0] * 1000 / mod.w), Math.floor(inv.faixa[1] * 1000 / mod.w)];
+}
+
+// "aguenta de 4 a 10" / "aguenta até 10" / "não aceita esse módulo"
+function _kmFaixaTxt(f) {
+  if (!(f[1] > 0)) return 'não aceita esse módulo';
+  return f[0] > 0 ? `aguenta de ${f[0]} a ${f[1]}` : `aguenta até ${f[1]}`;
 }
 
 // ---------- telhado ----------
@@ -242,9 +253,11 @@ function _kmAnalisar(o, mod) {
     const cada = pmin === pmax ? `${pmin} placas` : `${pmin} a ${pmax} placas`;
     const f = _kmFaixa(l.inv, mod);
     const fora = f && (pmin < f[0] || pmax > f[1]);
-    const faixa = f ? (f[0] > 0 ? ` · aguenta de ${f[0]} a ${f[1]}` : ` · aguenta até ${f[1]}`) : '';
+    const faixa = f ? ` · ${_kmFaixaTxt(f)}` : '';
     res.linhas[k] = { txt: `${l.qtd > 1 ? 'cada um com ' : 'com '}${cada}${faixa}`, cls: fora ? 'km-off' : ol > 135 ? 'km-alto' : 'km-ok' };
-    if (fora) res.erros.push(`${_kmNomeInv(l.inv)} fica com ${cada} e aguenta ${f[0] > 0 ? `de ${f[0]} a ${f[1]}` : `até ${f[1]}`}. Mude a quantidade ou o modelo.`);
+    if (fora) res.erros.push(f[1] > 0
+      ? `${_kmNomeInv(l.inv)} fica com ${cada} e ${_kmFaixaTxt(f)} desse módulo. Mude a quantidade ou o modelo.`
+      : `${_kmNomeInv(l.inv)} não aceita esse módulo na distribuidora. Troque o inversor ou o módulo.`);
   });
   res.resumo = `${un.length} inversor${un.length > 1 ? 'es' : ''} · ${_kmFmtKw(kwTot)} kW · overload ${ol}% · placas por inversor: ${un.map((u) => u.p).join(' + ')}`;
   if (!res.erros.length && ol > 135) res.avisos.push(`Overload de ${ol}%: dentro do limite da distribuidora, confira com a engenharia.`);
@@ -404,7 +417,7 @@ function kitMontadoListaHTML() {
   const servidor = calculo && _km.calc && _km.calcChave === _kmChave() && !_km.calc.ok ? (_km.calc.erros || []) : [];
   const opcaoInv = (i, l) => {
     const f = _kmFaixa(i, mod);
-    const info = i.fase === 'micro' ? `${i.porMicro || 4} placas por micro` : f ? (f[0] > 0 ? `aguenta ${f[0]} a ${f[1]} placas` : `aguenta até ${f[1]} placas`) : '';
+    const info = i.fase === 'micro' ? `${i.porMicro || 4} placas por micro` : f ? `${_kmFaixaTxt(f)} placas` : '';
     return `<option value="${escapeHTML(i.id)}" ${i.id === l.id ? 'selected' : ''}>${escapeHTML(_kmNomeInv(i))}${info ? ' · ' + info : ''}</option>`;
   };
   return `<div class="km-box">
