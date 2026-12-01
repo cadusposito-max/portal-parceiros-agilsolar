@@ -186,10 +186,31 @@
     if (M.tab === 'inicio' && M.view !== 'editor' && !M.painel) carregarPainel();
   }
 
+  // Miniaturas só quando chegam perto da tela, e os links em lote (CT.urls):
+  // a biblioteca tem centenas de itens e pedir tudo de uma vez travava.
+  let _obsImg = null;
   function preencherImagens(root) {
-    root.querySelectorAll('img[data-arq]').forEach((img) => {
-      CT.url(img.dataset.arq).then((u) => { if (u) img.src = u; }).catch(() => {});
-    });
+    const imgs = [...root.querySelectorAll('img[data-arq]')];
+    if (_obsImg) { _obsImg.disconnect(); _obsImg = null; }
+    if (!imgs.length) return;
+    const fila = new Set();
+    let timer = null;
+    const pedir = (img) => {
+      fila.add(img);
+      if (timer) return;
+      timer = setTimeout(async () => {
+        timer = null;
+        const lote = [...fila]; fila.clear();
+        let urls = {};
+        try { urls = await CT.urls(lote.map((i) => i.dataset.arq)); } catch (_) {}
+        lote.forEach((img) => { const u = urls[img.dataset.arq]; if (u) img.src = u; });
+      }, 50);
+    };
+    if (!('IntersectionObserver' in window)) { imgs.forEach(pedir); return; }
+    _obsImg = new IntersectionObserver((ents) => ents.forEach((e) => {
+      if (e.isIntersecting) { _obsImg.unobserve(e.target); pedir(e.target); }
+    }), { rootMargin: '800px 0px' });
+    imgs.forEach((img) => _obsImg.observe(img));
   }
 
   // ------------------------------------------------------------ biblioteca

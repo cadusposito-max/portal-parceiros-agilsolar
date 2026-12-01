@@ -99,10 +99,13 @@
   CT._arq = new Map();
   CT.arquivos = async (ids) => {
     const faltam = [...new Set((ids || []).filter((id) => id && !CT._arq.has(id)))];
-    if (faltam.length) {
-      const { data } = await sb().from('conteudo_arquivos').select('id, provedor, caminho, nome, mime, tamanho').in('id', faltam);
+    // Em lotes: com centenas de itens a lista de ids não cabe num endereço só (erro 400)
+    const lotes = [];
+    for (let i = 0; i < faltam.length; i += 150) lotes.push(faltam.slice(i, i + 150));
+    await Promise.all(lotes.map(async (lote) => {
+      const { data } = await sb().from('conteudo_arquivos').select('id, provedor, caminho, nome, mime, tamanho').in('id', lote);
       (data || []).forEach((a) => CT._arq.set(a.id, a));
-    }
+    }));
     return CT._arq;
   };
 
