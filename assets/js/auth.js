@@ -6,7 +6,7 @@
 const _BF_KEY_ATTEMPTS = 'bf_attempts';
 const _BF_KEY_UNTIL    = 'bf_until';
 const _RECOVERY_KEY_UNTIL = 'recovery_until';
-const RECOVERY_COOLDOWN_SECONDS = 45;
+const RECOVERY_COOLDOWN_SECONDS = 60; // o Supabase só aceita 1 código por e-mail a cada 60 s
 
 function _bfGetAttempts() { return parseInt(sessionStorage.getItem(_BF_KEY_ATTEMPTS) || '0', 10); }
 function _bfSetAttempts(n) { sessionStorage.setItem(_BF_KEY_ATTEMPTS, String(n)); }
@@ -689,107 +689,359 @@ async function _finishLogin(user, email) {
   if (typeof captureEvent === 'function') captureEvent('login_success', { source: 'portal' });
 }
 
-// --- Exibir tela de reset de senha ---
-function showPasswordResetForm() {
+// --- Esqueci a senha: e-mail → código de 6 números → senha nova ---
+// Tudo dentro do cartão do login (#fp-step). O Supabase exige o Turnstile no
+// pedido do código (/recover), então cada etapa que envia e-mail tem o próprio
+// widget (render explícito, token separado do login). O código chega pelo
+// modelo "Reset password" do Supabase ({{ .Token }}) e é conferido com
+// verifyOtp(type 'recovery'), que abre uma sessão de recuperação. O link antigo
+// do e-mail (#type=recovery / PASSWORD_RECOVERY) cai direto na etapa 3.
+const FP_OTP_LEN = 6;
+const _FP_KEY_EMAIL = 'recovery_email';
+const _fp = { email: '', widgets: {}, tokens: {}, timer: null, mfaFactorId: null, ocupado: false };
+
+function _fpEl(id) { return document.getElementById(id); }
+
+function _fpErro(n, msg, ok) {
+  const el = _fpEl('fp-err-' + n);
+  if (!el) return;
+  el.textContent = msg || '';
+  el.classList.toggle('fp-info', !!ok);
+  el.classList.toggle('hidden', !msg);
+}
+
+function _fpBotao(id, ocupado, texto) {
+  const btn = _fpEl(id);
+  if (!btn) return;
+  if (!btn.dataset.txt) btn.dataset.txt = btn.textContent;
+  btn.disabled = ocupado;
+  btn.textContent = ocupado ? texto : btn.dataset.txt;
+}
+
+// Turnstile da etapa n (1 = pedir código, 2 = reenviar). Renderiza uma vez só;
+// se o script da Cloudflare ainda não carregou, tenta de novo em seguida.
+function _fpCaptcha(n, tentativa = 0) {
+  const box = _fpEl('fp-captcha-' + n);
+  if (!box || _fp.widgets[n] !== undefined) return;
+  if (typeof window.turnstile === 'undefined' || typeof window.turnstile.render !== 'function') {
+    if (tentativa < 40) setTimeout(() => _fpCaptcha(n, tentativa + 1), 250);
+    return;
+  }
+  const escuro = document.documentElement.getAttribute('data-theme') === 'dark';
+  try {
+    _fp.widgets[n] = window.turnstile.render(box, {
+      sitekey: TURNSTILE_SITE_KEY,
+      theme: escuro ? 'dark' : 'light',
+      language: 'pt-br',
+      callback: (t) => { _fp.tokens[n] = t; },
+      'expired-callback': () => { _fp.tokens[n] = null; },
+      'error-callback': () => {
+        _fp.tokens[n] = null;
+        _fpErro(n, 'A verificação de segurança falhou. Recarregue a página e tente de novo.');
+      },
+    });
+  } catch (_) { /* widget já existe nesse lugar */ }
+}
+
+function _fpCaptchaReset(n) {
+  _fp.tokens[n] = null;
+  try { if (_fp.widgets[n] !== undefined) window.turnstile.reset(_fp.widgets[n]); } catch (_) {}
+}
+
+function _fpIr(n) {
+  [1, 2, 3, 4].forEach(i => { const p = _fpEl('fp-p' + i); if (p) p.classList.toggle('hidden', i !== n); });
+  document.querySelectorAll('#fp-step .fp-barra i').forEach((b, i) => b.classList.toggle('on', i < Math.min(n, 3)));
+  if (n === 1) { _fpCaptcha(1); setTimeout(() => _fpEl('fp-email')?.focus(), 60); }
+  if (n === 2) setTimeout(() => _fpOtpInputs()[0]?.focus(), 60);
+  if (n === 3) setTimeout(() => _fpEl('fp-senha')?.focus(), 60);
+  queueAuthLucideCreateIcons();
+}
+
+function _fpAbrir(n) {
   endBootResume();
-  document.getElementById('login-screen').classList.add('hidden');
-  document.getElementById('splash-screen').classList.add('hidden');
-  document.getElementById('app-content').classList.add('hidden');
-  const el = document.getElementById('reset-password-screen');
-  if (el) el.classList.remove('hidden');
-  queueAuthLucideCreateIcons();
+  ['splash-screen', 'app-content', 'login-form', 'mfa-step', 'login-error'].forEach(id => _fpEl(id)?.classList.add('hidden'));
+  const scr = _fpEl('login-screen');
+  if (scr) scr.classList.remove('hidden', 'opacity-0');
+  _fpEl('fp-step')?.classList.remove('hidden');
+  _fpOtpMontar();
+  _fpIr(n);
 }
 
-// --- Handler do formulário de nova senha ---
-document.getElementById('reset-password-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const newPass     = document.getElementById('reset-new-password').value;
-  const confirmPass = document.getElementById('reset-confirm-password').value;
-  const errorEl     = document.getElementById('reset-password-error');
-  const btn         = document.getElementById('btn-submit-reset');
+// Botão "Esqueci a senha" do login
+function handleForgotPassword() {
+  const doLogin = (_fpEl('login-email')?.value || '').trim();
+  const emailBox = _fpEl('fp-email');
+  if (emailBox) emailBox.value = doLogin || _fp.email || '';
+  [1, 2, 3].forEach(i => _fpErro(i, ''));
+  _fpAbrir(1);
+}
 
-  errorEl.classList.add('hidden');
+// Link de recuperação (e-mail antigo) ou PASSWORD_RECOVERY do verifyOtp.
+// Pode rodar dentro do onAuthStateChange: chamada de Auth fica pra depois
+// (aguardar o supabase-js dentro do próprio callback dele trava).
+function showPasswordResetForm() {
+  _fpAbrir(3);
+  setTimeout(() => { _fpPrepararSenha(); }, 0);
+}
 
-  if (newPass.length < 6) {
-    errorEl.textContent = 'A senha deve ter pelo menos 6 caracteres.';
-    errorEl.classList.remove('hidden');
-    return;
-  }
-  if (newPass !== confirmPass) {
-    errorEl.textContent = 'As senhas não coincidem.';
-    errorEl.classList.remove('hidden');
-    return;
-  }
+function fpFechar() {
+  clearInterval(_fp.timer);
+  _fpEl('fp-step')?.classList.add('hidden');
+  _fpEl('login-form')?.classList.remove('hidden');
+  const email = (_fpEl('fp-email')?.value || '').trim();
+  if (email && _fpEl('login-email')) _fpEl('login-email').value = email;
+}
 
-  btn.innerHTML = `<i data-lucide="loader-2" class="w-5 h-5 animate-spin"></i> SALVANDO...`;
-  btn.disabled  = true;
-  queueAuthLucideCreateIcons();
+function fpTrocarEmail() {
+  clearInterval(_fp.timer);
+  _fpErro(1, '');
+  _fpIr(1);
+}
 
-  const { error } = await supabaseClient.auth.updateUser({ password: newPass });
+function _fpMascara(email) {
+  const [u, d] = String(email).split('@');
+  if (!d) return email;
+  return (u.length > 3 ? u.slice(0, 3) : u.slice(0, 1)) + '•••••@' + d;
+}
 
-  btn.disabled  = false;
-  btn.innerHTML = `<i data-lucide="check" class="w-5 h-5 stroke-[3px]"></i> <span>SALVAR NOVA SENHA</span>`;
-  queueAuthLucideCreateIcons();
+function _fpMsgEnvio(error) {
+  const c = String(error?.code || '');
+  if (c === 'over_email_send_rate_limit' || error?.status === 429) return 'Muitos pedidos seguidos. Espere um minuto e tente de novo.';
+  if (c === 'captcha_failed') return 'A verificação de segurança venceu. Confirme de novo e toque em enviar.';
+  return 'Não deu pra enviar o código agora. Tente de novo em instantes.';
+}
 
-  if (error) {
-    errorEl.textContent = 'Nao foi possivel salvar a nova senha. Tente novamente.';
-    errorEl.classList.remove('hidden');
-  } else {
-    await supabaseClient.auth.signOut();
-    if (typeof resetUser === 'function') resetUser();
-    _isPasswordRecovery = false;
-    // limpa o hash da URL sem recarregar a página
-    history.replaceState(null, '', window.location.pathname);
-    document.getElementById('reset-password-screen').classList.add('hidden');
-    document.getElementById('login-screen').classList.remove('hidden');
-    const loginErrorEl = document.getElementById('login-error');
-    loginErrorEl.textContent     = '✓ Senha atualizada com sucesso! Faça login com sua nova senha.';
-    loginErrorEl.style.color     = '#22c55e';
-    loginErrorEl.style.borderColor = 'rgba(34,197,94,0.3)';
-    loginErrorEl.style.background  = 'rgba(34,197,94,0.08)';
-    loginErrorEl.classList.remove('hidden');
-  }
-});
+async function fpEnviarCodigo(reenvio = false) {
+  if (_fp.ocupado) return;
+  const n = reenvio ? 2 : 1;
+  const email = reenvio ? _fp.email : (_fpEl('fp-email')?.value || '').trim().toLowerCase();
+  _fpErro(n, '');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { _fpErro(1, 'Digite um e-mail válido.'); return; }
 
-// --- Recuperação de senha ---
-async function handleForgotPassword() {
-  const email = document.getElementById('login-email').value.trim();
-  const errorEl = document.getElementById('login-error');
-  const btnForgot = document.getElementById('btn-forgot-password');
-  const recoveryUntil = _recoveryGetUntil();
-
-  if (recoveryUntil && Date.now() < recoveryUntil) {
-    const waitSeconds = Math.ceil((recoveryUntil - Date.now()) / 1000);
-    errorEl.innerText = `Aguarde ${waitSeconds}s antes de solicitar outro reset.`;
-    errorEl.classList.remove('hidden');
+  // Mesmo e-mail dentro do minuto de espera: o código anterior ainda vale.
+  const espera = _recoveryGetUntil() - Date.now();
+  if (!reenvio && espera > 0 && sessionStorage.getItem(_FP_KEY_EMAIL) === email) {
+    _fp.email = email;
+    _fpEl('fp-email-mask').textContent = _fpMascara(email);
+    _fpIr(2);
+    _fpContagem();
+    _fpErro(2, 'O código já foi enviado. Confira o e-mail.', true);
     return;
   }
 
-  if (!email) {
-    errorEl.innerText = 'Insira seu e-mail no campo acima para recuperar a senha.';
-    errorEl.classList.remove('hidden');
-    return;
-  }
+  const captchaToken = _fp.tokens[n];
+  if (!captchaToken) { _fpCaptcha(n); _fpErro(n, 'Espere a verificação de segurança concluir e toque de novo.'); return; }
+  _fp.tokens[n] = null; // token é de uso único
 
-  btnForgot.innerText  = 'ENVIANDO...';
-  btnForgot.disabled   = true;
-  errorEl.classList.add('hidden');
-  _recoverySetUntil(Date.now() + (RECOVERY_COOLDOWN_SECONDS * 1000));
-
+  _fp.ocupado = true;
+  _fpBotao(reenvio ? 'fp-btn-reenviar' : 'fp-btn-1', true, 'Enviando…');
   const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
-    redirectTo: window.location.origin + window.location.pathname
+    captchaToken,
+    redirectTo: window.location.origin + window.location.pathname,
   });
+  _fp.ocupado = false;
+  _fpBotao(reenvio ? 'fp-btn-reenviar' : 'fp-btn-1', false);
+  _fpCaptchaReset(n);
 
-  btnForgot.disabled = false;
-  if (error) {
-    btnForgot.innerText = 'ESQUECI A SENHA';
-    errorEl.innerText   = 'Erro ao enviar e-mail. Verifique o endereço e tente novamente.';
-    errorEl.classList.remove('hidden');
-  } else {
-    btnForgot.innerText = '✓ E-MAIL ENVIADO!';
-    setTimeout(() => { btnForgot.innerText = 'ESQUECI A SENHA'; }, 6000);
+  if (error) { _fpErro(n, _fpMsgEnvio(error)); return; }
+
+  _fp.email = email;
+  sessionStorage.setItem(_FP_KEY_EMAIL, email);
+  _recoverySetUntil(Date.now() + RECOVERY_COOLDOWN_SECONDS * 1000);
+  _fpEl('fp-email-mask').textContent = _fpMascara(email);
+  _fpOtpLimpar();
+  _fpIr(2);
+  _fpContagem();
+  if (reenvio) _fpErro(2, 'Código novo enviado. Use o do e-mail mais recente.', true);
+}
+
+// "Reenviar em 0:58" → depois do minuto, aparece a verificação + botão.
+function _fpContagem() {
+  clearInterval(_fp.timer);
+  const alvo = _fpEl('fp-reenviar');
+  const cap = _fpEl('fp-captcha-2');
+  if (!alvo) return;
+  cap?.classList.add('hidden');
+  const pinta = () => {
+    const s = Math.ceil((_recoveryGetUntil() - Date.now()) / 1000);
+    if (s > 0) { alvo.textContent = 'Reenviar em 0:' + String(s).padStart(2, '0'); return; }
+    clearInterval(_fp.timer);
+    alvo.innerHTML = '<button type="button" id="fp-btn-reenviar" class="fp-lk" onclick="fpEnviarCodigo(true)">Reenviar código</button>';
+    cap?.classList.remove('hidden');
+    _fpCaptcha(2);
+  };
+  pinta();
+  _fp.timer = setInterval(pinta, 1000);
+}
+
+function _fpOtpInputs() { return Array.from(document.querySelectorAll('#fp-otp input')); }
+function _fpOtpLimpar() { _fpOtpInputs().forEach(i => { i.value = ''; }); }
+
+function _fpOtpPreencher(digitos, de = 0) {
+  const ins = _fpOtpInputs();
+  String(digitos).replace(/\D/g, '').slice(0, FP_OTP_LEN - de).split('').forEach((d, k) => { ins[de + k].value = d; });
+  const prox = ins.find(i => !i.value);
+  (prox || ins[ins.length - 1]).focus();
+  if (!prox) fpConfirmarCodigo();
+}
+
+function _fpOtpMontar() {
+  const box = _fpEl('fp-otp');
+  if (!box || box.childElementCount) return;
+  for (let i = 0; i < FP_OTP_LEN; i++) {
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.inputMode = 'numeric';
+    inp.autocomplete = i === 0 ? 'one-time-code' : 'off';
+    inp.setAttribute('aria-label', `Número ${i + 1} do código`);
+    inp.addEventListener('input', () => {
+      _fpErro(2, '');
+      const v = inp.value.replace(/\D/g, '');
+      if (v.length > 1) { inp.value = ''; _fpOtpPreencher(v, i); return; } // autopreencher do celular
+      inp.value = v;
+      if (v) _fpOtpPreencher('', Math.min(i + 1, FP_OTP_LEN - 1));
+    });
+    inp.addEventListener('keydown', (ev) => {
+      const ins = _fpOtpInputs();
+      if (ev.key === 'Backspace' && !inp.value && ins[i - 1]) { ins[i - 1].value = ''; ins[i - 1].focus(); ev.preventDefault(); }
+      if (ev.key === 'ArrowLeft' && ins[i - 1]) ins[i - 1].focus();
+      if (ev.key === 'ArrowRight' && ins[i + 1]) ins[i + 1].focus();
+    });
+    inp.addEventListener('paste', (ev) => {
+      const t = (ev.clipboardData || window.clipboardData)?.getData('text') || '';
+      if (!/\d/.test(t)) return;
+      ev.preventDefault();
+      _fpOtpPreencher(t, 0);
+    });
+    inp.addEventListener('focus', () => inp.select());
+    box.appendChild(inp);
   }
 }
+
+async function fpConfirmarCodigo() {
+  if (_fp.ocupado) return;
+  const code = _fpOtpInputs().map(i => i.value).join('');
+  if (code.length < FP_OTP_LEN) { _fpErro(2, `Digite os ${FP_OTP_LEN} números do e-mail.`); return; }
+  if (!_fp.email) { _fpErro(2, 'Digite o e-mail de novo e peça um código.'); return; }
+
+  _fp.ocupado = true;
+  _fpBotao('fp-btn-2', true, 'Conferindo…');
+  _isPasswordRecovery = true; // a sessão que abre agora é de recuperação, não login comum
+  const { data, error } = await supabaseClient.auth.verifyOtp({ email: _fp.email, token: code, type: 'recovery' });
+  _fp.ocupado = false;
+  _fpBotao('fp-btn-2', false);
+
+  if (error || !data?.session) {
+    _isPasswordRecovery = false;
+    _fpOtpLimpar();
+    _fpOtpInputs()[0]?.focus();
+    _fpErro(2, 'Código errado ou vencido. Confira o e-mail mais recente.');
+    return;
+  }
+  clearInterval(_fp.timer);
+  sessionStorage.removeItem(_FP_KEY_EMAIL);
+  _fpIr(3);
+  await _fpPrepararSenha();
+}
+
+// Conta com 2FA: a sessão de recuperação nasce em aal1 e o Supabase pede aal2
+// pra trocar a senha — o código do app entra junto, na mesma etapa.
+async function _fpPrepararSenha() {
+  _fp.mfaFactorId = null;
+  try {
+    const { data: aal } = await supabaseClient.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (aal?.currentLevel === 'aal1' && aal?.nextLevel === 'aal2') {
+      const { data: f } = await supabaseClient.auth.mfa.listFactors();
+      const totp = f?.totp?.find(x => x.status === 'verified');
+      if (totp) _fp.mfaFactorId = totp.id;
+    }
+  } catch (_) { /* sem 2FA */ }
+  _fpEl('fp-mfa-box')?.classList.toggle('hidden', !_fp.mfaFactorId);
+}
+
+function _fpSenhaRegras(s) { return { tam: s.length >= 8, mix: /[a-zA-ZÀ-ÿ]/.test(s) && /\d/.test(s) }; }
+
+function fpChecarSenha() {
+  const r = _fpSenhaRegras(_fpEl('fp-senha')?.value || '');
+  _fpEl('fp-req-tam')?.classList.toggle('ok', r.tam);
+  _fpEl('fp-req-mix')?.classList.toggle('ok', r.mix);
+  _fpErro(3, '');
+}
+
+function _fpMsgSenha(error) {
+  const c = String(error?.code || '');
+  if (c === 'same_password') return 'A senha nova tem que ser diferente da antiga.';
+  if (c === 'weak_password') return 'Essa senha é fraca demais. Use mais caracteres, misturando letras e números.';
+  if (c === 'insufficient_aal') return 'Sua conta tem verificação em 2 etapas: digite o código do app autenticador.';
+  if (c === 'session_not_found' || c === 'session_expired' || error?.status === 401) return 'O código venceu. Volte pro login e peça um novo.';
+  return 'Não deu pra salvar a senha. Tente de novo.';
+}
+
+async function fpSalvarSenha() {
+  if (_fp.ocupado) return;
+  const s1 = _fpEl('fp-senha')?.value || '';
+  const s2 = _fpEl('fp-senha2')?.value || '';
+  const r = _fpSenhaRegras(s1);
+  if (!r.tam || !r.mix) { _fpErro(3, 'A senha precisa de 8 caracteres, com letras e números.'); return; }
+  if (s1 !== s2) { _fpErro(3, 'As duas senhas não estão iguais.'); return; }
+  const mfaCode = (_fpEl('fp-mfa')?.value || '').replace(/\D/g, '');
+  if (_fp.mfaFactorId && mfaCode.length !== 6) { _fpErro(3, 'Digite os 6 números do app autenticador.'); return; }
+
+  _fp.ocupado = true;
+  _fpBotao('fp-btn-3', true, 'Salvando…');
+  try {
+    if (_fp.mfaFactorId) {
+      const { error: me } = await supabaseClient.auth.mfa.challengeAndVerify({ factorId: _fp.mfaFactorId, code: mfaCode });
+      if (me) { _fpErro(3, 'Código do app autenticador errado. Confira e tente de novo.'); return; }
+    }
+    const { error } = await supabaseClient.auth.updateUser({ password: s1 });
+    if (error) { _fpErro(3, _fpMsgSenha(error)); return; }
+
+    // Quem tinha a senha antiga perde o acesso nos outros aparelhos.
+    try { await supabaseClient.auth.signOut({ scope: 'others' }); } catch (_) {}
+    if (/type=recovery|access_token=/.test(window.location.hash) || /[?&]code=/.test(window.location.search)) {
+      history.replaceState(null, '', window.location.pathname);
+    }
+    ['fp-senha', 'fp-senha2', 'fp-mfa'].forEach(id => { const el = _fpEl(id); if (el) el.value = ''; });
+    fpChecarSenha();
+    _fpIr(4);
+  } finally {
+    _fp.ocupado = false;
+    _fpBotao('fp-btn-3', false);
+  }
+}
+
+async function fpEntrar() {
+  if (_fp.ocupado) return;
+  _fp.ocupado = true;
+  _fpBotao('fp-btn-4', true, 'Entrando…');
+  try {
+    const { data } = await supabaseClient.auth.getUser();
+    const user = data?.user;
+    if (!user) { fpFechar(); return; }
+    _isPasswordRecovery = false;
+    _bfClear();
+    state.currentUser = user;
+    await _finishLogin(user, user.email || '');
+    // Atrás da tela da plataforma: deixa o login pronto pra um próximo uso.
+    _fpEl('fp-step')?.classList.add('hidden');
+    _fpEl('login-form')?.classList.remove('hidden');
+    _fpIr(1);
+  } finally {
+    _fp.ocupado = false;
+    _fpBotao('fp-btn-4', false);
+  }
+}
+
+(function _fpLigar() {
+  const on = (id, fn) => { const f = _fpEl(id); if (f) f.addEventListener('submit', (e) => { e.preventDefault(); fn(); }); };
+  on('fp-p1', () => fpEnviarCodigo(false));
+  on('fp-p2', fpConfirmarCodigo);
+  on('fp-p3', fpSalvarSenha);
+  _fpEl('fp-senha')?.addEventListener('input', fpChecarSenha);
+  _fpEl('fp-senha2')?.addEventListener('input', () => _fpErro(3, ''));
+  _fpEl('fp-mfa')?.addEventListener('input', () => _fpErro(3, ''));
+})();
 
 async function fetchProfile() {
   const uid = state.currentUser?.id;
