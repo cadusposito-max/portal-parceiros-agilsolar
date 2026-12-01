@@ -659,13 +659,14 @@ function renderCrm360() {
   if (newScroll && keepY) newScroll.scrollTop = keepY;
 }
 
-// Dados pessoais usados no contrato/procuração — só aparecem para a Matriz.
+// Gerar contrato/procuração: só gestor/admin (botão "Documentos").
 function _crm360DocsAtivo() {
   return typeof canGerarDocumentos === 'function' && canGerarDocumentos();
 }
 
+// Dados pessoais do cliente (RG, estado civil, representante…): qualquer um que
+// abre a ficha preenche — o vendedor cadastra, o gestor só gera o contrato.
 function crm360CamposDocumentosHTML(client) {
-  if (!_crm360DocsAtivo()) return '';
   const opt = (valor, lista) => lista.map(([v, l]) => `<option value="${v}" ${String(valor || '') === v ? 'selected' : ''}>${l}</option>`).join('');
   return `
     ${crm360Field('Complemento', `<input id="crm360-complemento" value="${escapeHTML(client.complemento || '')}" class="crm360-input">`)}
@@ -695,7 +696,6 @@ function _crm360EhCnpj(valor) {
 // o mesmo lugar que o modal de contrato/procuração lê (não precisa digitar de novo lá).
 // Só aparece com CNPJ no documento (crm360AjustarTipoPessoa troca na hora).
 function crm360RepresentanteHTML(client, v2) {
-  if (!_crm360DocsAtivo()) return '';
   const rep = client.documentos_dados?.cliente?.representante || {};
   const opt = (valor, lista) => lista.map(([v, l]) => `<option value="${v}" ${String(valor || '') === v ? 'selected' : ''}>${l}</option>`).join('');
   const txt = (id, k, cls = '', ph = '') => `<input id="${id}" value="${escapeHTML(rep[k] || '')}" ${ph ? `placeholder="${ph}"` : ''} class="crm360-input ${cls}">`;
