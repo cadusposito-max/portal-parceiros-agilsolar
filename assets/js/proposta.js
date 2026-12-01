@@ -105,6 +105,7 @@ function startCountdown(createdAt) {
 // ==========================================
 const CAMPANHA_CORES = {
   preto:   { c: '#141210', c2: '#1D1A16', ink: '#fff',    ac: '#FAA519', acink: '#2A1A00', tile: 'rgba(255,255,255,.08)', tileb: '#FFF3DC', brd: '#FAA519', part: '#FAA519' },
+  feirao:  { c: '#1A0D07', c2: '#3B1C0B', ink: '#fff',    ac: '#FF9A12', acink: '#2A1000', tile: 'rgba(255,255,255,.08)', tileb: '#FFF0DC', brd: '#FF8A0F', part: '#FF8A0F' },
   azul:    { c: '#0072AA', c2: '#008FD4', ink: '#fff',    ac: '#FAA519', acink: '#2A1A00', tile: 'rgba(255,255,255,.14)', tileb: '#E5F3FB', brd: '#008FD4', part: '#FFD58A' },
   laranja: { c: '#F59B0B', c2: '#FAA519', ink: '#2A1A00', ac: '#2A1A00', acink: '#FAA519', tile: 'rgba(0,0,0,.09)',       tileb: '#FFF3DC', brd: '#FAA519', part: '#FFFFFF' },
   verde:   { c: '#127A51', c2: '#1FA971', ink: '#fff',    ac: '#FFE08A', acink: '#0B3D28', tile: 'rgba(255,255,255,.14)', tileb: '#E3F6EE', brd: '#1FA971', part: '#FFE08A' },
@@ -130,23 +131,28 @@ function renderCampanha(c, waLink) {
   const visualB = c.visual === 'b';
   const etiqueta = esc(c.etiqueta || 'OFERTA');
 
-  // chave "Proposta inteira no tema" (só na cor Preto): página preta, laranja nos detalhes, capa com a etiqueta
-  const tema = cor === 'preto' && c.tema_proposta === true;
+  // chave "Proposta inteira no tema" (cores Preto e Feirão): página escura, laranja nos detalhes, capa com a etiqueta.
+  // Feirão = a Black com toque de feirão: brasa, laranja em fogo, letra condensada e faíscas subindo.
+  const feirao = cor === 'feirao';
+  const tema = (cor === 'preto' || feirao) && c.tema_proposta === true;
   if (tema) {
     const html = document.documentElement;
     html.classList.add('cp-tema', 'dark');
+    if (feirao) html.classList.add('cp-feirao');
     const topo = document.querySelector('.topo');
     if (topo && !topo.querySelector('.cp-capa-txt')) {
       const capa = document.createElement('div');
       capa.className = 'cp-capa-txt';
       capa.setAttribute('aria-hidden', 'true');
       capa.textContent = String(c.etiqueta || 'OFERTA').toUpperCase();
-      // a etiqueta ocupa a largura da capa: 27% p/ 5 letras, menor se for mais comprida
-      topo.style.setProperty('--cp-capa-fs', String(Math.min(27, 135 / Math.max(1, capa.textContent.length))));
+      // a etiqueta ocupa a largura da capa: 27% p/ 5 letras, menor se for mais comprida (no Feirão a letra é condensada: cabe mais)
+      const letras = Math.max(1, capa.textContent.length);
+      topo.style.setProperty('--cp-capa-fs', String(feirao ? Math.min(38, 225 / letras) : Math.min(27, 135 / letras)));
       topo.appendChild(capa); // embaixo do botão do PDF, dentro do fluxo da capa
     }
     const olho = document.getElementById('topo-olho');
     if (olho) olho.innerHTML = `<span class="cp-olho"><i></i>Proposta ${esc(c.nome || `${c.etiqueta || ''} Ágil Solar`)}</span>`;
+    if (feirao && !document.getElementById('cp-faiscas')) campanhaFaiscas();
     if (typeof renderGeracaoWeb === 'function') renderGeracaoWeb();
   }
 
@@ -192,6 +198,7 @@ function renderCampanha(c, waLink) {
       box.classList.toggle('fim', fim);
       const capaTxt = document.querySelector('.cp-capa-txt');
       if (capaTxt) capaTxt.classList.toggle('parado', fim);
+      if (fim) document.getElementById('cp-faiscas')?.remove(); // campanha acabou: o fogo apaga
 
       if (badge) {
         if (c.fita !== false) {
@@ -222,6 +229,18 @@ function renderCampanha(c, waLink) {
   if (!pintar()) {
     const timer = setInterval(() => { if (pintar()) clearInterval(timer); }, 1000);
   }
+}
+
+// Faíscas do tema Feirão: sobem devagar pela página inteira, atrás do conteúdo (só CSS anima).
+function campanhaFaiscas() {
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const r = () => Math.random();
+  const box = document.createElement('div');
+  box.id = 'cp-faiscas';
+  box.setAttribute('aria-hidden', 'true');
+  box.innerHTML = Array.from({ length: 22 }, () =>
+    `<i style="--x:${(r() * 100).toFixed(1)}%;--h:${(5 + r() * 8).toFixed(0)}px;--a:${(-30 + r() * 60).toFixed(0)}deg;--op:${(0.3 + r() * 0.5).toFixed(2)};--t:${(10 + r() * 10).toFixed(1)}s;--d:-${(r() * 20).toFixed(1)}s;--dx:${(-60 + r() * 120).toFixed(0)}px"></i>`).join('');
+  document.body.prepend(box);
 }
 
 // ==========================================

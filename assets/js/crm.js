@@ -1138,7 +1138,7 @@ function crmPropostaCampanha(propostaId) {
       `• O cliente vê ${((v) => (v.length > 1 ? `${v.slice(0, -1).join(', ')} e ${v[v.length - 1]}` : v[0]))([
         c.contagem !== false ? 'a faixa com a contagem' : 'a faixa da campanha',
         ...(c.fita !== false ? [`a fita "Preço ${c.etiqueta}"`] : []),
-        ...(c.cor === 'preto' && c.tema_proposta ? ['a proposta inteira no tema'] : []),
+        ...((c.cor === 'preto' || c.cor === 'feirao') && c.tema_proposta ? ['a proposta inteira no tema'] : []),
       ])}.`,
       c.validade_fim !== false ? `• A proposta passa a valer até ${fimTxt} (no lugar das 72 h).` : '• A validade continua de 72 h.',
       '• Ela entra na contagem de propostas e vendas da campanha.', '',

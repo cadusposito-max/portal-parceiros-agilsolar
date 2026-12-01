@@ -29,7 +29,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <!-- PostHog JS SDK -->
     <script src="https://unpkg.com/posthog-js@1.364.2/dist/array.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Anton&family=Montserrat:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="icon" type="image/png" href="/assets/img/icon.png">
     <link rel="manifest" href="/manifest.webmanifest">
     <meta name="theme-color" content="#FFFFFF">
@@ -202,6 +202,35 @@
         .cp-olho{display:inline-flex;align-items:center;gap:8px}
         .cp-olho i{display:inline-block;width:6px;height:6px;border-radius:50%;background:#FAA519;box-shadow:0 0 0 4px rgba(250,165,25,.18)}
         @media (prefers-reduced-motion:reduce){html.cp-tema .cp-capa-txt{animation:none}}
+        /* ===== TEMA FEIRÃO (campanha na cor Feirão + "Proposta inteira no tema") =====
+           A Black com toque de feirão: preto puxado para brasa, laranja em degradê de fogo,
+           etiqueta da capa em letra condensada (Anton: cabe "MEGA FEIRÃO") e faíscas subindo.
+           proposta.js liga html.cp-feirao junto com cp-tema. */
+        html.dark body[data-camp-cor="feirao"]{--cp-c:#21130B;--cp-c2:#2E1A0E}
+        html.cp-tema.cp-feirao{--fundo:11 6 4;--superficie:23 14 10;--linha:46 30 21;--texto:220 208 198;--suave:158 140 126;
+                     --azul-claro:36 22 14;--laranja-claro:50 26 10;--fogo:linear-gradient(180deg,#FFC23A 0%,#FF9A12 50%,#F2700C 100%)}
+        html.cp-feirao body{background:#0A0503}
+        html.cp-feirao #proposal-content{position:relative;z-index:1}
+        html.cp-feirao .topo{background:radial-gradient(70% 55% at 50% 0%,rgba(255,120,20,.22),transparent 72%),radial-gradient(55% 38% at 50% 100%,rgba(242,100,10,.14),transparent 75%),#0D0705}
+        html.cp-feirao .topo::after{background:linear-gradient(90deg,transparent,rgba(255,130,20,.8),transparent)}
+        html.cp-feirao .cp-capa-txt{font-family:Anton,Impact,sans-serif;font-weight:400;letter-spacing:.005em;padding-left:0;line-height:.9;
+            background-image:linear-gradient(105deg,transparent 42%,rgba(255,200,90,.35) 50%,transparent 58%),
+              linear-gradient(180deg,rgba(255,150,25,.52) 0%,rgba(255,120,15,.28) 18%,rgba(242,100,10,.10) 48%,rgba(242,100,10,.05) 100%)}
+        html.cp-feirao #btn-download-pdf{background:var(--fogo) !important;box-shadow:0 8px 24px -8px rgba(242,112,12,.6) !important}
+        html.cp-feirao .cp-chip,html.cp-feirao #badge-discount.cp-fita:not(.fim){background:var(--fogo)}
+        html.cp-feirao .bg-azul,html.cp-feirao .bg-laranja{background:var(--fogo) !important}
+        html.cp-feirao .cp-olho i{background:#FF9A12;box-shadow:0 0 0 4px rgba(255,140,20,.2)}
+        html.cp-feirao .cp-selo.a:not(.fim){background:radial-gradient(130% 160% at 0% 0%,rgba(255,120,20,.22),transparent 52%),linear-gradient(120deg,#1F140E,#120B07 60%);
+            box-shadow:inset 0 0 0 1px rgba(255,130,20,.40)}
+        html.cp-feirao .cp-selo .cp-tag{font-family:Anton,Impact,sans-serif;font-weight:400;letter-spacing:.01em}
+        html.cp-feirao .cp-selo.a .cp-tag{font-size:28px}
+        html.cp-feirao .cp-selo.a .cp-tag::after{background:var(--fogo)}
+        #cp-faiscas{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+        #cp-faiscas i{position:absolute;bottom:-20px;left:var(--x);width:2px;height:var(--h);border-radius:2px;opacity:0;
+            background:linear-gradient(180deg,#FFD9A0,#FF7A10);box-shadow:0 0 6px rgba(255,140,30,.9);
+            transform:rotate(var(--a));animation:cp-sobe var(--t) linear infinite;animation-delay:var(--d)}
+        @keyframes cp-sobe{0%{translate:0 0;opacity:0}10%{opacity:var(--op)}75%{opacity:var(--op)}100%{translate:var(--dx) -105vh;opacity:0}}
+        @media (prefers-reduced-motion:reduce){#cp-faiscas{display:none}}
     </style>
 </head>
 <body class="min-h-screen flex flex-col items-center relative font-sans">
@@ -556,7 +585,7 @@
 <script src="/assets/js/utils.js?v=20261013-link"></script>
 <script src="/assets/js/geracao-chart.js?v=20261111-black-tema"></script>
 <script src="/assets/js/proposta-calc.js?v=20261126-tarifa"></script>
-<script src="/assets/js/proposta.js?v=20261126-tarifa"></script>
+<script src="/assets/js/proposta.js?v=20261201-feirao"></script>
 <script>
 // Claro/escuro: fica salvo na aba (como no link atual).
 function iconeTema() {

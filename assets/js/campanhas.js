@@ -22,10 +22,14 @@
   // fundo, fundo 2, texto, destaque, texto no destaque, quadradinho, quadradinho (cartão branco), borda, partícula
   const CORES = {
     preto:   { nome: 'Preto',     c: '#141210', c2: '#1D1A16', ink: '#fff',    ac: '#FAA519', acink: '#2A1A00', tile: 'rgba(255,255,255,.08)', tileb: '#FFF3DC', brd: '#FAA519', part: '#FAA519' },
+    feirao:  { nome: 'Feirão',    c: '#1A0D07', c2: '#3B1C0B', ink: '#fff',    ac: '#FF9A12', acink: '#2A1000', tile: 'rgba(255,255,255,.08)', tileb: '#FFF0DC', brd: '#FF8A0F', part: '#FF8A0F' },
     azul:    { nome: 'Azul Ágil', c: '#0072AA', c2: '#008FD4', ink: '#fff',    ac: '#FAA519', acink: '#2A1A00', tile: 'rgba(255,255,255,.14)', tileb: '#E5F3FB', brd: '#008FD4', part: '#FFD58A' },
     laranja: { nome: 'Laranja',   c: '#F59B0B', c2: '#FAA519', ink: '#2A1A00', ac: '#2A1A00', acink: '#FAA519', tile: 'rgba(0,0,0,.09)',       tileb: '#FFF3DC', brd: '#FAA519', part: '#FFFFFF' },
     verde:   { nome: 'Verde',     c: '#127A51', c2: '#1FA971', ink: '#fff',    ac: '#FFE08A', acink: '#0B3D28', tile: 'rgba(255,255,255,.14)', tileb: '#E3F6EE', brd: '#1FA971', part: '#FFE08A' },
   };
+  // cores que têm a proposta inteira no tema (proposta.html · cp-tema; Feirão = Black com toque de feirão)
+  const COM_TEMA = ['preto', 'feirao'];
+  const temTema = (cor) => COM_TEMA.includes(cor);
   const PERFIS = [['matriz', 'Matriz'], ['franqueado', 'Franqueados'], ['parceiro', 'Parceiros']];
 
   function vars(cor) {
@@ -210,8 +214,8 @@
       ['efeito', 'Efeito no selo', 'Partícula na borda no tema escuro, brilho passando no tema claro'],
       ['fita', 'Fita no preço', `"Preço ${esc(c.etiqueta || 'da campanha')}" no canto do valor`],
       ['validade_fim', 'Proposta vale até o fim da campanha', 'No lugar das 72 h de sempre'],
-      // só existe o tema preto: nas outras cores a chave fica travada
-      ['tema_proposta', 'Proposta inteira no tema', c.cor === 'preto' ? 'Página toda preta, com laranja nos detalhes e a etiqueta grande na capa' : 'Só na cor Preto', c.cor !== 'preto'],
+      // tema só no Preto e no Feirão: nas outras cores a chave fica travada
+      ['tema_proposta', 'Proposta inteira no tema', c.cor === 'feirao' ? 'Página toda escura, laranja em fogo, faíscas subindo e a etiqueta grande na capa' : c.cor === 'preto' ? 'Página toda preta, com laranja nos detalhes e a etiqueta grande na capa' : 'Só nas cores Preto e Feirão', !temTema(c.cor)],
     ];
     const cor = CORES[c.cor] || CORES.preto;
     return `<button type="button" class="camp-voltar" data-camp-acao="lista"><i data-lucide="arrow-left"></i>Campanhas</button>
@@ -221,7 +225,7 @@
           <section class="camp-bloco"><div class="t"><span class="n">1</span>Nome e selo</div><p class="s">O que o cliente lê no selo da proposta.</p>
             <label class="camp-campo"><span>Nome da campanha</span><input data-campo="nome" maxlength="60" value="${esc(c.nome)}" placeholder="Ex.: Black Ágil Solar"></label>
             <div class="camp-g2">
-              <label class="camp-campo"><span>Etiqueta do selo</span><div class="camp-cnt"><input data-campo="etiqueta" maxlength="10" value="${esc(c.etiqueta)}" placeholder="BLACK"><em data-cnt>${c.etiqueta.length}/10</em></div></label>
+              <label class="camp-campo"><span>Etiqueta do selo</span><div class="camp-cnt"><input data-campo="etiqueta" maxlength="14" value="${esc(c.etiqueta)}" placeholder="BLACK"><em data-cnt>${c.etiqueta.length}/14</em></div></label>
               <label class="camp-campo"><span>Texto ao lado</span><input data-campo="subtitulo" maxlength="30" value="${esc(c.subtitulo)}"></label>
             </div>
           </section>
@@ -274,7 +278,7 @@
     const el = cont && cont.querySelector('#camp-prev');
     if (!el || !ed) return;
     const c = ed;
-    const temaPreto = c.cor === 'preto' && !!c.tema_proposta; // proposta inteira preta (proposta.html · cp-tema)
+    const temaPreto = temTema(c.cor) && !!c.tema_proposta; // proposta inteira escura (proposta.html · cp-tema)
     const escuro = temaPreto || document.documentElement.getAttribute('data-theme') === 'dark';
     const r = restam(c.fim);
     const tag = esc(c.etiqueta || 'ETIQUETA');
@@ -290,8 +294,8 @@
            `<div class="pv-kit"><span class="tg2">${tag}</span><b>${k[0]}</b><s>De ${k[1]}</s><strong>${k[2]}</strong></div>`).join('')}</div>`;
     el.setAttribute('style', vars(c.cor));
     el.innerHTML = `<div class="pv-t"><b>Prévia</b><div class="pv-seg"><button type="button" class="${prevAba === 'proposta' ? 'on' : ''}" data-prev="proposta">Proposta</button><button type="button" class="${prevAba === 'orcamento' ? 'on' : ''}" data-prev="orcamento">Orçamento</button></div></div>
-      <div class="pv-tela${escuro ? ' esc' : ''}">${corpo}</div>
-      <p class="pv-nota">${prevAba === 'proposta' ? (temaPreto ? `É assim que o cliente vê o topo da proposta: ela fica inteira preta${c.efeito ? ', com a partícula' : ''}.` : `É assim que o cliente vê o topo da proposta${c.efeito ? (escuro ? ' (no tema escuro, com a partícula)' : ' (no tema claro, com o brilho passando)') : ''}.`) : 'Botão no seletor do orçamento e etiqueta nos kits da campanha.'}</p>`;
+      <div class="pv-tela${escuro ? ' esc' : ''}${temaPreto && c.cor === 'feirao' ? ' fei' : ''}">${corpo}</div>
+      <p class="pv-nota">${prevAba === 'proposta' ? (temaPreto ? `É assim que o cliente vê o topo da proposta: ${c.cor === 'feirao' ? 'ela fica inteira escura, laranja em fogo, faíscas subindo' : 'ela fica inteira preta'}${c.efeito ? ', com a partícula' : ''}.` : `É assim que o cliente vê o topo da proposta${c.efeito ? (escuro ? ' (no tema escuro, com a partícula)' : ' (no tema claro, com o brilho passando)') : ''}.`) : 'Botão no seletor do orçamento e etiqueta nos kits da campanha.'}</p>`;
   }
 
   function desenhar() {
@@ -772,7 +776,7 @@
 
   function validar(c, publicar) {
     if (String(c.nome).trim().length < 2) return 'Dê um nome para a campanha.';
-    if (String(c.etiqueta).trim().length < 2) return 'Escreva a etiqueta do selo (2 a 10 letras).';
+    if (String(c.etiqueta).trim().length < 2) return 'Escreva a etiqueta do selo (2 a 14 letras).';
     if (!/^[a-z0-9][a-z0-9-]{1,29}$/.test(c.linha) || ['catalogo', 'promocional'].includes(c.linha)) return 'O código na planilha precisa ter de 2 a 30 letras minúsculas, números ou hífen (e não pode ser catalogo nem promocional).';
     if (!c.inicio || !c.fim) return 'Preencha o começo e o fim.';
     if (ms(c.fim) <= ms(c.inicio)) return 'O fim precisa ser depois do começo.';
@@ -793,7 +797,7 @@
     salvando = true;
     const payload = { nome: c.nome, etiqueta: c.etiqueta, subtitulo: c.subtitulo, cor: c.cor, visual: c.visual, inicio: c.inicio, fim: c.fim,
       linha: c.linha, contagem: c.contagem, efeito: c.efeito, fita: c.fita, validade_fim: c.validade_fim,
-      tema_proposta: c.cor === 'preto' && !!c.tema_proposta, perfis: c.perfis, publicada };
+      tema_proposta: temTema(c.cor) && !!c.tema_proposta, perfis: c.perfis, publicada };
     try {
       const q = c.id
         ? supabaseClient.from('campanhas').update(payload).eq('id', c.id).select().single()
@@ -897,7 +901,7 @@
       let v = e.target.value;
       if (campo === 'etiqueta') {
         v = v.toUpperCase(); e.target.value = v;
-        const cnt = e.target.parentNode.querySelector('[data-cnt]'); if (cnt) cnt.textContent = `${v.length}/10`;
+        const cnt = e.target.parentNode.querySelector('[data-cnt]'); if (cnt) cnt.textContent = `${v.length}/14`;
         // código da planilha acompanha a etiqueta até alguém mexer nele
         if (!ed.id && !ed._linhaManual) {
           ed.linha = slug(v);

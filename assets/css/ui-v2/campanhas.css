@@ -161,6 +161,10 @@ html[data-ui="v2"] body .pv-seg button.on { background: var(--v2-card); color: v
 html[data-ui="v2"][data-theme="dark"] body .pv-seg button.on { background: var(--v2-soft); }
 html[data-ui="v2"] .pv-tela { border-radius: 16px; background: #F3F6F9; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 html[data-ui="v2"] .pv-tela.esc { background: #0A1118; }
+/* Feirão: escuro puxado para brasa */
+html[data-ui="v2"] .pv-tela.esc.fei { background: radial-gradient(80% 60% at 50% 0%, rgba(255,120,20,.16), transparent 70%), #0A0503; }
+html[data-ui="v2"] .pv-tela.esc.fei .pv-fake { background: #170E0A; }
+html[data-ui="v2"] .pv-tela.esc.fei .pv-fake i { background: #2E1E15; }
 html[data-ui="v2"] .pv-fake { border-radius: 14px; background: #fff; padding: 12px; }
 html[data-ui="v2"] .pv-tela.esc .pv-fake { background: #111B25; }
 html[data-ui="v2"] .pv-fake i { display: block; height: 8px; border-radius: 4px; background: #E3E8ED; margin-top: 7px; }
