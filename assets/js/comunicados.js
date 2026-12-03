@@ -346,6 +346,15 @@
     if (error) console.warn('[comunicados] marcar lido:', error.message);
   }
 
+  // Admin: uma linha por destinatário { user_id, nome, email, perfil, unidade, lido_em|null }
+  async function leiturasDetalhe(id) {
+    const client = getSupabaseClient();
+    if (!client || !temColunasNovas || !isAdminUser()) throw new Error('Indisponível');
+    const { data, error } = await client.rpc('comunicado_leituras_detalhe', { p_id: String(id) });
+    if (error) throw error;
+    return data || [];
+  }
+
   // Admin: { [id]: { lidos, total, faltam: [nomes] } }
   async function resumoLeituras() {
     const client = getSupabaseClient();
@@ -581,6 +590,7 @@
     foiLido,
     marcarLido,
     resumoLeituras,
+    leiturasDetalhe,
     temRecursosNovos: () => temColunasNovas,
   };
 })();

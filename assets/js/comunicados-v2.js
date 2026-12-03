@@ -50,7 +50,7 @@
   // =====================================================================
   // ADMIN
   // =====================================================================
-  const A = { el: null, resumo: {}, franquias: null, pessoas: null, aberto: null, busca: '' };
+  const A = { el: null, resumo: {}, franquias: null, pessoas: null, busca: '' };
 
   async function carregarApoio() {
     if (A.franquias && A.pessoas) return;
@@ -89,10 +89,7 @@
     const pub = c.status === 'published';
     const img = imagemReal(c.coverImageUrl);
     const r = A.resumo[c.id];
-    const lidos = pub && r ? `<button type="button" class="cmv-lidos ${A.aberto === c.id ? 'on' : ''}" data-cm="lidos" data-id="${esc(c.id)}" title="Ver quem ainda não leu">${ic('check-check')}Lido por ${r.lidos} de ${r.total}</button>` : '';
-    const faltam = A.aberto === c.id && r ? `<div class="cmv-faltam">${r.faltam.length
-      ? `<b>Ainda não ${c.obrigatorio ? 'marcaram "Li"' : 'abriram'}:</b> ${esc(r.faltam.join(', '))}`
-      : `<b>Todo mundo já ${c.obrigatorio ? 'marcou "Li"' : 'abriu'}.</b>`}</div>` : '';
+    const lidos = pub && r ? `<button type="button" class="cmv-lidos" data-cm="lidos" data-id="${esc(c.id)}" title="Ver quem já leu e quem falta">${ic('check-check')}Lido por ${r.lidos} de ${r.total}</button>` : '';
     const selos = [
       `<span class="v2-chip ${pub ? 't-green' : 't-gray'}">${pub ? 'Publicado' : 'Rascunho'}</span>`,
       svc.temRecursosNovos() && c.push ? `<span class="cmv-mini" title="Avisa no celular">${ic('smartphone')}</span>` : '',
@@ -112,8 +109,103 @@
           <button type="button" class="alm-btn" data-cm="${pub ? 'despublicar' : 'publicar'}" data-id="${esc(c.id)}">${ic(pub ? 'undo-2' : 'send')}${pub ? 'Voltar a rascunho' : 'Publicar'}</button>
           <button type="button" class="alm-btn cmv-ic" data-cm="apagar" data-id="${esc(c.id)}" title="Apagar" aria-label="Apagar">${ic('trash-2')}</button>
         </div>
-        ${faltam}
       </div>`;
+  }
+
+  // ---------------------------------------------------------------- quem leu
+  const PERFIL_NOME = { vendedor: 'Vendedor', gestor: 'Gestor', tecnico: 'Técnico', engenharia: 'Engenharia', parceiro: 'Parceiro', admin: 'Admin' };
+  const Q = { c: null, linhas: null, erro: '', aba: 'sim', busca: '' };
+  const quandoLeu = (iso) => {
+    const d = new Date(iso);
+    const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+    const ontem = new Date(hoje); ontem.setDate(ontem.getDate() - 1);
+    const hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    if (d >= hoje) return `hoje às ${hora}`;
+    if (d >= ontem) return `ontem às ${hora}`;
+    return `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} às ${hora}`;
+  };
+  const iniciais = (s) => String(s || '?').replace(/@.*/, '').split(/[\s._-]+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase() || '?';
+
+  function pessoaHTML(p) {
+    const nome = p.nome || p.email || 'Sem nome';
+    const sub = [Q.aba === 'sim' ? p.unidade : '', PERFIL_NOME[p.perfil] || '', p.nome ? '' : 'cadastro sem nome'].filter(Boolean).join(' · ');
+    const lado = p.lido_em
+      ? `<span class="cmq-quando"><b>${ic('check')}${esc(quandoLeu(p.lido_em))}</b>${Q.c && Q.c.obrigatorio ? 'confirmou "Li"' : 'abriu'}</span>`
+      : '<span class="cmq-quando falta">ainda não leu</span>';
+    return `<div class="cmq-ln"><span class="cmq-av">${esc(iniciais(nome))}</span><span class="cmq-nm"><b>${esc(nome)}</b><small>${esc(sub)}</small></span>${lado}</div>`;
+  }
+
+  function quemLeuCorpo() {
+    if (Q.erro) return `<div class="alm-aviso">${esc(Q.erro)}</div>`;
+    if (!Q.linhas) return '<div class="alm-vazio">Carregando…</div>';
+    const q = Q.busca.trim().toLowerCase();
+    const filtra = (l) => !q || `${l.nome || ''} ${l.email || ''} ${l.unidade || ''}`.toLowerCase().includes(q);
+    const lista = Q.linhas.filter((l) => (Q.aba === 'sim' ? !!l.lido_em : !l.lido_em) && filtra(l));
+    if (!lista.length) {
+      if (q) return '<div class="alm-vazio">Ninguém com esse nome nesta aba.</div>';
+      return `<div class="alm-vazio">${Q.aba === 'sim' ? 'Ninguém confirmou ainda.' : 'Todo mundo já leu.'}</div>`;
+    }
+    if (Q.aba === 'sim') return lista.map(pessoaHTML).join('');
+    // faltam: por unidade, a maior primeiro
+    const grupos = {};
+    lista.forEach((l) => { (grupos[l.unidade] = grupos[l.unidade] || []).push(l); });
+    return Object.entries(grupos).sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
+      .map(([un, ps]) => `<div class="cmq-un">${esc(un)} · ${ps.length}</div>${ps.map(pessoaHTML).join('')}`).join('');
+  }
+
+  function pintarQuemLeu(soLista) {
+    const ov = document.getElementById('cmv-quem');
+    if (!ov) return;
+    if (soLista) { ov.querySelector('.cmq-lista').innerHTML = quemLeuCorpo(); icones(); return; }
+    const L = Q.linhas || [];
+    const sim = L.filter((l) => l.lido_em).length, tot = L.length;
+    const pct = tot ? Math.round((sim / tot) * 100) : 0;
+    const verbo = Q.c.obrigatorio ? 'confirmaram' : 'abriram';
+    ov.innerHTML = `
+      <div class="cmv-dlg cmq" role="dialog" aria-modal="true" aria-labelledby="cmq-t">
+        <header class="cmv-hd"><div><h3 id="cmq-t">Quem leu</h3><small class="cmq-sub">${esc(Q.c.title)}</small></div>
+          <button type="button" class="cmv-x" data-q="fechar" aria-label="Fechar">${ic('x')}</button></header>
+        <div class="cmq-topo">
+          <div class="cmq-barra"><span class="cmq-trilho"><i style="width:${pct}%"></i></span><span><b>${sim} de ${tot}</b> ${verbo} · ${pct}%</span></div>
+          <div class="cmq-abas">
+            <button type="button" class="${Q.aba === 'sim' ? 'on' : ''}" data-q="aba" data-aba="sim">${Q.c.obrigatorio ? 'Confirmaram' : 'Abriram'} (${sim})</button>
+            <button type="button" class="${Q.aba === 'nao' ? 'on' : ''}" data-q="aba" data-aba="nao">Faltam (${tot - sim})</button>
+            <label class="cmq-busca">${ic('search')}<input type="search" placeholder="Buscar pessoa" value="${esc(Q.busca)}" data-q-busca></label>
+          </div>
+        </div>
+        <div class="cmv-bd cmq-lista">${quemLeuCorpo()}</div>
+      </div>`;
+    icones();
+  }
+
+  async function abrirQuemLeu(id) {
+    const c = svc.getById(id);
+    if (!c) return;
+    document.getElementById('cmv-quem')?.remove();
+    Object.assign(Q, { c, linhas: null, erro: '', aba: 'sim', busca: '' });
+    const ov = document.createElement('div');
+    ov.id = 'cmv-quem';
+    ov.className = 'cmv-ov';
+    document.body.appendChild(ov);
+    ov.addEventListener('click', (e) => {
+      if (e.target === ov) { ov.remove(); return; }
+      const b = e.target.closest('[data-q]');
+      if (!b) return;
+      if (b.dataset.q === 'fechar') ov.remove();
+      else if (b.dataset.q === 'aba') { Q.aba = b.dataset.aba; pintarQuemLeu(); }
+    });
+    ov.addEventListener('input', (e) => { if (e.target.matches('[data-q-busca]')) { Q.busca = e.target.value; pintarQuemLeu(true); } });
+    pintarQuemLeu();
+    requestAnimationFrame(() => ov.classList.add('on'));
+    try {
+      Q.linhas = await svc.leiturasDetalhe(id);
+      // ninguém confirmou ainda: abre direto em "Faltam"
+      if (!Q.linhas.some((l) => l.lido_em)) Q.aba = 'nao';
+    } catch (err) {
+      const semFuncao = /comunicado_leituras_detalhe|PGRST202|does not exist|schema cache/i.test(`${err && err.code} ${err && err.message}`);
+      Q.erro = semFuncao ? 'Falta rodar a migration 20261203180000_comunicado_leituras_detalhe no Supabase.' : `Não deu para carregar: ${err.message || err}`;
+    }
+    if (Q.c === c) pintarQuemLeu();
   }
 
   function pintarAdmin() {
@@ -151,7 +243,6 @@
   async function renderAdminComunicadosV2(container, options = {}) {
     if (!v2() || !state.isAdmin) return _renderAdminOld && _renderAdminOld.apply(this, arguments);
     A.el = container;
-    A.aberto = null;
     container.innerHTML = '<div class="alm cmv"><div class="alm-vazio">Carregando comunicados…</div></div>';
     if (!container.dataset.cmLigado) {
       container.dataset.cmLigado = '1';
@@ -178,7 +269,7 @@
     if (acao === 'novo') abrirEditor(null);
     else if (acao === 'ver') { const c = svc.getById(id); if (c) mostrarJanela(c, { previa: true }); }
     else if (acao === 'editar') abrirEditor(id);
-    else if (acao === 'lidos') { A.aberto = A.aberto === id ? null : id; pintarAdmin(); }
+    else if (acao === 'lidos') abrirQuemLeu(id);
     else if (acao === 'publicar') confirmarPublicar(svc.getById(id));
     else if (acao === 'despublicar') {
       showConfirmModal('Voltar este comunicado para rascunho? Some do início de todo mundo e o aviso que ainda não foi aberto sai do sininho.', async () => {
@@ -530,6 +621,8 @@
 
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
+    const quem = document.getElementById('cmv-quem');
+    if (quem) { quem.remove(); return; }
     const ler = document.getElementById('cmv-ler');
     if (ler) { if (ler.classList.contains('previa') || !ler.querySelector('[data-ler="li"]')) fecharLeitura(); return; }
     if (document.getElementById('cmv-ed') && !document.querySelector('#confirm-modal-overlay:not(.hidden)')) fecharEditor();
