@@ -93,6 +93,7 @@ async function _kmCarregar(dist) {
           id: String(i.id), nome: i.nome, marca: String(i.marca || '').toUpperCase(), kw: Number(i.kw),
           fase: i.rede === 'micro' ? 'micro' : String(i.rede || '').startsWith('tri') ? 'tri' : 'mono',
           faixa: Array.isArray(i.faixa_kwp) ? i.faixa_kwp.map(Number) : null, porMicro: 4,
+          faixaPlacas: i.faixa_placas && typeof i.faixa_placas === 'object' ? i.faixa_placas : null,
         })),
       };
     } else {
@@ -152,7 +153,10 @@ function _kmDaFase(o) {
 // conferida na distribuidora (ficha.faixa_placas, depende do módulo); sem ela, a faixa
 // de potência DC (kWp) que a distribuidora manda, convertida em placas.
 // [0, 0] = o inversor não aceita esse módulo.
+// A faixa que vem da distribuidora (distribuidora_componentes.ficha) manda, igual no cálculo do banco.
 function _kmFaixa(inv, mod) {
+  const daDist = inv?.faixaPlacas && mod ? inv.faixaPlacas[String(mod.id)] : null;
+  if (Array.isArray(daDist) && daDist.length === 2 && daDist.every((v) => Number.isFinite(Number(v)))) return daDist.map(Number);
   const porPlaca = inv && mod && typeof pbFaixaPlacas === 'function' ? pbFaixaPlacas(inv.id, mod.id) : null;
   if (porPlaca) return porPlaca;
   if (!inv?.faixa || !mod?.w) return null;
