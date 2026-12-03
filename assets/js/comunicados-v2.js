@@ -31,6 +31,15 @@
   const BUCKET = 'comunicados';
   const SEM_IMAGEM = /assets\/img\/logo(-light)?\.png$/;
   const imagemReal = (url) => (url && !SEM_IMAGEM.test(String(url)) ? url : '');
+  // Capa nunca corta: a moldura segue o formato da imagem até CAPA_MIN (mais alta
+  // que isso, a arte fica inteira no meio com ela mesma desfocada nas laterais).
+  // CAPA_W × CAPA_H = tamanho que ocupa a largura toda (é o indicado no editor).
+  const CAPA_W = 1200, CAPA_H = 600, CAPA_MIN = 1.5;
+  function ajustarCapa(img) {
+    const box = img && img.closest('.cmv-capa');
+    if (!box || !img.naturalWidth) return;
+    box.style.aspectRatio = String(Math.max(img.naturalWidth / img.naturalHeight, CAPA_MIN));
+  }
 
   const PERFIS = [['vendedor', 'Vendedores'], ['gestor', 'Gestores'], ['tecnico', 'Técnicos'], ['engenharia', 'Engenharia'], ['parceiro', 'Parceiros']];
   // mesmo mapa do banco (public.comunicado_perfil)
@@ -219,8 +228,8 @@
           <textarea id="cmv-c" class="cmv-inp" rows="6" placeholder="Condições especiais de 08 a 20/12. As artes já estão no Marketing.">${esc(E.content)}</textarea>
           <span class="cmv-lb">Imagem (opcional)</span>
           ${img
-            ? `<div class="cmv-img"><img src="${esc(img)}" alt=""><div><button type="button" class="alm-btn" data-ed="img">${ic('image')}Trocar</button><button type="button" class="alm-btn" data-ed="img-tirar">${ic('x')}Tirar</button></div></div>`
-            : `<button type="button" class="cmv-up" data-ed="img">${ic('upload')}<span>${E.subindo ? 'Enviando…' : 'Enviar imagem'}</span><small>JPG, PNG ou WebP</small></button>`}
+            ? `<div class="cmv-img"><img src="${esc(img)}" alt=""><div class="cmv-img-lado"><div>${E.subindo ? '' : `<button type="button" class="alm-btn" data-ed="img">${ic('image')}Trocar</button><button type="button" class="alm-btn" data-ed="img-tirar">${ic('x')}Tirar</button>`}</div><small class="cmv-dims" data-ed-dims>${dimsHTML()}</small></div></div>`
+            : `<button type="button" class="cmv-up" data-ed="img">${ic('upload')}<span>${E.subindo ? 'Enviando…' : 'Enviar imagem'}</span><small>Ideal: <b>${CAPA_W} × ${CAPA_H} px</b> (deitada) · arte quadrada também aparece inteira · JPG, PNG ou WebP</small></button>`}
           <input type="file" accept="image/jpeg,image/png,image/webp" hidden data-ed-arq>
           ${novos ? `
           <span class="cmv-lb">Para quem</span>
@@ -244,6 +253,30 @@
       </div>`;
   }
 
+  // tamanho da imagem enviada × moldura 2:1
+  function dimsHTML() {
+    if (!E || !E.dims) return '';
+    const [w, h] = E.dims;
+    const r = w / h;
+    const tam = `${w} × ${h} px`;
+    if (w < 800) return `${ic('triangle-alert')}<span>${tam}: imagem pequena, pode ficar borrada. Ideal <b>${CAPA_W} × ${CAPA_H} px</b>.</span>`;
+    if (r >= CAPA_MIN) return `<span class="ok">${ic('check')}${tam}: aparece inteira, ocupando a largura toda.</span>`;
+    return `${ic('info')}<span>${tam}: aparece inteira, com a arte desfocada nas laterais. Para ocupar a largura toda, use <b>${CAPA_W} × ${CAPA_H} px</b> (deitada).</span>`;
+  }
+
+  function medirCapa() {
+    const url = E && E.cover;
+    if (!url || E.dims) return;
+    const i = new Image();
+    i.onload = () => {
+      if (!E || E.cover !== url) return;
+      E.dims = [i.naturalWidth, i.naturalHeight];
+      const el = document.querySelector('#cmv-ed [data-ed-dims]');
+      if (el) { el.innerHTML = dimsHTML(); icones(); }
+    };
+    i.src = url;
+  }
+
   function pintarConta() {
     const el = document.querySelector('#cmv-ed [data-ed-conta]');
     if (!el) return;
@@ -264,6 +297,7 @@
     const bd = ov.querySelector('.cmv-bd'); if (bd) bd.scrollTop = y;
     icones();
     pintarConta();
+    medirCapa();
   }
 
   async function abrirEditor(id) {
@@ -307,7 +341,7 @@
     const a = b.dataset.ed;
     if (a === 'fechar') { fecharEditor(); return; }
     if (a === 'img') { if (!E.subindo) ov.querySelector('[data-ed-arq]').click(); return; }
-    if (a === 'img-tirar') { E.cover = ''; pintarEditor(); return; }
+    if (a === 'img-tirar') { E.cover = ''; E.dims = null; pintarEditor(); return; }
     if (a === 'u-todas') E.unidades.clear();
     else if (a === 'u') { const v = b.dataset.v; if (E.unidades.has(v)) E.unidades.delete(v); else E.unidades.add(v); }
     else if (a === 'p-todos') E.perfis.clear();
@@ -358,6 +392,7 @@
       const { error } = await sb().storage.from(BUCKET).upload(caminho, leve, { contentType: leve.type, upsert: false, cacheControl: '31536000' });
       if (error) throw error;
       E.cover = sb().storage.from(BUCKET).getPublicUrl(caminho).data.publicUrl;
+      E.dims = null;
     } catch (err) {
       const semBucket = /bucket|not found/i.test(String(err && err.message));
       toast(semBucket ? 'O espaço das imagens ainda não foi criado (migration pendente)' : 'Não enviou a imagem: ' + (err.message || err));
@@ -448,7 +483,7 @@
     ov.innerHTML = `
       ${previa ? `<div class="cmv-aviso-previa">${ic('eye')}Prévia: é assim que a equipe vê${c.obrigatorio ? ' (abre sozinho ao entrar, até marcar "Li")' : ''}. Nada é gravado.</div>` : ''}
       <div class="cmv-dlg cmv-leitura" role="dialog" aria-modal="true" aria-labelledby="cmv-ler-t">
-        ${img ? `<div class="cmv-capa"><img src="${esc(img)}" alt=""></div>` : ''}
+        ${img ? `<div class="cmv-capa"><img class="fundo" src="${esc(img)}" alt="" aria-hidden="true"><img class="frente" src="${esc(img)}" alt=""></div>` : ''}
         <button type="button" class="cmv-x ${img ? 'sobre' : ''}" data-ler="fechar" aria-label="Fechar">${ic('x')}</button>
         <div class="cmv-bd">
           <span class="cmv-tag">${origem === 'entrada' || previa ? 'Novo comunicado' : 'Comunicado'} · ${esc(dataBR(c.publishedAt || c.createdAt))}</span>
@@ -461,6 +496,8 @@
         </footer>
       </div>`;
     document.body.appendChild(ov);
+    const capa = ov.querySelector('.cmv-capa .frente');
+    if (capa) { if (capa.complete) ajustarCapa(capa); else capa.addEventListener('load', () => ajustarCapa(capa), { once: true }); }
     document.body.classList.add('overflow-hidden');
     if (typeof state !== 'undefined') { state.dashComunicadoModalOpen = true; state.dashComunicadoModalId = c.id; }
     ov.addEventListener('click', async (e) => {
