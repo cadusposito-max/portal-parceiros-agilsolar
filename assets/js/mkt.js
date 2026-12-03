@@ -86,7 +86,7 @@
 
   const M = {
     tab: 'biblioteca', container: null, itens: null, stats: {}, carregando: null, erro: null,
-    pasta: 'todas', q: '', view: 'lista', aberto: null, de: 'biblioteca',
+    pasta: 'todas', q: '', view: 'lista', aberto: null, de: 'biblioteca', modo: 'uso', acPasta: null,
     vals: {}, fotos: {}, uni: null, uniEdit: null,
     montarId: null, rasc: null, sujo: false, sel: null, uso: null,
     painel: null, painelDias: 30, painelCarregando: false,
@@ -98,6 +98,8 @@
   const hoje = () => new Date().toISOString().slice(0, 10);
   const campanhaAtiva = (i) => !!i.campanha && (!i.campanha_ate || i.campanha_ate >= hoje());
   const visiveis = () => (M.itens || []).filter((i) => CT.admin() || i.publicado);
+  // Acervo: acervo=true manda pra lá, false segura em Em uso; null = campanha encerrada vai sozinha
+  const noAcervo = (i) => i.acervo === true || (i.acervo !== false && !!i.campanha && !campanhaAtiva(i));
   const item = (id) => (M.itens || []).find((i) => i.id === id);
 
   // ------------------------------------------------------------ dados
@@ -254,9 +256,9 @@
     return (ed.length ? `<div class="ct-sec">${ic('pencil')}EDITÁVEIS · SAEM COM OS DADOS DA SUA UNIDADE</div><div class="mk-grid">${ed.map(cardItem).join('')}</div>` : '')
       + (fx.length ? `<div class="ct-sec">${ic('download')}PRONTOS PRA BAIXAR</div><div class="mk-grid">${fx.map(cardItem).join('')}</div>` : '');
   }
-  function barraBusca() {
-    return `<div class="ct-tools"><label class="ct-search">${ic('search')}<input id="mk-q" placeholder="Buscar arte, folder, logo…" value="${esc(M.q)}" autocomplete="off"></label>
-      ${CT.admin() ? `<button class="ct-btn or" data-mk="subir">${ic('plus')}Subir material</button>` : ''}</div>`;
+  function barraBusca(extra) {
+    return `<div class="ct-tools"><label class="ct-search">${ic('search')}<input id="mk-q" placeholder="${extra ? 'Buscar em tudo: arte, folder, logo…' : 'Buscar arte, folder, logo…'}" value="${esc(M.q)}" autocomplete="off"></label>
+      ${extra || ''}${CT.admin() ? `<button class="ct-btn or" data-mk="subir">${ic('plus')}Subir material</button>` : ''}</div>`;
   }
   function vLista() {
     const todos = visiveis();
@@ -271,14 +273,82 @@
         return `<div class="mk-camp-h"><b>${esc(nome)}</b><span>${encerrada ? 'encerrada' : ate ? 'até ' + CT.dataCurta(ate) : 'no ar'} · ${lista.length} ${lista.length === 1 ? 'material' : 'materiais'}</span></div>${grade(lista)}`;
       }).join('');
     }
-    const cont = (p) => p === 'todas' ? todos.length : todos.filter((i) => i.pasta === p).length;
-    const naPasta = filtrar(todos.filter((i) => M.pasta === 'todas' || i.pasta === M.pasta));
-    const chips = `<div class="ct-chips">${[['todas', 'Todas'], ...PASTAS].map(([k, n]) => `<button class="ct-chip ${M.pasta === k ? 'on' : ''}" data-mk="pasta" data-pasta="${k}">${n}<span>${cont(k)}</span></button>`).join('')}</div>`;
     if (!todos.length) {
       return barraBusca() + CT.vazio('megaphone', 'Ainda não tem material aqui', CT.admin() ? 'Suba a primeira arte: o franqueado troca os textos e baixa pronta.' : 'Quando a Matriz publicar artes e materiais, eles aparecem aqui.',
         CT.admin() ? `<button class="ct-btn or" data-mk="subir">${ic('plus')}Subir material</button>` : '');
     }
-    return barraBusca() + chips + (naPasta.length ? grade(naPasta) : CT.vazio('search-x', M.q ? `Nada encontrado com “${esc(M.q)}”` : 'Nada nesta pasta ainda', ''));
+    const uso = todos.filter((i) => !noAcervo(i)), ac = todos.filter(noAcervo);
+    const troca = `<div class="ct-segw mk-modo"><button data-mk="modo" data-v="uso" class="${M.modo === 'uso' ? 'on' : ''}">${ic('sparkles')}Em uso<span>${uso.length}</span></button>
+      <button data-mk="modo" data-v="acervo" class="${M.modo === 'acervo' ? 'on' : ''}">${ic('archive')}Acervo<span>${ac.length}</span></button></div>`;
+    // Busca procura nos dois lados
+    if (M.q.trim()) {
+      const a = filtrar(uso), b = filtrar(ac);
+      if (!a.length && !b.length) return barraBusca(troca) + CT.vazio('search-x', `Nada encontrado com “${esc(M.q)}”`, '');
+      return barraBusca(troca) + (a.length ? grade(a) : '')
+        + (b.length ? `<div class="ct-sec">${ic('archive')}DO ACERVO · ${b.length}</div><div class="mk-grid">${b.map(cardItem).join('')}</div>` : '');
+    }
+    if (M.modo === 'acervo') return barraBusca(troca) + vAcervo(ac);
+    const pastas = PASTAS.filter(([k]) => uso.some((i) => i.pasta === k));
+    if (M.pasta !== 'todas' && !pastas.some(([k]) => k === M.pasta)) M.pasta = 'todas';
+    const chips = `<div class="ct-chips">${[['todas', 'Todas'], ...pastas].map(([k, n]) => `<button class="ct-chip ${M.pasta === k ? 'on' : ''}" data-mk="pasta" data-pasta="${k}">${n}<span>${k === 'todas' ? uso.length : uso.filter((i) => i.pasta === k).length}</span></button>`).join('')}</div>`;
+    const naPasta = uso.filter((i) => M.pasta === 'todas' || i.pasta === M.pasta);
+    const rodape = ac.length ? `<button class="mk-ir-acervo" data-mk="modo" data-v="acervo"><span class="ic">${ic('archive')}</span><span class="tx"><b>Acervo · ${ac.length} ${plural(ac.length, 'arte antiga', 'artes antigas')}</b>
+      <small>Campanhas passadas e posts antigos, guardados em pastas</small></span>${ic('arrow-right')}</button>` : '';
+    return barraBusca(troca) + chips + (naPasta.length ? gradeUso(naPasta) : CT.vazio('search-x', 'Nada nesta pasta ainda', '')) + rodape;
+  }
+
+  // Em uso: campanha no ar no topo, editáveis, depois cada pasta
+  function gradeUso(lista) {
+    const camp = {};
+    lista.filter((i) => i.campanha && campanhaAtiva(i)).forEach((i) => { (camp[i.campanha] = camp[i.campanha] || []).push(i); });
+    const usados = new Set(Object.values(camp).flat().map((i) => i.id));
+    const resto = lista.filter((i) => !usados.has(i.id));
+    const ed = resto.filter((i) => i.tipo === 'editavel');
+    let html = Object.entries(camp).map(([nome, itens]) => {
+      const ate = itens.map((i) => i.campanha_ate).filter(Boolean).sort().pop();
+      return `<section class="mk-noar"><div class="mk-noar-h">${ic('flame')}<span>NO AR AGORA</span><b>${esc(nome)}</b><small>${ate ? 'até ' + CT.dataCurta(ate) + ' · ' : ''}${itens.length} ${plural(itens.length, 'arte', 'artes')}</small></div>
+        <div class="mk-grid">${itens.map(cardItem).join('')}</div></section>`;
+    }).join('');
+    if (ed.length) html += `<div class="ct-sec">${ic('pencil')}EDITÁVEIS · SAEM COM OS DADOS DA SUA UNIDADE</div><div class="mk-grid">${ed.map(cardItem).join('')}</div>`;
+    PASTAS.forEach(([k, n]) => {
+      const l = resto.filter((i) => i.tipo !== 'editavel' && i.pasta === k);
+      if (l.length) html += `<div class="ct-sec">${ic(PASTA_ICONE[k] || 'folder')}${esc(n.toUpperCase())} · ${l.length}</div><div class="mk-grid">${l.map(cardItem).join('')}</div>`;
+    });
+    return html;
+  }
+
+  // Acervo: pastas (campanhas passadas por ano + posts antigos pela pasta de origem)
+  function pastasAcervo(ac) {
+    const map = new Map();
+    ac.forEach((i) => {
+      const k = i.campanha ? 'c:' + i.campanha : 'g:' + (i.grupo || nomePasta(i.pasta));
+      if (!map.has(k)) map.set(k, { k, nome: k.slice(2), camp: !!i.campanha, itens: [] });
+      map.get(k).itens.push(i);
+    });
+    const l = [...map.values()];
+    l.forEach((p) => { const m = p.nome.match(/20\d\d/); p.ano = p.camp ? (m ? m[0] : 'Sem ano') : null; });
+    return l;
+  }
+  function pastaCard(p) {
+    const capas = p.itens.filter((i) => i.capa_id || (i.tipo === 'editavel' && i.arquivo_id)).slice(0, 4);
+    return `<button class="mk-ac-pasta" data-mk="ac-pasta" data-k="${esc(p.k)}"><span class="mos">${[0, 1, 2, 3].map((x) => capas[x] ? `<span><img data-arq="${capas[x].capa_id || capas[x].arquivo_id}" alt="" loading="lazy"></span>` : `<span>${x ? '' : ic('folder')}</span>`).join('')}</span>
+      <b>${esc(p.nome)}</b><small>${p.itens.length} ${plural(p.itens.length, 'arte', 'artes')}</small></button>`;
+  }
+  function vAcervo(ac) {
+    if (!ac.length) return CT.vazio('archive', 'O acervo está vazio', 'Quando uma campanha acaba, as artes dela vêm pra cá.');
+    const pastas = pastasAcervo(ac);
+    const aberta = M.acPasta && pastas.find((p) => p.k === M.acPasta);
+    if (aberta) {
+      return `<div class="mk-ac-volta"><button class="ct-btn gh" data-mk="ac-pasta" data-k="">${ic('arrow-left')}Acervo</button><b>${esc(aberta.nome)}</b><small>${aberta.itens.length} ${plural(aberta.itens.length, 'arte', 'artes')}</small></div>`
+        + `<div class="mk-grid">${aberta.itens.map(cardItem).join('')}</div>`;
+    }
+    M.acPasta = null;
+    const camp = pastas.filter((p) => p.camp), posts = pastas.filter((p) => !p.camp).sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
+    const anos = [...new Set(camp.map((p) => p.ano))].sort((a, b) => (a === 'Sem ano' ? 1 : b === 'Sem ano' ? -1 : b.localeCompare(a)));
+    const grid = (l) => `<div class="mk-ac-grid">${l.map(pastaCard).join('')}</div>`;
+    return `<p class="mk-ac-nota">${ic('info')}<span>Nada foi apagado: tudo continua aqui e aparece na busca.</span></p>`
+      + anos.map((a, x) => `<div class="ct-sec">${x ? '' : ic('flag')}${x ? '' : 'CAMPANHAS PASSADAS · '}${esc(a.toUpperCase())}</div>${grid(camp.filter((p) => p.ano === a).sort((p, q) => p.nome.localeCompare(q.nome, 'pt')))}`).join('')
+      + (posts.length ? `<div class="ct-sec">${ic('images')}POSTS ANTIGOS</div>${grid(posts)}` : '');
   }
 
 // ------------------------------------------------------------ início (painel)
@@ -356,7 +426,7 @@
     </section>`;
   }
   function blocoNovidades(titulo) {
-    const pub = visiveis().filter((i) => i.publicado).sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+    const pub = visiveis().filter((i) => i.publicado && !noAcervo(i)).sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
     const lim = Date.now() - 15 * 864e5, eNovo = (i) => new Date(i.created_at) > lim;
     const novos = pub.filter(eNovo);
     const lista = (novos.length >= 3 ? novos : pub).slice(0, 10);
@@ -379,7 +449,7 @@
     </section>`;
   }
   function blocoPastas() {
-    const todos = visiveis().filter((i) => i.publicado);
+    const todos = visiveis().filter((i) => i.publicado && !noAcervo(i));
     return `<section class="mk-dcard"><h3>${ic('folder-open')}Atalhos</h3><p class="sub">Tudo da biblioteca, por pasta</p>
       <div class="mk-pastas">${PASTAS.filter(([k]) => k !== 'campanhas').map(([k, n], x) => {
         const c = todos.filter((i) => i.pasta === k).length;
@@ -838,6 +908,7 @@
       const val = (n, d) => { const el = m.querySelector(`[name="${n}"]`); return el ? el.value : d; };
       const nome = val('nome', it ? it.nome : ''), pasta = val('pasta', it ? it.pasta : (S.tipo === 'video' ? 'videos' : 'redes'));
       const camp = val('campanha', it ? it.campanha || '' : ''), ate = val('ate', it ? it.campanha_ate || '' : ''), url = val('video', it ? it.video_url || '' : '');
+      const onde = val('acervo', !it || it.acervo == null ? '' : it.acervo ? 'acervo' : 'uso'), grupo = val('grupo', it ? it.grupo || '' : '');
       m.innerHTML = `<div class="ct-mh"><div><h3>${novo ? 'Subir material' : 'Editar material'}</h3><p>${novo ? 'Vai pra Biblioteca do Marketing' : esc(it.nome)}</p></div><button class="ct-x" data-m="fechar">${ic('x')}</button></div>
         ${novo ? `<div class="ct-tipos">${tipos.map(([k, n, s]) => `<button data-m="tipo" data-tipo="${k}" class="${S.tipo === k ? 'on' : ''}"><b>${n}</b><small>${s}</small></button>`).join('')}</div>` : ''}
         ${S.tipo === 'video' ? `<div class="ct-fld"><label>Link do vídeo no YouTube</label><input class="ct-inp" name="video" value="${esc(url)}" placeholder="https://youtu.be/…"></div>
@@ -849,6 +920,8 @@
           <div class="ct-fld"><label>Pasta</label><select class="ct-inp" name="pasta">${PASTAS.map(([k, n]) => `<option value="${k}" ${pasta === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
         <div class="ct-two"><div class="ct-fld"><label>Campanha (opcional)</label><input class="ct-inp" name="campanha" value="${esc(camp)}" placeholder="Ex.: Black Friday 2026"></div>
           <div class="ct-fld"><label>No ar até</label><input class="ct-inp" type="date" name="ate" value="${esc(ate)}"></div></div>
+        ${novo ? '' : `<div class="ct-two"><div class="ct-fld"><label>Onde aparece</label><select class="ct-inp" name="acervo">${[['', 'Automático (pela campanha)'], ['uso', 'Em uso'], ['acervo', 'Acervo']].map(([k, n]) => `<option value="${k}" ${onde === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+          <div class="ct-fld"><label>Pasta no acervo (opcional)</label><input class="ct-inp" name="grupo" value="${esc(grupo)}" placeholder="Ex.: Institucional"></div></div>`}
         ${!novo && it.tipo !== 'editavel' ? `<label class="ct-tog"><input type="checkbox" name="publicado" ${it.publicado ? 'checked' : ''}><span class="sl"></span>Aparece na Biblioteca</label>` : ''}
         <div class="ct-mf">${novo ? '' : `<button class="ct-btn gh perigo-tx" data-m="excluir" style="margin-right:auto">${ic('trash-2')}Excluir</button>`}
           <button class="ct-btn gh" data-m="fechar">Cancelar</button>
@@ -926,6 +999,10 @@
       } else {
         const p = m.querySelector('[name="publicado"]');
         if (p) reg.publicado = p.checked;
+        if (m.querySelector('[name="acervo"]')) {
+          reg.acervo = v('acervo') === 'acervo' ? true : v('acervo') === 'uso' ? false : null;
+          reg.grupo = v('grupo').trim() || null;
+        }
         ({ data, error } = await sb().from('mkt_itens').update(reg).eq('id', it.id).select('*').single());
       }
       if (error) throw error;
@@ -969,7 +1046,9 @@
       switch (a) {
         case 'recarregar': M.itens = null; renderMktRoute(M.container, M.tab); break;
         case 'pasta': M.pasta = b.dataset.pasta; pintar(); break;
-        case 'ir-pasta': M.pasta = b.dataset.pasta; M.q = ''; setTab('biblioteca'); break;
+        case 'ir-pasta': M.pasta = b.dataset.pasta; M.q = ''; M.modo = 'uso'; setTab('biblioteca'); break;
+        case 'modo': M.modo = b.dataset.v === 'acervo' ? 'acervo' : 'uso'; M.acPasta = null; M.q = ''; pintar(); window.scrollTo(0, 0); break;
+        case 'ac-pasta': M.acPasta = b.dataset.k || null; pintar(); window.scrollTo(0, 0); break;
         case 'visao': {
           M.visao = b.dataset.v === 'unidade' ? 'unidade' : 'rede';
           try { localStorage.setItem('mkt_visao', M.visao); } catch (_) {}
@@ -1144,5 +1223,5 @@
       pintar();
       return true;
     },
-inicioDaAba: () => { M.view = 'lista'; M.uniEdit = null; } };
+inicioDaAba: () => { M.view = 'lista'; M.uniEdit = null; M.acPasta = null; } };
 })();
