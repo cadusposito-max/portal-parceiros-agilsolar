@@ -47,7 +47,8 @@
     marketing: ['megaphone', 'or'],
   };
   // menção é para a pessoa: aparece em destaque como os urgentes
-  const EM_DESTAQUE = new Set(['proposta_vista', 'parceiro_fechou', 'os', 'mencao']);
+  // comunicado é raro e o admin escolhe para quem: aparece em destaque também
+  const EM_DESTAQUE = new Set(['proposta_vista', 'parceiro_fechou', 'os', 'mencao', 'comunicado']);
 
   const N = { lista: [], pronto: false, semTabela: false, aba: 'nl', canal: null, uid: null };
 
@@ -105,6 +106,8 @@
         .sort((a, b) => new Date(b.atualizada_em) - new Date(a.atualizada_em)).slice(0, 60);
       const novidade = !n.lida_em && (ev === 'INSERT' || (antes && n.atualizada_em !== antes.atualizada_em));
       if (novidade && EM_DESTAQUE.has(n.tipo)) mostrarDestaque(n);
+      // comunicados-v2.js recarrega a lista (e abre o obrigatório)
+      if (novidade) document.dispatchEvent(new CustomEvent('notif:nova', { detail: n }));
     }
     pintarSino();
     repintarPop();

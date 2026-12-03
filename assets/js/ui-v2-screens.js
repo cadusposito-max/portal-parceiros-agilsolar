@@ -370,9 +370,12 @@
     const comunicadosCard = `
       <div class="v2-card">
         <div class="v2-ch"><div><h3>Comunicados</h3><small>${comunicados.length ? comunicados.length + ' publicado' + (comunicados.length > 1 ? 's' : '') : 'Nada publicado ainda'}</small></div></div>
-        ${comunicados.slice(0, 3).map((c) => `<div class="v2-com" role="button" tabindex="0" onclick="openDashComunicadoModalById('${encodeURIComponent(String(c.id || ''))}')">
+        ${comunicados.slice(0, 3).map((c) => {
+          const novo = typeof svc.foiLido === 'function' && svc.temRecursosNovos && svc.temRecursosNovos() && !svc.foiLido(c.id);
+          return `<div class="v2-com" role="button" tabindex="0" data-com-id="${esc(String(c.id || ''))}" onclick="openDashComunicadoModalById('${encodeURIComponent(String(c.id || ''))}')">
             <img src="${esc(has('safeImageUrl') ? safeImageUrl(c.coverImageUrl, 'assets/img/logo-light.png') : '')}" alt="" loading="lazy" onerror="this.src='assets/img/logo-light.png';this.onerror=null;">
-            <div class="tx"><b>${esc(c.title || 'Comunicado')}</b><small>${esc(cap(c.type || 'comunicado'))} · ${esc(formatDate(c.publishedAt || c.createdAt))}</small></div></div>`).join('') || '<div class="v2-empty">Sem comunicados por enquanto.</div>'}
+            <div class="tx"><b>${novo ? '<span class="v2-chip t-orange cmv-novo">Novo</span> ' : ''}${esc(c.title || 'Comunicado')}</b><small>${esc(cap(c.type || 'comunicado'))} · ${esc(formatDate(c.publishedAt || c.createdAt))}</small></div></div>`;
+        }).join('') || '<div class="v2-empty">Sem comunicados por enquanto.</div>'}
       </div>`;
     const quickCard = paraHojeHTML();
 

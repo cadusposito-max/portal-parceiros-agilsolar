@@ -24,7 +24,13 @@
  * @property {string} [authorName]
  * @property {ComunicadoType} type
  * @property {ComunicadoStatus} status
+ * @property {string[]} destUnidades  vazio = todas as unidades
+ * @property {string[]} destPerfis    vazio = todos os perfis
+ * @property {boolean} push           toca no celular ao publicar
+ * @property {boolean} obrigatorio    abre na tela até a pessoa marcar "Li"
  */
+// Colunas de destino/push/leitura vêm da migration 20261203120000_comunicados_destino_leitura.
+// Sem ela o serviço segue com as colunas antigas (comunicado vai para todos, sem push).
 
 (() => {
   const COMUNICADO_TYPES = Object.freeze(['comunicado', 'novidade', 'parceria', 'aviso']);
@@ -63,6 +69,14 @@
   let comunicadoStore = [];
   let sourceMode = 'local'; // 'supabase' | 'local'
   let lastError = null;
+  let temColunasNovas = true;          // false = migration de destino/leitura não rodou
+  let lidos = new Set();               // comunicados que o usuário já leu
+
+  const COLS_BASE = 'id, title, slug, summary, content, cover_image_url, type, author_name, status, published_at, created_at';
+  const COLS_NOVAS = 'dest_unidades, dest_perfis, push, obrigatorio';
+  const cols = () => (temColunasNovas ? `${COLS_BASE}, ${COLS_NOVAS}` : COLS_BASE);
+  const erroDeColuna = (e) => /42703|dest_unidades|dest_perfis|obrigatorio|column .* does not exist/i.test(`${e && e.code} ${e && e.message}`);
+  const arr = (v) => (Array.isArray(v) ? v.map(String).filter(Boolean) : []);
 
   const parseTimestamp = (value) => {
     const ts = Date.parse(value || '');
@@ -185,6 +199,10 @@
       authorName: String(input.authorName || input.author_name || ''),
       type: normalizeType(input.type),
       status,
+      destUnidades: arr(input.destUnidades || input.dest_unidades),
+      destPerfis: arr(input.destPerfis || input.dest_perfis),
+      push: (input.push ?? true) !== false,
+      obrigatorio: !!input.obrigatorio,
     };
   }
 
@@ -194,8 +212,15 @@
 
   function modelToRow(modelInput = {}) {
     const model = normalizeComunicado(modelInput);
+    const novas = temColunasNovas ? {
+      dest_unidades: model.destUnidades,
+      dest_perfis: model.destPerfis,
+      push: model.push,
+      obrigatorio: model.obrigatorio,
+    } : {};
 
     return {
+      ...novas,
       title: model.title,
       slug: model.slug,
       summary: model.summary,
@@ -273,22 +298,63 @@
     const client = getSupabaseClient();
     if (!client) throw new Error('Supabase indisponivel.');
 
-    let query = client
-      .from(TABLE_NAME)
-      .select('id, title, slug, summary, content, cover_image_url, type, author_name, status, published_at, created_at, updated_at')
-      .order('published_at', { ascending: false })
-      .order('created_at', { ascending: false });
+    const consultar = () => {
+      let query = client
+        .from(TABLE_NAME)
+        .select(`${cols()}, updated_at`)
+        .order('published_at', { ascending: false })
+        .order('created_at', { ascending: false });
 
-    // Defesa em profundidade: usuario comum nunca deve receber rascunhos no client,
-    // mesmo se policy de leitura estiver permissiva demais no backend.
-    if (!isAdminUser()) {
-      query = query.eq('status', COMUNICADO_STATUS.PUBLISHED);
+      // Defesa em profundidade: usuario comum nunca deve receber rascunhos no client,
+      // mesmo se policy de leitura estiver permissiva demais no backend.
+      if (!isAdminUser()) {
+        query = query.eq('status', COMUNICADO_STATUS.PUBLISHED);
+      }
+      return query;
+    };
+
+    let { data, error } = await consultar();
+    if (error && temColunasNovas && erroDeColuna(error)) {
+      temColunasNovas = false;
+      ({ data, error } = await consultar());
     }
 
-    const { data, error } = await query;
-
     if (error) throw error;
+    await carregarLidos(client);
     return (data || []).map(rowToModel);
+  }
+
+  async function carregarLidos(client) {
+    const uid = getCurrentUser() && getCurrentUser().id;
+    if (!uid || !temColunasNovas) { lidos = new Set(); return; }
+    const { data, error } = await client.from('comunicado_leituras').select('comunicado_id').eq('user_id', uid);
+    lidos = error ? new Set() : new Set((data || []).map((r) => String(r.comunicado_id)));
+  }
+
+  function foiLido(id) {
+    return lidos.has(String(id || ''));
+  }
+
+  // Marca como lido (grava a leitura e apaga o aviso do sininho). Nunca trava a tela.
+  async function marcarLido(id) {
+    const alvo = String(id || '');
+    if (!alvo || lidos.has(alvo) || alvo.startsWith('local-') || alvo.startsWith('seed-')) return;
+    lidos.add(alvo);
+    const client = getSupabaseClient();
+    if (!client || !temColunasNovas) return;
+    const { error } = await client.rpc('comunicado_marcar_lido', { p_id: alvo });
+    if (error) console.warn('[comunicados] marcar lido:', error.message);
+  }
+
+  // Admin: { [id]: { lidos, total, faltam: [nomes] } }
+  async function resumoLeituras() {
+    const client = getSupabaseClient();
+    if (!client || !temColunasNovas || !isAdminUser()) return {};
+    const { data, error } = await client.rpc('comunicados_leituras_resumo');
+    if (error) { console.warn('[comunicados] resumo:', error.message); return {}; }
+    const out = {};
+    (data || []).forEach((r) => { out[String(r.comunicado_id)] = { lidos: r.lidos || 0, total: r.total || 0, faltam: Array.isArray(r.faltam) ? r.faltam : [] }; });
+    return out;
   }
 
   async function refresh(options = {}) {
@@ -379,7 +445,7 @@
             .from(TABLE_NAME)
             .update(rowPayload)
             .eq('id', finalized.id)
-            .select('id, title, slug, summary, content, cover_image_url, type, author_name, status, published_at, created_at')
+            .select(cols())
             .single();
           if (error) throw error;
           savedRow = data;
@@ -387,7 +453,7 @@
           const { data, error } = await client
             .from(TABLE_NAME)
             .insert([rowPayload])
-            .select('id, title, slug, summary, content, cover_image_url, type, author_name, status, published_at, created_at')
+            .select(cols())
             .single();
           if (error) throw error;
           savedRow = data;
@@ -512,5 +578,9 @@
     getSourceMode,
     isFallbackData,
     getLastError,
+    foiLido,
+    marcarLido,
+    resumoLeituras,
+    temRecursosNovos: () => temColunasNovas,
   };
 })();
