@@ -76,6 +76,13 @@ textarea.cmv-inp { resize: vertical; min-height: 110px; line-height: 1.5; }
 .cmv-ov .alm-btn svg { width: 15px; height: 15px; }
 .cmv-ov .alm-btn.pri { background: var(--v2-orange, #FAA519); border-color: var(--v2-orange, #FAA519); color: var(--v2-orange-ink, #3D2600); }
 
+/* prévia do admin: faixa em cima da janela */
+.cmv-ov.previa { flex-direction: column; gap: 12px; }
+.cmv-aviso-previa { display: flex; align-items: center; gap: 8px; max-width: 520px; padding: 8px 14px; border-radius: 999px; background: var(--v2-ink, #0F1B26); color: var(--v2-card, #fff); font-size: 13px; font-weight: 600; }
+.cmv-aviso-previa svg { width: 16px; height: 16px; flex-shrink: 0; }
+.cmv-ft .cmv-previa { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; padding: 0; }
+.cmv-ft .cmv-previa svg { width: 15px; height: 15px; }
+
 /* ---- leitura ---- */
 .cmv-leitura { max-width: 520px; }
 .cmv-capa { flex-shrink: 0; max-height: 240px; overflow: hidden; background: var(--v2-soft, #F8FAFB); }
@@ -88,6 +95,8 @@ textarea.cmv-inp { resize: vertical; min-height: 110px; line-height: 1.5; }
 
 @media (max-width: 760px) {
   .cmv-ov { align-items: flex-end; padding: 0; }
+  .cmv-ov.previa { align-items: center; justify-content: flex-end; }
+  .cmv-aviso-previa { margin: 0 12px; border-radius: 12px; }
   .cmv-dlg { max-width: none; border-radius: 20px 20px 0 0; max-height: 92vh; max-height: 92dvh; }
   html[data-ui="v2"] .cmv-faltam { margin-left: 0; }
   html[data-ui="v2"] .cmv-acts { width: 100%; }

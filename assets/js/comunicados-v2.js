@@ -80,7 +80,7 @@
     const pub = c.status === 'published';
     const img = imagemReal(c.coverImageUrl);
     const r = A.resumo[c.id];
-    const lidos = pub && r ? `<button type="button" class="cmv-lidos ${A.aberto === c.id ? 'on' : ''}" data-cm="lidos" data-id="${esc(c.id)}" title="Ver quem ainda não leu">${ic('eye')}Lido por ${r.lidos} de ${r.total}</button>` : '';
+    const lidos = pub && r ? `<button type="button" class="cmv-lidos ${A.aberto === c.id ? 'on' : ''}" data-cm="lidos" data-id="${esc(c.id)}" title="Ver quem ainda não leu">${ic('check-check')}Lido por ${r.lidos} de ${r.total}</button>` : '';
     const faltam = A.aberto === c.id && r ? `<div class="cmv-faltam">${r.faltam.length
       ? `<b>Ainda não ${c.obrigatorio ? 'marcaram "Li"' : 'abriram'}:</b> ${esc(r.faltam.join(', '))}`
       : `<b>Todo mundo já ${c.obrigatorio ? 'marcou "Li"' : 'abriu'}.</b>`}</div>` : '';
@@ -98,6 +98,7 @@
         </div>
         <div class="cmv-acts">
           ${lidos}
+          <button type="button" class="alm-btn" data-cm="ver" data-id="${esc(c.id)}" title="Como a equipe vê">${ic('eye')}Prévia</button>
           <button type="button" class="alm-btn" data-cm="editar" data-id="${esc(c.id)}">${ic('pencil')}Editar</button>
           <button type="button" class="alm-btn" data-cm="${pub ? 'despublicar' : 'publicar'}" data-id="${esc(c.id)}">${ic(pub ? 'undo-2' : 'send')}${pub ? 'Voltar a rascunho' : 'Publicar'}</button>
           <button type="button" class="alm-btn cmv-ic" data-cm="apagar" data-id="${esc(c.id)}" title="Apagar" aria-label="Apagar">${ic('trash-2')}</button>
@@ -166,6 +167,7 @@
     const id = b.dataset.id;
     const acao = b.dataset.cm;
     if (acao === 'novo') abrirEditor(null);
+    else if (acao === 'ver') { const c = svc.getById(id); if (c) mostrarJanela(c, { previa: true }); }
     else if (acao === 'editar') abrirEditor(id);
     else if (acao === 'lidos') { A.aberto = A.aberto === id ? null : id; pintarAdmin(); }
     else if (acao === 'publicar') confirmarPublicar(svc.getById(id));
@@ -233,6 +235,7 @@
           ${pub ? '<p class="cmv-nota">Já publicado: salvar muda o texto para todos, mas não manda o aviso de novo.</p>' : ''}
         </div>
         <footer class="cmv-ft">
+          <button type="button" class="cmv-link cmv-previa" data-ed="previa">${ic('eye')}Ver prévia</button>
           ${pub
             ? `<button type="button" class="alm-btn pri" data-ed="salvar">${ic('check')}Salvar alterações</button>`
             : `<button type="button" class="cmv-link" data-ed="rascunho">Salvar rascunho</button>
@@ -311,6 +314,15 @@
     else if (a === 'p') { const v = b.dataset.v; if (E.perfis.has(v)) E.perfis.delete(v); else E.perfis.add(v); }
     else if (a === 'push') E.push = !E.push;
     else if (a === 'obrig') E.obrigatorio = !E.obrigatorio;
+    else if (a === 'previa') {
+      lerCampos();
+      mostrarJanela({
+        id: E.id, title: E.title || 'Sem título', content: E.content, coverImageUrl: E.cover,
+        authorName: E.authorName || (state.profile && state.profile.nome) || '', obrigatorio: E.obrigatorio,
+        publishedAt: E.publishedAt || new Date().toISOString(), status: 'published',
+      }, { previa: true });
+      return;
+    }
     else if (a === 'rascunho' || a === 'publicar' || a === 'salvar') { await salvarEditor(a); return; }
     pintarEditor();
   }
@@ -418,19 +430,28 @@
     let c = svc.getById(id);
     if (!c) { await svc.refresh({ allowFallback: true }).catch(() => null); c = svc.getById(id); }
     if (!c) { toast('Esse comunicado não está mais disponível.'); return; }
+    mostrarJanela(c, { origem });
+  }
+
+  // previa: o admin vê exatamente a janela da equipe (com o "Li" do obrigatório),
+  // sem gravar leitura. Quem publica não recebe o próprio aviso no sininho.
+  function mostrarJanela(c, { origem, previa } = {}) {
     fecharLeitura();
     document.getElementById('nt-destaque')?.classList.remove('on'); // o aviso flutuante do sininho já cumpriu o papel
-    const pedeLi = c.obrigatorio && svc.temRecursosNovos() && !svc.foiLido(c.id) && c.status === 'published';
+    const pedeLi = previa
+      ? !!c.obrigatorio && svc.temRecursosNovos()
+      : c.obrigatorio && svc.temRecursosNovos() && !svc.foiLido(c.id) && c.status === 'published';
     const img = imagemReal(c.coverImageUrl);
     const ov = document.createElement('div');
     ov.id = 'cmv-ler';
-    ov.className = 'cmv-ov';
+    ov.className = 'cmv-ov' + (previa ? ' previa' : '');
     ov.innerHTML = `
+      ${previa ? `<div class="cmv-aviso-previa">${ic('eye')}Prévia: é assim que a equipe vê${c.obrigatorio ? ' (abre sozinho ao entrar, até marcar "Li")' : ''}. Nada é gravado.</div>` : ''}
       <div class="cmv-dlg cmv-leitura" role="dialog" aria-modal="true" aria-labelledby="cmv-ler-t">
         ${img ? `<div class="cmv-capa"><img src="${esc(img)}" alt=""></div>` : ''}
         <button type="button" class="cmv-x ${img ? 'sobre' : ''}" data-ler="fechar" aria-label="Fechar">${ic('x')}</button>
         <div class="cmv-bd">
-          <span class="cmv-tag">${origem === 'entrada' ? 'Novo comunicado' : 'Comunicado'} · ${esc(dataBR(c.publishedAt || c.createdAt))}</span>
+          <span class="cmv-tag">${origem === 'entrada' || previa ? 'Novo comunicado' : 'Comunicado'} · ${esc(dataBR(c.publishedAt || c.createdAt))}</span>
           <h2 id="cmv-ler-t">${esc(c.title)}</h2>
           <div class="cmv-texto">${esc(c.content || c.summary || '')}</div>
         </div>
@@ -443,9 +464,10 @@
     document.body.classList.add('overflow-hidden');
     if (typeof state !== 'undefined') { state.dashComunicadoModalOpen = true; state.dashComunicadoModalId = c.id; }
     ov.addEventListener('click', async (e) => {
-      if (e.target === ov && !pedeLi) { fecharLeitura(); return; }
+      if (e.target === ov && (!pedeLi || previa)) { fecharLeitura(); return; }
       const b = e.target.closest('[data-ler]');
       if (!b) return;
+      if (previa) { fecharLeitura(); return; }
       if (b.dataset.ler === 'li') {
         await svc.marcarLido(c.id);
         marcarNoInicio(c.id);
@@ -460,7 +482,7 @@
     icones();
     requestAnimationFrame(() => { ov.classList.add('on'); ov.querySelector('.cmv-x')?.focus(); });
     // comunicado comum: abrir já conta como lido
-    if (!pedeLi && c.status === 'published') { svc.marcarLido(c.id); marcarNoInicio(c.id); }
+    if (!previa && !pedeLi && c.status === 'published') { svc.marcarLido(c.id); marcarNoInicio(c.id); }
   }
 
   const _abrirOld = window.openDashComunicadoModalById;
@@ -472,7 +494,7 @@
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     const ler = document.getElementById('cmv-ler');
-    if (ler) { if (!ler.querySelector('[data-ler="li"]')) fecharLeitura(); return; }
+    if (ler) { if (ler.classList.contains('previa') || !ler.querySelector('[data-ler="li"]')) fecharLeitura(); return; }
     if (document.getElementById('cmv-ed') && !document.querySelector('#confirm-modal-overlay:not(.hidden)')) fecharEditor();
   });
 
