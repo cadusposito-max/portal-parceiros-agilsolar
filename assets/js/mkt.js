@@ -12,7 +12,8 @@
 // Campos (jsonb): { id, label, tipo: texto|unidade|whats|cidade|fixo,
 //   x, y, w (frações da arte), size (px na arte), cor (nome da paleta ou #hex),
 //   fonte (nome em FONTES; vazio = Plus Jakarta Sans), align, peso, ex, max }
-// foto (jsonb): área da foto trocável { x, y, w, h } (frações).
+// foto (jsonb): área da foto trocável { x, y, w, h } (frações) + atras (true =
+//   foto por baixo da arte, aparece nos buracos transparentes, tipo moldura).
 // ==========================================================================
 (function () {
   'use strict';
@@ -456,14 +457,17 @@
     canvas.width = W; canvas.height = H;
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, W, H);
-    ctx.drawImage(bg, 0, 0, W, H);
-    if (it.foto && foto) {
+    const pintarFoto = () => {
+      if (!it.foto || !foto) return;
       const fx = it.foto.x * W, fy = it.foto.y * H, fw = it.foto.w * W, fh = it.foto.h * H;
       const r = Math.max(fw / foto.naturalWidth, fh / foto.naturalHeight), iw = foto.naturalWidth * r, ih = foto.naturalHeight * r;
       ctx.save(); ctx.beginPath(); ctx.rect(fx, fy, fw, fh); ctx.clip();
       ctx.drawImage(foto, fx + (fw - iw) / 2, fy + (fh - ih) / 2, iw, ih);
       ctx.restore();
-    }
+    };
+    // Foto por baixo: entra antes da arte e aparece onde a arte é transparente
+    if (it.foto && it.foto.atras) { pintarFoto(); ctx.drawImage(bg, 0, 0, W, H); }
+    else { ctx.drawImage(bg, 0, 0, W, H); pintarFoto(); }
     (it.campos || []).forEach((f) => {
       const txt = String(valorCampo(f, vals, uni) || '');
       if (!txt) return;
@@ -551,7 +555,12 @@
     const it = item(M.aberto);
     if (!it || !_edBg) return;
     const f = M.fotos[it.id];
-    const c = desenhar(document.createElement('canvas'), it, _edBg, M.vals[it.id] || {}, f && f.img, M.uniEdit || M.uni);
+    let c = desenhar(document.createElement('canvas'), it, _edBg, M.vals[it.id] || {}, f && f.img, M.uniEdit || M.uni);
+    if (tipo !== 'png') { // JPG não tem transparência: buraco vira branco, não preto
+      const j = document.createElement('canvas'); j.width = c.width; j.height = c.height;
+      const jx = j.getContext('2d'); jx.fillStyle = '#FFFFFF'; jx.fillRect(0, 0, j.width, j.height); jx.drawImage(c, 0, 0);
+      c = j;
+    }
     const blob = await new Promise((r) => c.toBlob(r, tipo === 'png' ? 'image/png' : 'image/jpeg', 0.92));
     if (!blob) { CT.toast('Não deu pra gerar a imagem.'); return; }
     const uni = (M.uniEdit || M.uni || {}).unidade || '';
@@ -604,6 +613,30 @@
     return Object.entries(COR).map(([k, c]) => [c, k]).concat(usadas.map((h) => [h, h]))
       .map(([c, t]) => `<button data-mk="cor" data-cor="${c}" class="${atual === c ? 'on' : ''}" style="background:${c}" title="${t}"></button>`).join('');
   }
+  function camadaArte(r) {
+    return `<button class="mk-layer arte ${M.sel === '__arte' ? 'on' : ''}" data-mk="sel" data-id="__arte"><span class="ico">${ic('image')}</span><span class="tx"><b>Arte</b><small>${r.foto && r.foto.atras ? 'Por cima da foto' : 'A imagem que você subiu'}</small></span></button>`;
+  }
+  function camadaFoto(r) {
+    if (!r.foto) return '';
+    return `<button class="mk-layer foto ${M.sel === '__foto' ? 'on' : ''}" data-mk="sel" data-id="__foto"><span class="ico">${ic('user-round')}</span><span class="tx"><b>Foto trocável</b><small>${r.foto.atras ? 'Por baixo da arte' : 'Quem baixa põe a foto dele'}</small></span></button>`;
+  }
+  function ordemFoto(r) {
+    const a = !!r.foto.atras;
+    return `<div class="ct-fld"><label>Foto em relação à arte</label><div class="ct-segw">
+        <button data-mk="foto-ordem" data-v="0" class="${a ? '' : 'on'}">${ic('arrow-up-to-line')}Por cima</button>
+        <button data-mk="foto-ordem" data-v="1" class="${a ? 'on' : ''}">${ic('arrow-down-to-line')}Por baixo</button></div></div>
+      ${a ? `<p class="ct-note">${ic('info')}<span>A foto aparece só onde a arte é transparente (PNG com buraco, tipo moldura).</span></p>` : ''}`;
+  }
+  // A arte tem buraco transparente? (moldura) → a foto nova já nasce por baixo
+  function temTransparencia(img) {
+    try {
+      const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+      const x = c.getContext('2d'); x.drawImage(img, 0, 0, 64, 64);
+      const d = x.getImageData(0, 0, 64, 64).data;
+      for (let i = 3; i < d.length; i += 4) if (d[i] < 200) return true;
+    } catch (e) { /* imagem de outro domínio: segue o padrão (por cima) */ }
+    return false;
+  }
   function tipoCls(f) { return f.tipo === 'texto' ? '' : f.tipo === 'fixo' ? 'fixo' : 'auto'; }
   function vMontar() {
     garantirRascunho();
@@ -618,10 +651,10 @@
     <div class="mk-ed mt3">
       <div class="ct-panel mk-camadas">
         <div class="ct-grp"><h4>${ic('layers')}CAMADAS</h4>
-          ${(r.campos || []).length || r.foto ? `<div class="mk-layers">${(r.campos || []).map((x) => `<button class="mk-layer ${tipoCls(x)} ${x.id === M.sel ? 'on' : ''}" data-mk="sel" data-id="${x.id}">
+          <div class="mk-layers">${(r.campos || []).map((x) => `<button class="mk-layer ${tipoCls(x)} ${x.id === M.sel ? 'on' : ''}" data-mk="sel" data-id="${x.id}">
               <span class="ico">${ic(ICONE_CAMPO[x.tipo] || 'type')}</span><span class="tx"><b>${esc(x.label)}</b><small>${esc(previaCamada(x))}</small></span></button>`).join('')}
-            ${r.foto ? `<button class="mk-layer foto ${M.sel === '__foto' ? 'on' : ''}" data-mk="sel" data-id="__foto"><span class="ico">${ic('image')}</span><span class="tx"><b>Foto trocável</b><small>Quem baixa põe a foto dele</small></span></button>` : ''}</div>`
-            : '<div class="ct-dica">Nenhuma camada ainda. Adicione um texto e arraste até o lugar certo da arte.</div>'}
+            ${(r.foto && r.foto.atras ? [camadaArte(r), camadaFoto(r)] : [camadaFoto(r), camadaArte(r)]).join('')}</div>
+          ${(r.campos || []).length || r.foto ? '' : '<div class="ct-dica">Adicione um texto e arraste até o lugar certo da arte.</div>'}
         </div>
         <div class="mk-addcol"><button class="ct-btn gh" data-mk="add" data-tipo="texto">${ic('type')}Texto livre</button><button class="ct-btn gh" data-mk="add" data-tipo="whats">${ic('store')}Dado da unidade</button>
           <button class="ct-btn gh" data-mk="foto-area">${ic(r.foto ? 'image-minus' : 'image-plus')}${r.foto ? 'Tirar foto trocável' : 'Foto trocável'}</button></div>
@@ -644,7 +677,8 @@
           <div class="ct-two"><div class="ct-fld"><label>Alinhar</label><div class="ct-segw">${[['left', 'Esq.'], ['center', 'Centro'], ['right', 'Dir.']].map(([k, n]) => `<button data-mk="al" data-al="${k}" class="${f.align === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>
             <div class="ct-fld"><label>Peso</label>${fonteDe(f.fonte)[1].length > 1 ? `<div class="ct-segw">${fonteDe(f.fonte)[1].map((k) => `<button data-mk="peso" data-peso="${k}" class="${pesoDe(f) === k ? 'on' : ''}">${NOME_PESO[k]}</button>`).join('')}</div>` : '<p class="mk-um">Esta fonte só tem um peso.</p>'}</div></div>
           <button class="ct-btn gh perigo-tx" data-mk="del-campo">${ic('trash-2')}Tirar este campo</button>
-        </div>` : M.sel === '__foto' ? `<div class="ct-grp"><h4>${ic('image')}FOTO TROCÁVEL</h4><p class="ct-note">${ic('info')}<span>Arraste a área na arte e puxe o canto pra mudar o tamanho. A foto de quem baixa preenche a área toda.</span></p></div>`
+        </div>` : M.sel === '__foto' && r.foto ? `<div class="ct-grp"><h4>${ic('image')}FOTO TROCÁVEL</h4>${ordemFoto(r)}<p class="ct-note">${ic('info')}<span>Arraste a área na arte e puxe o canto pra mudar o tamanho. A foto de quem baixa preenche a área toda.</span></p></div>`
+          : M.sel === '__arte' ? `<div class="ct-grp"><h4>${ic('image')}ARTE</h4>${r.foto ? ordemFoto(r) : ''}<p class="ct-note">${ic('info')}<span>É a imagem que você subiu. Fica sempre por baixo dos textos.${r.foto ? '' : ' Pra pôr uma foto por baixo dela (tipo moldura), clique em <b>Foto trocável</b>.'}</span></p></div>`
           : `<div class="mk-propvazio">${ic('mouse-pointer-click')}<b>Escolha uma camada</b><span>Clique numa camada à esquerda ou numa caixa na arte pra mudar texto, fonte, cor e tamanho.</span></div>`}
         <p class="ct-note">${ic('eye')}<span>Aparece pra quem tem o <b>Marketing</b> liberado no cadastro do usuário.</span></p>
         <div class="mk-dl">
@@ -981,7 +1015,12 @@
           break;
         case 'sel': M.sel = id; pintar(); break;
         case 'add': novoCampo(b.dataset.tipo); break;
-        case 'foto-area': M.rasc.foto = M.rasc.foto ? null : { x: 0, y: 0, w: 1, h: 0.6 }; M.sel = M.rasc.foto ? '__foto' : null; M.sujo = true; pintar(); break;
+        case 'foto-area': {
+          const moldura = !M.rasc.foto && _mtBg && temTransparencia(_mtBg);
+          M.rasc.foto = M.rasc.foto ? null : (moldura ? { x: 0, y: 0, w: 1, h: 1, atras: true } : { x: 0, y: 0, w: 1, h: 0.6 });
+          M.sel = M.rasc.foto ? '__foto' : null; M.sujo = true; pintar(); break;
+        }
+        case 'foto-ordem': if (M.rasc && M.rasc.foto) { M.rasc.foto.atras = b.dataset.v === '1'; M.sujo = true; pintar(); } break;
         case 'cor': case 'al': case 'peso': case 'fonte': {
           const f = M.rasc && M.rasc.campos.find((x) => x.id === M.sel);
           if (!f) return;
