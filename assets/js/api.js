@@ -170,10 +170,21 @@ async function selectProdutosDaUnidade(franquiaId, opcoes = {}) {
     if (!opcoes.linha) return q;
     return opcoes.linha === 'catalogo' ? q.or('linha.is.null,linha.eq.catalogo') : q.eq('linha', opcoes.linha);
   };
-  const pagina = (extra, de) => daLinha(supabaseClient.from('produtos').select(cols(extra))
+  const paginaUmaVez = (extra, de) => daLinha(supabaseClient.from('produtos').select(cols(extra))
     .eq('precos_franquia.franquia_id', franquiaId))
     .order('power', { ascending: true }).order('id', { ascending: true })
     .range(de, de + PAGINA - 1);
+  // Banco ocupado (ex.: recálculo de preços) estoura o tempo de uma página e a lista
+  // ficava só com os 1.000 primeiros kits (até 7 módulos). Cada página tenta 3 vezes.
+  const pagina = async (extra, de) => {
+    let r;
+    for (let tentativa = 0; tentativa < 3; tentativa++) {
+      if (tentativa) await new Promise((ok) => setTimeout(ok, 1500 * tentativa));
+      r = await paginaUmaVez(extra, de);
+      if (!r.error || /price_custos|list_price_custos/.test(String(r.error.message || ''))) return r;
+    }
+    return r;
+  };
   const consulta = async (extra) => {
     if (!opcoes.todas) {
       return daLinha(supabaseClient.from('produtos').select(cols(extra))
