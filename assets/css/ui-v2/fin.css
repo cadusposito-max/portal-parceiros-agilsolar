@@ -299,6 +299,7 @@ html[data-ui="v2"][data-theme="dark"] #vfin-dlg .vfin-rx-st.passa { color: #F080
 /* formas de cada recebimento na lista de A receber */
 html[data-ui="v2"] .v2s .vfin-formas { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; max-width: 230px; }
 html[data-ui="v2"] .v2s .vfin-formas em { font-style: normal; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--v2-bg); color: var(--v2-ink-2); white-space: nowrap; }
+html[data-ui="v2"] .v2s .vfin-formas em .dt { font-weight: 600; opacity: .75; margin-left: 4px; }
 html[data-ui="v2"] .v2s .vfin-formas em.des { background: var(--v2-orange-50); color: var(--v2-orange-text); }
 
 @media (max-width: 760px) {

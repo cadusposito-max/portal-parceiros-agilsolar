@@ -68,7 +68,10 @@
     if (!bx.length && !des) return '';
     const fmt = brl;
     const tit = (b) => `${b.meio || 'Sem forma'} · ${fmt(b.valor)}${b.data ? ' em ' + dataBR(b.data) : ''}`;
-    return `<span class="vfin-formas">${bx.map((b) => `<em title="${esc(tit(b))}">${esc(b.meio || 'Sem forma')} ${fmt(b.valor)}</em>`).join('')}${des ? `<em class="des" title="${esc('Desconto' + (t.desconto_motivo ? ': ' + t.desconto_motivo : ''))}">Desconto ${fmt(des)}</em>` : ''}</span>`;
+    // data curta na etiqueta (dd/mm; ano só quando não é o ano corrente)
+    const anoAtual = String(new Date().getFullYear());
+    const dtCurta = (d) => { const [a, m, dia] = String(d).split('-'); return dia && m ? `${dia}/${m}${a !== anoAtual ? '/' + a.slice(2) : ''}` : ''; };
+    return `<span class="vfin-formas">${bx.map((b) => `<em title="${esc(tit(b))}">${esc(b.meio || 'Sem forma')} ${fmt(b.valor)}${b.data ? `<span class="dt">· ${dtCurta(b.data)}</span>` : ''}</em>`).join('')}${des ? `<em class="des" title="${esc('Desconto' + (t.desconto_motivo ? ': ' + t.desconto_motivo : ''))}">Desconto ${fmt(des)}</em>` : ''}</span>`;
   }
   function descricao(t) {
     const d = String(t.desc_raw || '').replace(/^Venda · /, '').trim();
