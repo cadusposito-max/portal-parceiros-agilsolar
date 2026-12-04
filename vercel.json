@@ -16,6 +16,30 @@
     {
       "source": "/e/:token",
       "destination": "/os-equipe.html"
+    },
+    {
+      "source": "/oauth/consent",
+      "destination": "/oauth-consent.html"
+    },
+    {
+      "source": "/oauth/conexoes",
+      "destination": "/oauth-consent.html"
+    },
+    {
+      "source": "/mcp",
+      "destination": "https://tzwjxgprhorqrmpqudgg.supabase.co/functions/v1/mcp"
+    },
+    {
+      "source": "/mcp/:path*",
+      "destination": "https://tzwjxgprhorqrmpqudgg.supabase.co/functions/v1/mcp/:path*"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource/mcp",
+      "destination": "https://tzwjxgprhorqrmpqudgg.supabase.co/functions/v1/mcp/.well-known/oauth-protected-resource"
+    },
+    {
+      "source": "/.well-known/oauth-authorization-server",
+      "destination": "https://tzwjxgprhorqrmpqudgg.supabase.co/.well-known/oauth-authorization-server/auth/v1"
     }
   ],
   "headers": [
@@ -228,6 +252,36 @@
         {
           "key": "Permissions-Policy",
           "value": "geolocation=(self), camera=(self), microphone=(), payment=()"
+        }
+      ]
+    },
+    {
+      "source": "/oauth/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store, max-age=0"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        }
+      ]
+    },
+    {
+      "source": "/oauth-consent.html",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store, max-age=0"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive"
         }
       ]
     },

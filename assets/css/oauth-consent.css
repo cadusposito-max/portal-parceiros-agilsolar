@@ -1,0 +1,66 @@
+/* Conectar IA (/oauth/consent) e IAs conectadas (/oauth/conexoes) — página avulsa, visual novo */
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--v2-bg); color: var(--v2-ink); font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-size: 15px; -webkit-text-size-adjust: 100%; }
+svg.lucide { width: 16px; height: 16px; flex: none; }
+button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; cursor: pointer; }
+
+.iac { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom)); }
+.iac-load { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--v2-ink-2); }
+.iac-spin { width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid var(--v2-line-strong); border-top-color: var(--v2-blue); animation: iac-gira .8s linear infinite; display: inline-block; }
+@keyframes iac-gira { to { transform: rotate(360deg); } }
+
+.iac-card { width: 100%; max-width: 460px; background: var(--v2-card); border-radius: var(--v2-r-panel); box-shadow: var(--v2-shadow-pop); padding: 28px 24px 22px; }
+.iac-brand { display: flex; align-items: center; justify-content: center; gap: 14px; margin-bottom: 18px; }
+.iac-brand img { width: 44px; height: 44px; border-radius: 12px; }
+.iac-brand .iac-elo { color: var(--v2-gray); display: inline-flex; }
+.iac-brand .iac-elo svg { width: 20px; height: 20px; }
+.iac-cli { width: 44px; height: 44px; border-radius: 12px; background: var(--v2-blue-50); color: var(--v2-blue-text); display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 18px; overflow: hidden; }
+.iac-cli img { width: 100%; height: 100%; object-fit: cover; border-radius: 0; }
+.iac-cli svg { width: 22px; height: 22px; }
+
+.iac h1 { margin: 0; font-size: 20px; font-weight: 800; line-height: 1.3; text-align: center; }
+.iac-sub { margin: 6px 0 0; text-align: center; color: var(--v2-ink-2); font-weight: 600; font-size: 14px; line-height: 1.45; }
+.iac-conta { margin: 16px 0 0; display: flex; align-items: center; gap: 10px; background: var(--v2-soft); border-radius: var(--v2-r-ctl); padding: 10px 12px; font-size: 13.5px; font-weight: 700; }
+.iac-conta svg { color: var(--v2-gray); }
+.iac-conta span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.iac-conta button { background: none; border: 0; padding: 0; color: var(--v2-blue-text); font-weight: 800; font-size: 13px; }
+
+.iac-bloco { margin-top: 16px; }
+.iac-bloco h2 { margin: 0 0 8px; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--v2-gray); }
+.iac-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+.iac-lista li { display: flex; gap: 9px; align-items: flex-start; font-size: 14px; font-weight: 600; line-height: 1.4; }
+.iac-lista li svg { margin-top: 2px; }
+.iac-lista.pode li svg { color: var(--v2-green); }
+.iac-lista.nao li { color: var(--v2-ink-2); }
+.iac-lista.nao li svg { color: var(--v2-red); }
+
+.iac-nota { margin: 16px 0 0; font-size: 12.5px; color: var(--v2-ink-2); font-weight: 600; line-height: 1.45; }
+.iac-acts { display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; margin-top: 20px; }
+.iac-b1, .iac-b2 { min-height: 48px; border-radius: 14px; font-weight: 800; font-size: 15px; padding: 0 16px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; }
+.iac-b1 { background: var(--v2-blue); color: #fff; }
+.iac-b1:hover { background: var(--v2-blue-hover); }
+.iac-b2 { background: var(--v2-soft); color: var(--v2-ink); box-shadow: inset 0 0 0 1px var(--v2-line-strong); }
+.iac-b2:hover { background: var(--v2-hover); }
+.iac-b1:disabled, .iac-b2:disabled { opacity: .6; cursor: default; }
+.iac-erro { margin-top: 14px; background: rgba(209,67,67,.08); color: var(--v2-red); border-radius: var(--v2-r-ctl); padding: 10px 12px; font-size: 13.5px; font-weight: 700; }
+.iac-ok { text-align: center; }
+.iac-ok .iac-ico { width: 52px; height: 52px; border-radius: 50%; margin: 0 auto 12px; display: flex; align-items: center; justify-content: center; background: var(--v2-blue-50); color: var(--v2-blue-text); }
+.iac-ok .iac-ico svg { width: 26px; height: 26px; }
+.iac-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; font-size: 13.5px; font-weight: 800; color: var(--v2-blue-text); text-decoration: none; }
+
+/* IAs conectadas */
+.iac-grants { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.iac-grants li { display: flex; align-items: center; gap: 12px; background: var(--v2-soft); border-radius: 14px; padding: 12px; }
+.iac-grants .iac-cli { width: 38px; height: 38px; font-size: 15px; }
+.iac-grants .g-txt { flex: 1; min-width: 0; }
+.iac-grants b { display: block; font-size: 14.5px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.iac-grants small { font-size: 12.5px; color: var(--v2-ink-2); font-weight: 600; }
+.iac-grants button { min-height: 36px; border-radius: 10px; border: 0; padding: 0 12px; font-weight: 800; font-size: 13px; background: rgba(209,67,67,.1); color: var(--v2-red); }
+.iac-vazio { margin-top: 16px; text-align: center; color: var(--v2-ink-2); font-weight: 600; font-size: 14px; background: var(--v2-soft); border-radius: 14px; padding: 18px 12px; }
+
+@media (max-width: 420px) {
+  .iac-card { padding: 22px 16px 18px; }
+  .iac-acts { grid-template-columns: 1fr; }
+  .iac-acts .iac-b1 { order: -1; }
+}

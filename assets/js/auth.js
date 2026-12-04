@@ -47,9 +47,33 @@ function onTurnstileError() {
 // Guard pra não disparar logout automático em loop
 let _sessionLossHandled = false;
 
+// Pedido de conexão de IA guardado pela tela /oauth/consent (vale 15 min, só nesta aba).
+async function _iaConsentVolta() {
+  let pedido = null;
+  try { pedido = JSON.parse(sessionStorage.getItem('ia_consent_volta') || 'null'); } catch (_) { pedido = null; }
+  if (!pedido || !pedido.em || Date.now() - pedido.em > 15 * 60 * 1000) {
+    if (pedido) { try { sessionStorage.removeItem('ia_consent_volta'); } catch (_) {} }
+    return;
+  }
+  if (_isPasswordRecovery) return;
+  try {
+    const { data: aal } = await supabaseClient.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (aal && aal.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') return; // 2FA ainda pendente
+  } catch (_) { return; }
+  try { sessionStorage.removeItem('ia_consent_volta'); } catch (_) {}
+  if (pedido.conexoes) { window.location.replace('/oauth/conexoes'); return; }
+  if (typeof pedido.id !== 'string' || !/^[A-Za-z0-9_-]{8,200}$/.test(pedido.id)) return;
+  window.location.replace('/oauth/consent?authorization_id=' + encodeURIComponent(pedido.id));
+}
+
 // Detecta evento PASSWORD_RECOVERY (fluxo PKCE / magic-link do Supabase)
 // e perda de sessão pós-login (refresh_token expirou/revogado)
 supabaseClient.auth.onAuthStateChange((event, session) => {
+  // Conectar IA (oauth-consent.js): quem veio da tela "Permitir" sem estar logado
+  // volta pra ela depois do login — só com o 2FA concluído, se a conta tiver.
+  if (session && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'MFA_CHALLENGE_VERIFIED')) {
+    setTimeout(_iaConsentVolta, 0);
+  }
   if (event === 'PASSWORD_RECOVERY') {
     _isPasswordRecovery = true;
     showPasswordResetForm();
