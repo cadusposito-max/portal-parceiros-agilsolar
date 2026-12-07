@@ -59,6 +59,21 @@ button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent
 .iac-grants button { min-height: 36px; border-radius: 10px; border: 0; padding: 0 12px; font-weight: 800; font-size: 13px; background: rgba(209,67,67,.1); color: var(--v2-red); }
 .iac-vazio { margin-top: 16px; text-align: center; color: var(--v2-ink-2); font-weight: 600; font-size: 14px; background: var(--v2-soft); border-radius: 14px; padding: 18px 12px; }
 
+/* Conectar sua IA: endereço, abas e passo a passo */
+.iac-largo { max-width: 560px; }
+.iac-copia { display: flex; align-items: center; gap: 8px; background: var(--v2-soft); border-radius: var(--v2-r-ctl); padding: 6px 6px 6px 12px; box-shadow: inset 0 0 0 1px var(--v2-line); }
+.iac-copia code { flex: 1; min-width: 0; font: 700 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--v2-ink); overflow-wrap: anywhere; }
+.iac-copia button { flex: none; min-height: 36px; border: 0; border-radius: 10px; padding: 0 12px; background: var(--v2-blue); color: #fff; font-weight: 800; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
+.iac-copia button:hover { background: var(--v2-blue-hover); }
+.iac-tabs { display: flex; gap: 4px; margin-top: 18px; background: var(--v2-soft); border-radius: 12px; padding: 4px; }
+.iac-tabs button { flex: 1; min-height: 38px; border: 0; border-radius: 9px; background: none; font-weight: 800; font-size: 13.5px; color: var(--v2-ink-2); }
+.iac-tabs button[aria-selected="true"] { background: var(--v2-card); color: var(--v2-ink); box-shadow: 0 1px 3px rgba(15,23,42,.12); }
+.iac-aba { margin-top: 12px; }
+.iac-passos { margin: 0; padding: 0; list-style: none; counter-reset: p; display: flex; flex-direction: column; gap: 9px; }
+.iac-passos li { counter-increment: p; display: flex; gap: 10px; font-size: 14px; font-weight: 600; line-height: 1.45; }
+.iac-passos li::before { content: counter(p); flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--v2-blue-50); color: var(--v2-blue-text); font-size: 12px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; margin-top: 1px; }
+.iac-passos b { font-weight: 800; overflow-wrap: anywhere; }
+
 @media (max-width: 420px) {
   .iac-card { padding: 22px 16px 18px; }
   .iac-acts { grid-template-columns: 1fr; }

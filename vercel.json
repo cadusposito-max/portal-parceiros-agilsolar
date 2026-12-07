@@ -26,16 +26,20 @@
       "destination": "/oauth-consent.html"
     },
     {
+      "source": "/ia",
+      "destination": "/oauth-consent.html"
+    },
+    {
       "source": "/mcp",
-      "destination": "https://tzwjxgprhorqrmpqudgg.supabase.co/functions/v1/mcp"
+      "destination": "https://tzwjxgprhorqrmpqudgg.supabase.co/functions/v1/mcp/agil"
     },
     {
       "source": "/mcp/:path*",
-      "destination": "https://tzwjxgprhorqrmpqudgg.supabase.co/functions/v1/mcp/:path*"
+      "destination": "https://tzwjxgprhorqrmpqudgg.supabase.co/functions/v1/mcp/agil/:path*"
     },
     {
       "source": "/.well-known/oauth-protected-resource/mcp",
-      "destination": "https://tzwjxgprhorqrmpqudgg.supabase.co/functions/v1/mcp/.well-known/oauth-protected-resource"
+      "destination": "https://tzwjxgprhorqrmpqudgg.supabase.co/functions/v1/mcp/agil/.well-known/oauth-protected-resource"
     },
     {
       "source": "/.well-known/oauth-authorization-server",
@@ -269,6 +273,19 @@
         {
           "key": "Referrer-Policy",
           "value": "no-referrer"
+        }
+      ]
+    },
+    {
+      "source": "/ia",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store, max-age=0"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive"
         }
       ]
     },

@@ -61,7 +61,7 @@ async function _iaConsentVolta() {
     if (aal && aal.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') return; // 2FA ainda pendente
   } catch (_) { return; }
   try { sessionStorage.removeItem('ia_consent_volta'); } catch (_) {}
-  if (pedido.conexoes) { window.location.replace('/oauth/conexoes'); return; }
+  if (pedido.conexoes) { window.location.replace('/ia'); return; }
   if (typeof pedido.id !== 'string' || !/^[A-Za-z0-9_-]{8,200}$/.test(pedido.id)) return;
   window.location.replace('/oauth/consent?authorization_id=' + encodeURIComponent(pedido.id));
 }
