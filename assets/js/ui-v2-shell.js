@@ -136,6 +136,7 @@
     return `
       <div class="v2-phead"><span class="v2-av">${u.avatar}</span><div><b>${esc(u.nome)}</b><small>${esc(u.email)}</small><br><span class="v2-role">${u.role}${u.unidade ? ' · ' + esc(u.unidade) : ''}</span></div></div>
       <button class="v2-mi" data-v2="profile">${ic('user')}Meu perfil</button>
+      ${state.isTecnico || state.isCoordenador ? '' : `<button class="v2-mi" data-v2="ia">${ic('bot')}Conectar IA</button>`}
       ${celular && has('ajudaAbrir') ? `<button class="v2-mi" data-v2="ajuda">${ic('circle-help')}Ajuda e tutoriais</button>` : ''}
       <div class="v2-mi">${ic('palette')}Aparência<span class="v2-themesw r">
         <button class="${pref === 'light' ? 'on' : ''}" data-v2="theme" data-theme="light" title="Claro">${ic('sun')}</button>
@@ -504,6 +505,7 @@
       case 'cta': { const c = ctaFor(envKey()); if (c) window[c[1]](); break; }
       case 'rail': { const app = $('#app-content'); app.classList.toggle('v2-rail'); try { localStorage.setItem('ui_v2_rail', app.classList.contains('v2-rail') ? '1' : '0'); } catch (_) {} break; }
       case 'profile': if (has('openProfileModal')) openProfileModal(); break;
+      case 'ia': window.open('/ia', '_blank', 'noopener'); break; // passo a passo pra ligar Claude/ChatGPT (oauth-consent.js)
       case 'admin': if (has('openAdmin')) openAdmin(); break;
       case 'scope': if (state.isAdmin && has('toggleAdminViewMode')) toggleAdminViewMode(); else if (has('toggleGestorViewMode')) toggleGestorViewMode(); break;
       case 'chat': if (has('_chatToggleShell')) _chatToggleShell(); break;
