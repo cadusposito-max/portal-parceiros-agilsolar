@@ -574,21 +574,24 @@ function _redesenharEsperando() {
   });
 }
 
-function atualizarTela() {
+// opts.silencioso: chamada automática (auto-atualizar.js) — não mostra aviso.
+function atualizarTela(opts) {
+  const silencioso = !!(opts && opts.silencioso);
+  const avisar = (msg) => { if (!silencioso) showToast(msg); };
   if (_atualizandoTela) return _atualizandoTela;
   const passo = ATUALIZAR_TELA[state.environment || 'comercial'];
   if (!passo) return Promise.resolve();
   if (_telaComEdicaoPendente()) {
-    showToast('Salve ou desfaça o que está preenchendo antes de atualizar.');
+    avisar('Salve ou desfaça o que está preenchendo antes de atualizar.');
     return Promise.resolve();
   }
   _atualizandoTela = (async () => {
     try {
       const r = await passo();
-      showToast(r === 'ocupado' ? 'Feche o que está editando antes de atualizar.' : 'Dados atualizados.');
+      avisar(r === 'ocupado' ? 'Feche o que está editando antes de atualizar.' : 'Dados atualizados.');
     } catch (err) {
       console.warn('[atualizarTela]', err);
-      showToast('Parte dos dados não atualizou. Tente de novo.');
+      avisar('Parte dos dados não atualizou. Tente de novo.');
     }
   })();
   return _atualizandoTela.finally(() => { _atualizandoTela = null; });
