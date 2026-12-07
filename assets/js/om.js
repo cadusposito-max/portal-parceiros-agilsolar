@@ -1108,7 +1108,7 @@ async function omSubmitCreateClient() {
 // =======================================================================
 // ROTA: PROPOSTAS O&M  — conectada ao Supabase
 // =======================================================================
-const OM_PROP_TIPOS = ['Limpeza de módulos','Manutenção preventiva','Vistoria técnica','Manutenção corretiva','Correção de pendência','Plano recorrente'];
+const OM_PROP_TIPOS = ['Limpeza de módulos','Manutenção preventiva','Vistoria técnica','Manutenção corretiva','Correção de pendência','Plano recorrente','Mudança de endereço'];
 // Serviço "Outro (personalizado)" (om_servicos.tipo = 'Personalizado'): o nome é
 // digitado na proposta e vai para tipo_servico. No filtro vira "Outros (personalizado)".
 const OM_TIPO_PERSONALIZADO = 'Personalizado';
@@ -1405,6 +1405,7 @@ async function omOpenCreateProposta(opts = {}) {
 
         <div class="text-[10px] font-black uppercase tracking-widest text-blue-400/80 mb-1 mt-4">2 · Serviço</div>
         ${omPropServicoFieldHTML(servicos, s => s.tipo === tipo, '')}
+        ${omMudBlocoHTML(omIsMudanca(tipo), null)}
         ${omField('Descrição / escopo', `<textarea name="descricao" rows="3" class="${OM_INPUT_CLS}" placeholder="Detalhe o que está incluso no serviço. Na corretiva, descreva aqui o problema identificado.">${omEsc(opts.descricao || '')}</textarea>`)}
         <div id="om-prop-corretiva" style="display:${omIsCorretiva(tipo) ? 'block' : 'none'}">
           ${omField('Diagnóstico / causa provável <span class="text-neutral-600 normal-case tracking-normal font-bold">(corretiva)</span>', `<textarea name="diagnostico" rows="3" class="${OM_INPUT_CLS}" placeholder="O que a equipe apurou como causa da falha.">${omEsc(opts.diagnostico || '')}</textarea>`)}
@@ -1428,6 +1429,7 @@ async function omOpenCreateProposta(opts = {}) {
       <button onclick="omSubmitProposta('rascunho')" class="px-4 py-2.5 bg-blue-500 hover:bg-blue-400 text-blue-950 font-black text-[10px] uppercase tracking-widest inline-flex items-center gap-2"><i data-lucide="file-plus-2" class="w-3.5 h-3.5 stroke-[3]"></i>Criar proposta</button>
     `
   });
+  omMudPrepararForm(document.getElementById('om-form-prop'));
 }
 
 // Mostra/esconde o campo de Diagnóstico conforme o serviço selecionado seja corretiva.
@@ -1439,6 +1441,8 @@ function omPropToggleCorretiva(sel) {
   const tipo = opt ? (opt.getAttribute('data-tipo') || opt.textContent) : '';
   const wrap = document.getElementById('om-prop-corretiva');
   if (wrap) wrap.style.display = omIsCorretiva(tipo) ? 'block' : 'none';
+  const mud = document.getElementById('om-prop-mudanca');
+  if (mud) mud.style.display = omIsMudanca(tipo) ? 'block' : 'none';
   const custom = document.getElementById('om-prop-custom');
   if (custom) {
     const on = tipo === OM_TIPO_PERSONALIZADO;
@@ -1750,6 +1754,9 @@ async function omSubmitProposta(nextAction = 'rascunho') {
   const tipoCustom = omPropTipoCustomDoForm(form, fd);
   if (tipoCustom === '') { if (typeof showToast === 'function') showToast('Digite o nome do serviço personalizado.'); return; }
   if (!omInclusosFromForm(fd)) { if (typeof showToast === 'function') showToast('Deixe pelo menos um item em "O que está incluído".'); return; }
+  // Mudança de endereço: o endereço novo é obrigatório (vai para a engenharia)
+  const mudDestino = omMudSelecionado(form) ? omMudDestinoDoForm(form) : null;
+  if (mudDestino && (!mudDestino.endereco || !mudDestino.cidade)) { if (typeof showToast === 'function') showToast('Preencha o endereço novo: rua e cidade.'); return; }
 
   // Resolve o cliente: já selecionado OU cadastrar agora um novo.
   let clienteId = omPropCli.id;
@@ -1802,6 +1809,10 @@ async function omSubmitProposta(nextAction = 'rascunho') {
     if (tipoCustom) params.p_tipo_personalizado = tipoCustom;
     const { data: newId, error } = await supabaseClient.rpc('create_om_proposta', params);
     if (error || !newId) throw error || new Error('Falha ao criar a proposta.');
+    let mudErro = null;
+    if (mudDestino) {
+      try { await omMudSalvarDestino(newId, mudDestino); } catch (e) { mudErro = omMudErr(e); }
+    }
 
     if (nextAction === 'enviar') {
       const { error: pubErr } = await supabaseClient.rpc('publish_om_proposta', { p_id: newId });
@@ -1810,7 +1821,7 @@ async function omSubmitProposta(nextAction = 'rascunho') {
 
     omCloseModal();
     omPropDetailCache = { id: null, data: null };
-    if (typeof showToast === 'function') showToast(nextAction === 'enviar' ? 'Proposta criada e enviada.' : 'Rascunho de proposta criado.');
+    if (typeof showToast === 'function') showToast(mudErro ? 'Proposta criada, mas o endereço novo não foi salvo: ' + mudErro : nextAction === 'enviar' ? 'Proposta criada e enviada.' : 'Rascunho de proposta criado.');
     omOpenPropostaDetail(newId);
   } catch (e) {
     omSetModalBusy(false);
@@ -1863,6 +1874,7 @@ async function renderOMPropostaDetail(container, id) {
       return;
     }
     omPropDetailCache = { id, data };
+    if (omMud.id === id) { omMud.info = null; omMud.erro = null; } // engenharia pode ter andado
   }
   omPaintPropostaDetail(container, omPropDetailCache.data);
 }
@@ -1875,6 +1887,14 @@ function omPaintPropostaDetail(container, p) {
   const isAprovada = p.status === 'aprovada';
   const endereco = [cli.endereco, cli.numero].filter(Boolean).join(', ') || cli.bairro || '—';
   const token = p.public_token || '';
+  // Mudança de endereço: abas Proposta | Arquivos + cartões de→para e Engenharia
+  const ehMud = omIsMudanca(p.tipo_servico);
+  if (ehMud) {
+    if (omMud.id !== p.id) omMud = { id: p.id, info: null, erro: null, cli: null, aba: 'proposta', container, buscando: false };
+    omMud.container = container;
+    if (!omMud.info && !omMud.erro && !omMud.buscando) omMudCarregar(p);
+  }
+  const mudArquivos = ehMud && omMud.aba === 'arquivos';
 
   const timeline = [{ ts: p.criado_em, when: omFmtDateTime(p.criado_em), what: 'Proposta criada', note: '', tone: 'gray' }];
   if (p.enviada_em) timeline.push({ ts: p.enviada_em, when: omFmtDateTime(p.enviada_em), what: 'Enviada ao cliente', note: 'Link público disponível.', tone: 'blue' });
@@ -1955,7 +1975,8 @@ function omPaintPropostaDetail(container, p) {
         <div class="text-sm font-black text-white">${omEsc(p.numero || '—')}</div>
         <div class="ml-auto">${omChip(statusLabel, OM_PROP_STATUS_TONE[statusLabel] || 'gray')}</div>
       </div>
-
+      ${ehMud ? omMudAbasHTML(p) : ''}
+      ${mudArquivos ? omMudArquivosHTML(p) : `
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div class="lg:col-span-2 space-y-4">
           <div class="bg-neutral-900/40 border border-neutral-800 p-5">
@@ -1975,6 +1996,8 @@ function omPaintPropostaDetail(container, p) {
               <div class="text-sm text-neutral-400 whitespace-pre-line">${omEsc(p.corretiva_diagnostico)}</div>
             ` : ''}
           </div>
+
+          ${ehMud ? omMudDeParaHTML(p) : ''}
 
           ${omPropSistemaCardHTML(p.sistema)}
 
@@ -2011,6 +2034,8 @@ function omPaintPropostaDetail(container, p) {
             <div class="space-y-2">${acoesBtns.length ? acoesBtns.join('') : '<div class="text-[10px] text-neutral-500">Nenhuma ação disponível neste status.</div>'}</div>
           </div>
 
+          ${ehMud ? omMudEngHTML(p) : ''}
+
           <div class="bg-neutral-900/40 border border-neutral-800 p-5">
             <div class="text-[10px] font-black uppercase tracking-widest text-neutral-500 mb-3">Próximo passo</div>
             ${p.os && p.os.id ? `
@@ -2024,10 +2049,306 @@ function omPaintPropostaDetail(container, p) {
             `}
           </div>
         </div>
-      </div>
+      </div>`}
     </div>
   `;
   queueAppLucideCreateIcons();
+}
+
+// =======================================================================
+// MUDANÇA DE ENDEREÇO (03/12/2026): serviço O&M que vai para a engenharia
+// sem venda. O projeto novo fica no mesmo card do cliente, ligado ao projeto
+// anterior (eng_projetos.origem = 'om_mudanca'). Banco: migration
+// 20261203200000 (om_mudanca_salvar / om_mudanca_info / om_enviar_engenharia).
+// =======================================================================
+const OM_TIPO_MUDANCA = 'Mudança de endereço';
+function omIsMudanca(tipo) { return String(tipo || '').trim().toLowerCase() === OM_TIPO_MUDANCA.toLowerCase(); }
+const OM_MUD_CAMPOS = ['cep', 'endereco', 'numero', 'complemento', 'bairro', 'cidade', 'uf', 'localizacao'];
+const OM_MUD_LIGACOES = [['mono_127', 'Monofásico 127 V'], ['mono_220', 'Monofásico 220 V'], ['bi_220', 'Bifásico 220 V'], ['tri_220', 'Trifásico 220 V'], ['tri_380', 'Trifásico 380 V']];
+// estado da proposta de mudança aberta: info = om_mudanca_info, cli = cadastro (aba Arquivos)
+let omMud = { id: null, info: null, erro: null, cli: null, aba: 'proposta', container: null, buscando: false };
+
+function omMudErr(e) {
+  const t = String((e && (e.code || '')) + ' ' + (e && e.message || ''));
+  if (/PGRST202|42883|om_mudanca_|om_enviar_engenharia|om_proposta_id|mudanca/.test(t) && /function|column|does not exist|Could not find/i.test(t)) {
+    return 'Falta a atualização do banco (migration 20261203200000).';
+  }
+  return omFriendlyErr(e);
+}
+const omMudPnum = (n) => (n == null ? 'P-—' : 'P-' + String(n).padStart(4, '0'));
+function omMudEnderecoTxt(d) {
+  if (!d) return '';
+  const rua = [d.endereco, d.numero].filter(Boolean).join(', ');
+  const cid = [d.cidade, d.uf].filter(Boolean).join('/');
+  return [rua, d.complemento, d.bairro, cid].filter(Boolean).join(' · ');
+}
+
+// --- formulário (criação e edição) ---
+function omMudDestinoFormHTML(d) {
+  d = d || {};
+  const v = (k) => omEsc(d[k] || '');
+  return `
+    <div class="om-mud-form">
+      <div class="om-mud-form-h"><i data-lucide="map-pin"></i>Endereço novo <span>para onde o sistema vai</span></div>
+      <div class="om-mud-g om-mud-g-cep">
+        ${omField('CEP', `<input name="mud_cep" inputmode="numeric" maxlength="9" value="${v('cep')}" class="${OM_INPUT_CLS}" placeholder="00000-000" />`)}
+        ${omField('Rua / avenida *', `<input name="mud_endereco" maxlength="200" value="${v('endereco')}" class="${OM_INPUT_CLS}" />`)}
+      </div>
+      <div class="om-mud-g om-mud-g3">
+        ${omField('Número', `<input name="mud_numero" maxlength="20" value="${v('numero')}" class="${OM_INPUT_CLS}" />`)}
+        ${omField('Complemento', `<input name="mud_complemento" maxlength="80" value="${v('complemento')}" class="${OM_INPUT_CLS}" />`)}
+        ${omField('Bairro', `<input name="mud_bairro" maxlength="80" value="${v('bairro')}" class="${OM_INPUT_CLS}" />`)}
+      </div>
+      <div class="om-mud-g om-mud-g-cid">
+        ${omField('Cidade *', `<input name="mud_cidade" maxlength="80" value="${v('cidade')}" class="${OM_INPUT_CLS}" />`)}
+        ${omField('UF', `<input name="mud_uf" maxlength="2" value="${v('uf')}" class="${OM_INPUT_CLS} om-mud-uf" />`)}
+      </div>
+      ${omField('Localização do padrão <span class="text-neutral-600 normal-case tracking-normal font-bold">(opcional · coordenada GPS ou referência)</span>', `<input name="mud_localizacao" maxlength="200" value="${v('localizacao')}" class="${OM_INPUT_CLS}" placeholder="-21.2089, -50.4328" />`)}
+      <p class="om-mud-tip"><i data-lucide="info"></i>No passo do sistema, escolha o sistema que vai mudar de lugar. As fotos e a conta de luz do imóvel novo vão na aba Arquivos da proposta.</p>
+    </div>`;
+}
+function omMudBlocoHTML(visivel, destino) {
+  return `<div id="om-prop-mudanca" style="display:${visivel ? 'block' : 'none'}">${omMudDestinoFormHTML(destino)}</div>`;
+}
+function omMudSelecionado(form) {
+  const sel = form && form.querySelector('select[name="servicoId"]');
+  const opt = sel && sel.options[sel.selectedIndex];
+  return !!(opt && omIsMudanca(opt.getAttribute('data-tipo') || opt.textContent));
+}
+// mostra o bloco quando o serviço escolhido é Mudança e liga a busca do CEP
+function omMudPrepararForm(form) {
+  if (!form) return;
+  const box = form.querySelector('#om-prop-mudanca');
+  if (box) box.style.display = omMudSelecionado(form) ? 'block' : 'none';
+  const cep = form.querySelector('[name="mud_cep"]');
+  if (cep && typeof ligarBuscaCep === 'function') {
+    ligarBuscaCep(cep, (r) => {
+      const put = (k, val) => { const el = form.querySelector(`[name="mud_${k}"]`); if (el && val) el.value = val; };
+      put('endereco', r.rua); put('bairro', r.bairro); put('cidade', r.cidade); put('uf', r.uf);
+      const num = form.querySelector('[name="mud_numero"]');
+      if (num && !num.value) num.focus();
+    });
+  }
+}
+function omMudDestinoDoForm(form) {
+  const d = {};
+  OM_MUD_CAMPOS.forEach((k) => {
+    const el = form.querySelector(`[name="mud_${k}"]`);
+    const val = String((el && el.value) || '').replace(/\s+/g, ' ').trim();
+    if (val) d[k] = k === 'uf' ? val.toUpperCase() : val;
+  });
+  return d;
+}
+const omMudDestinoIgual = (a, b) => OM_MUD_CAMPOS.every((k) => String((a || {})[k] || '') === String((b || {})[k] || ''));
+async function omMudSalvarDestino(propId, destino) {
+  const { error } = await supabaseClient.rpc('om_mudanca_salvar', { p_proposta: propId, p_destino: destino });
+  if (error) throw error;
+}
+
+// --- carga ---
+async function omMudCarregar(p) {
+  if (omMud.buscando) return;
+  omMud.buscando = true;
+  try {
+    const { data, error } = await supabaseClient.rpc('om_mudanca_info', { p_proposta: p.id });
+    if (error) throw error;
+    if (omMud.id !== p.id) return;
+    omMud.info = data || {};
+    omMud.erro = null;
+    if (omMud.info.cliente_id && (!omMud.cli || omMud.cli.id !== omMud.info.cliente_id)) {
+      const r = await supabaseClient.from('clientes').select('*').eq('id', omMud.info.cliente_id).maybeSingle();
+      if (omMud.id !== p.id) return;
+      omMud.cli = r.data || null;
+    }
+  } catch (e) {
+    console.warn('[om] mudança de endereço', e);
+    if (omMud.id === p.id) omMud.erro = omMudErr(e);
+  } finally {
+    omMud.buscando = false;
+  }
+  omMudRepintar();
+}
+function omMudRepintar() {
+  const c = omMud.container;
+  const p = omPropDetailCache && omPropDetailCache.data;
+  if (c && c.isConnected && p && p.id === omMud.id && state.omPropostaDetailId === p.id) omPaintPropostaDetail(c, p);
+}
+function omMudAba(aba) { omMud.aba = aba; omMudRepintar(); }
+function omMudRecarregar() {
+  const p = omPropDetailCache && omPropDetailCache.data;
+  if (!p) return;
+  omMud.info = null; omMud.erro = null;
+  omMudRepintar();
+  omMudCarregar(p);
+}
+
+// --- pedaços do detalhe ---
+function omMudAbasHTML(p) {
+  const cont = omMud.cli && typeof crmArqContagem === 'function' ? crmArqContagem(omMud.cli) : '';
+  const aba = (k, icon, label, extra) => `<button type="button" class="om-mud-aba ${omMud.aba === k ? 'on' : ''}" onclick="omMudAba('${k}')"><i data-lucide="${icon}"></i>${label}${extra ? ` <span id="om-mud-arq-count">${omEsc(extra)}</span>` : ''}</button>`;
+  return `<div class="om-mud-abas">${aba('proposta', 'file-text', 'Proposta')}${aba('arquivos', 'paperclip', 'Arquivos', cont || ' ')}</div>`;
+}
+function omMudDeParaHTML(p) {
+  const i = omMud.info;
+  const de = i ? omMudEnderecoTxt(i.de) : '';
+  const para = i ? omMudEnderecoTxt(i.destino) : '';
+  const loc = i && i.destino && i.destino.localizacao;
+  return `
+    <div class="bg-neutral-900/40 border border-neutral-800 p-5">
+      <div class="text-[10px] font-black uppercase tracking-widest text-neutral-500 mb-3">Mudança de endereço</div>
+      ${omMud.erro ? `<div class="om-mud-aviso bad"><i data-lucide="triangle-alert"></i><span>${omEsc(omMud.erro)}</span></div>`
+      : !i ? `<div class="text-[11px] text-neutral-500">Carregando…</div>` : `
+      <div class="om-mud-depara">
+        <div><span>De (hoje)</span><b>${omEsc(de || 'Sem endereço na ficha')}</b></div>
+        <i data-lucide="arrow-right" class="om-mud-seta"></i>
+        <div class="para"><span>Para</span><b>${omEsc(para || 'Falta o endereço novo: use Editar')}</b>${loc ? `<small>${omEsc(loc)}</small>` : ''}</div>
+      </div>`}
+    </div>`;
+}
+function omMudEngHTML(p) {
+  const i = omMud.info;
+  const card = (corpo) => `
+    <div class="bg-neutral-900/40 border border-neutral-800 p-5">
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <div class="text-[10px] font-black uppercase tracking-widest text-neutral-500">Engenharia</div>
+        <button type="button" onclick="omMudRecarregar()" title="Atualizar" class="text-neutral-500 hover:text-white"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i></button>
+      </div>${corpo}</div>`;
+  if (omMud.erro) return card(`<div class="om-mud-aviso bad"><i data-lucide="triangle-alert"></i><span>${omEsc(omMud.erro)}</span></div>`);
+  if (!i) return card('<div class="text-[11px] text-neutral-500">Carregando…</div>');
+  const ant = i.anterior;
+  const antHTML = ant ? `<div class="om-mud-ant"><i data-lucide="history"></i><div><b>Projeto anterior ${omMudPnum(ant.numero)}</b><span>${ant.status === 'projeto_concluido' ? 'Concluído' : omEsc(ant.status || '')}${ant.concluido_em ? ' em ' + omFormatDate(ant.concluido_em) : ''}${ant.kit ? ' · ' + omEsc(ant.kit) : ''}${ant.kwp ? ' · ' + omEsc(String(ant.kwp).replace('.', ',')) + ' kWp' : ''}</span></div></div>` : '';
+  if (i.projeto) {
+    return card(`
+      <div class="om-mud-proj"><b>${omMudPnum(i.projeto.numero)}</b>${omChip(omEsc(i.projeto.label || i.projeto.status), 'blue')}</div>
+      <div class="text-[11px] text-neutral-500 mt-1">Enviado em ${omFmtDateTime(i.projeto.enviado_em)}</div>
+      ${antHTML}
+      <button onclick="omMudAbrirEng('${omEsc(i.projeto.id)}')" class="mt-3 w-full px-3 py-2.5 bg-neutral-950 border border-neutral-800 hover:border-blue-500/40 hover:text-blue-300 text-white font-black text-[10px] uppercase tracking-widest inline-flex items-center justify-center gap-2"><i data-lucide="external-link" class="w-3.5 h-3.5"></i>Abrir na engenharia</button>`);
+  }
+  const aprovada = p.status === 'aprovada';
+  let rodape;
+  if (i.aberto) {
+    rodape = `<div class="om-mud-aviso bad"><i data-lucide="octagon-x"></i><span>O card já tem o ${omMudPnum(i.aberto.numero)} aberto na engenharia (${omEsc(i.aberto.label || i.aberto.status)}). Não dá pra abrir outro projeto antes de terminar esse.</span></div>`;
+  } else if (!i.pode_enviar) {
+    rodape = '<div class="text-[10px] text-neutral-500">Quem envia à engenharia é o gestor da unidade ou o admin.</div>';
+  } else if (!aprovada) {
+    rodape = `<button disabled class="w-full px-3 py-3 bg-neutral-950 border border-neutral-800 text-neutral-500 font-black text-[10px] uppercase tracking-widest inline-flex items-center justify-center gap-2 opacity-60"><i data-lucide="send" class="w-3.5 h-3.5"></i>Enviar à engenharia</button>
+      <div class="text-[10px] text-neutral-500 mt-2">Libera quando a proposta estiver Aprovada.</div>`;
+  } else {
+    rodape = `<button onclick="omMudEnviarAbrir('${p.id}')" class="w-full px-3 py-3 bg-blue-500 hover:bg-blue-400 text-blue-950 font-black text-[10px] uppercase tracking-widest inline-flex items-center justify-center gap-2"><i data-lucide="send" class="w-3.5 h-3.5 stroke-[3]"></i>Enviar à engenharia</button>`;
+  }
+  return card(`
+    <div class="text-[12px] text-neutral-400 mb-2">${ant ? 'O projeto novo vai ligado ao anterior, no mesmo card do cliente.' : 'Sem projeto anterior na engenharia: vai o sistema vinculado nesta proposta.'}</div>
+    ${antHTML}
+    <div class="mt-3">${rodape}</div>`);
+}
+function omMudArquivosHTML(p) {
+  if (omMud.erro) return `<div class="bg-neutral-900/40 border border-neutral-800 p-5"><div class="om-mud-aviso bad"><i data-lucide="triangle-alert"></i><span>${omEsc(omMud.erro)}</span></div></div>`;
+  if (!omMud.cli || typeof renderCrmArquivosTab !== 'function') return `<div class="bg-neutral-900/40 border border-neutral-800 p-5">${omPropLoadingHTML('Carregando arquivos…')}</div>`;
+  const cli = omMud.cli;
+  const mudanca = omMudArqHost(p);
+  crmArqHostSet({
+    client: cli,
+    el: () => document.getElementById('om-mud-arq-box'),
+    onRender: () => { const c = document.getElementById('om-mud-arq-count'); if (c) c.textContent = crmArqContagem(cli); },
+    mudanca,
+  });
+  return `<div class="om-mud-arq"><div id="om-mud-arq-box">${renderCrmArquivosTab(cli, mudanca)}</div></div>`;
+}
+function omMudArqHost(p) {
+  const dest = (omMud.info && omMud.info.destino) || {};
+  return {
+    propostaId: p.id,
+    numero: p.numero || '',
+    localizacao: dest.localizacao || '',
+    onLocalizacao: async (valor) => {
+      try {
+        const novo = { ...dest };
+        if (valor) novo.localizacao = valor; else delete novo.localizacao;
+        await omMudSalvarDestino(p.id, novo);
+        if (omMud.info) omMud.info.destino = novo;
+        return true;
+      } catch (e) {
+        if (typeof showToast === 'function') showToast(omMudErr(e));
+        return false;
+      }
+    },
+  };
+}
+function omMudAbrirEng(projetoId) {
+  if (state.canEng && window.EV && typeof EV.abrir === 'function' && typeof setEnvironment === 'function') {
+    setEnvironment('engenharia');
+    EV.abrir(projetoId);
+  } else if (omMud.info && omMud.info.cliente_id && typeof openCrm360 === 'function') {
+    openCrm360(omMud.info.cliente_id, 'engenharia');
+  }
+}
+
+// --- janela de envio ---
+async function omMudEnviarAbrir(propId) {
+  const p = omPropDetailCache && omPropDetailCache.data;
+  const i = omMud.info;
+  if (!p || p.id !== propId || !i) return;
+  let res = null;
+  try {
+    res = typeof crmArqMudancaResumo === 'function' ? await crmArqMudancaResumo(i.cliente_id, propId, (i.destino || {}).localizacao) : null;
+  } catch (e) { console.warn('[om] arquivos da mudança', e); }
+  const temConta = !!(res && res.temConta);
+  const falta = res ? res.faltando.map((f) => f.label) : [];
+  const cli = omMud.cli || {};
+  const inst = (cli.documentos_dados && cli.documentos_dados.instalacao) || {};
+  const telhado = (p.sistema && p.sistema.tipo_telhado) || '';
+  const dest = omMudEnderecoTxt(i.destino);
+  const docs = !res ? `<div class="om-mud-conf at"><i data-lucide="triangle-alert"></i><div><b>Arquivos</b><span>Não deu para conferir agora. A engenharia recebe o aviso se faltar algo.</span></div></div>`
+    : !temConta ? `<div class="om-mud-conf bad"><i data-lucide="x"></i><div><b>Conta de energia do imóvel novo</b><span>Obrigatória. Anexe na aba Arquivos da proposta.</span></div></div>`
+    : !falta.length ? `<div class="om-mud-conf ok"><i data-lucide="check"></i><div><b>Arquivos</b><span>Todos anexados (${res.feitos} de ${res.total}).</span></div></div>`
+    : `<div class="om-mud-conf at"><i data-lucide="triangle-alert"></i><div><b>Arquivos: ${res.feitos} de ${res.total}</b><span>Faltam: ${omEsc(falta.join(', '))}. Dá para enviar: a engenharia recebe o aviso e pode devolver pedindo o que falta.</span></div></div>`;
+  omOpenModal({
+    title: 'Enviar à engenharia',
+    subtitle: `${omEsc(p.numero || '')} · Mudança de endereço · ${omEsc(cli.nome || (p.cliente && p.cliente.nome) || '')}`,
+    icon: 'send',
+    size: 'md',
+    bodyHTML: `
+      <form id="om-form-mud-env" onsubmit="event.preventDefault(); omMudEnviar('${propId}');">
+        <div class="om-mud-conf ok"><i data-lucide="map-pin"></i><div><b>Imóvel novo</b><span>${omEsc(dest || '—')}</span></div></div>
+        ${i.anterior ? `<div class="om-mud-conf ok"><i data-lucide="history"></i><div><b>Ligado ao ${omMudPnum(i.anterior.numero)}</b><span>Kit e equipamentos vêm do projeto anterior${i.anterior.kit ? ': ' + omEsc(i.anterior.kit) : ''}.</span></div></div>`
+          : `<div class="om-mud-conf at"><i data-lucide="info"></i><div><b>Sem projeto anterior</b><span>Vai o sistema vinculado nesta proposta.</span></div></div>`}
+        ${docs}
+        <div class="om-mud-g om-mud-g2 mt-3">
+          ${omField('Tipo de ligação do imóvel novo *', `<select name="lig" class="${OM_INPUT_CLS}"><option value="">— escolha —</option>${OM_MUD_LIGACOES.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>`)}
+          ${omField('Concessionária', `<input name="conc" maxlength="80" value="${omEsc(inst.concessionaria || '')}" class="${OM_INPUT_CLS}" />`)}
+          ${omField('UC (nº da instalação nova)', `<input name="uc" maxlength="40" class="${OM_INPUT_CLS}" />`)}
+          ${omField('Telhado', `<input name="tel" maxlength="80" value="${omEsc(telhado)}" class="${OM_INPUT_CLS}" placeholder="Ex.: cerâmico, face norte" />`)}
+        </div>
+        ${omField('Observações para a engenharia', `<input name="obs" maxlength="300" class="${OM_INPUT_CLS}" placeholder="Opcional" />`)}
+        <label class="om-mud-sw"><input type="checkbox" name="ficha" checked /><span class="om-mud-sw-ui"></span><span class="om-mud-sw-tx"><b>Atualizar o endereço da ficha do cliente também</b><small>A ficha passa a mostrar o endereço novo. A mudança fica na Timeline, de → para.</small></span></label>
+        <div id="om-mud-env-err" class="om-mud-err"></div>
+      </form>`,
+    footerHTML: `<button id="om-mud-env-ok" onclick="omMudEnviar('${propId}')" ${temConta || !res ? '' : 'disabled'} class="px-4 py-2.5 bg-blue-500 hover:bg-blue-400 text-blue-950 font-black text-[10px] uppercase tracking-widest inline-flex items-center gap-2 ${temConta || !res ? '' : 'opacity-60 pointer-events-none'}"><i data-lucide="send" class="w-3.5 h-3.5 stroke-[3]"></i>${!res || !falta.length ? 'Enviar' : temConta ? 'Enviar mesmo assim' : 'Falta a conta de energia'}</button>`,
+  });
+}
+async function omMudEnviar(propId) {
+  const form = document.getElementById('om-form-mud-env');
+  if (!form) return;
+  const fd = new FormData(form);
+  const errEl = document.getElementById('om-mud-env-err');
+  const erro = (t) => { if (errEl) errEl.textContent = t || ''; };
+  const lig = String(fd.get('lig') || '');
+  if (!lig) { erro('Escolha o tipo de ligação do imóvel novo.'); return; }
+  const txt = (k) => String(fd.get(k) || '').trim() || null;
+  const inst = { tipo_ligacao: lig, concessionaria: txt('conc'), numero_instalacao: txt('uc'), telhado: txt('tel'), obs: txt('obs') };
+  erro('');
+  omSetModalBusy(true);
+  try {
+    const { error } = await supabaseClient.rpc('om_enviar_engenharia', { p_proposta: propId, p_instalacao: inst, p_atualizar_ficha: !!fd.get('ficha') });
+    if (error) throw error;
+    omCloseModal();
+    if (typeof showToast === 'function') showToast('Enviado à engenharia.');
+    if (fd.get('ficha') && omMud.cli) omMud.cli = null; // endereço mudou: recarrega o cadastro
+    omMudRecarregar();
+  } catch (e) {
+    omSetModalBusy(false);
+    erro(omMudErr(e));
+  }
 }
 
 async function omPropSetStatus(id, statusLabel) {
@@ -2099,6 +2420,7 @@ async function omPropEditar(id) {
         <input type="hidden" name="titulo" value="${omEsc(p.titulo || '')}" />
         <div class="text-[10px] font-black uppercase tracking-widest text-blue-400/80 mb-1">Serviço</div>
         ${omPropServicoFieldHTML(servicos, s => s.id === p.servico_id, OM_PROP_TIPOS.includes(p.tipo_servico) ? '' : p.tipo_servico)}
+        ${omMudBlocoHTML(omIsMudanca(p.tipo_servico), omMud.id === id && omMud.info ? omMud.info.destino : null)}
         ${omField('Descrição / escopo', `<textarea name="descricao" rows="3" class="${OM_INPUT_CLS}">${omEsc(p.descricao || '')}</textarea>`)}
         <div id="om-prop-corretiva" style="display:${omIsCorretiva(p.tipo_servico) ? 'block' : 'none'}">
           ${omField('Diagnóstico / causa provável <span class="text-neutral-600 normal-case tracking-normal font-bold">(corretiva)</span>', `<textarea name="diagnostico" rows="3" class="${OM_INPUT_CLS}" placeholder="O que a equipe apurou como causa da falha.">${omEsc(p.corretiva_diagnostico || '')}</textarea>`)}
@@ -2124,6 +2446,7 @@ async function omPropEditar(id) {
       <button onclick="omSubmitPropEdit('${id}')" class="px-4 py-2.5 bg-blue-500 hover:bg-blue-400 text-blue-950 font-black text-[10px] uppercase tracking-widest inline-flex items-center gap-2"><i data-lucide="check" class="w-3.5 h-3.5 stroke-[3]"></i>Salvar alterações</button>
     `
   });
+  omMudPrepararForm(document.getElementById('om-form-prop-edit'));
 }
 
 async function omSubmitPropEdit(id) {
@@ -2135,9 +2458,14 @@ async function omSubmitPropEdit(id) {
   const tipoCustom = omPropTipoCustomDoForm(form, fd);
   if (tipoCustom === '') { if (typeof showToast === 'function') showToast('Digite o nome do serviço personalizado.'); return; }
   if (!omInclusosFromForm(fd)) { if (typeof showToast === 'function') showToast('Deixe pelo menos um item em "O que está incluído".'); return; }
+  const mudDestino = omMudSelecionado(form) ? omMudDestinoDoForm(form) : null;
+  if (mudDestino && (!mudDestino.endereco || !mudDestino.cidade)) { if (typeof showToast === 'function') showToast('Preencha o endereço novo: rua e cidade.'); return; }
+  const mudAntes = omMud.id === id && omMud.info ? omMud.info.destino : null;
+  const mudMudou = !!mudDestino && !omMudDestinoIgual(mudDestino, mudAntes);
 
   omSetModalBusy(true);
   try {
+    if (mudMudou) await omMudSalvarDestino(id, mudDestino);
     const params = {
       p_id: id,
       p_servico_id: servicoId,
@@ -2159,7 +2487,8 @@ async function omSubmitPropEdit(id) {
     omCloseModal();
     omPropDetailCache = { id: null, data: null };
     const changed = data && data.updated;
-    if (typeof showToast === 'function') showToast(changed ? 'Proposta atualizada — registrado no histórico.' : 'Nenhuma alteração para salvar.');
+    if (mudMudou) { omMud.info = null; omMud.erro = null; }
+    if (typeof showToast === 'function') showToast(changed ? 'Proposta atualizada — registrado no histórico.' : mudMudou ? 'Endereço novo salvo.' : 'Nenhuma alteração para salvar.');
     omOpenPropostaDetail(id);
   } catch (e) {
     omSetModalBusy(false);

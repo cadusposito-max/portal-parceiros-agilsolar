@@ -57,6 +57,26 @@ const CRM_ARQ_PASTAS_EXTRAS = [
   { tipo: 'outros', label: 'Outros', icon: 'folder', dica: 'Qualquer outro arquivo do cliente.' },
 ];
 
+// Mudança de endereço (O&M): pasta só da proposta (cliente_arquivos.om_proposta_id).
+// A ficha e as Obras não contam esses arquivos no checklist da venda: mostram numa pasta à parte.
+const CRM_DOCS_MUDANCA = [
+  { grupo: 'Imóvel novo', icon: 'house', itens: [
+    { tipo: 'conta_energia', label: 'Conta de energia do imóvel novo', dica: 'Obrigatória para enviar à engenharia.' },
+    { tipo: 'foto_padrao', label: 'Foto do padrão', dica: 'Padrão de entrada do imóvel novo, com os componentes visíveis.' },
+    { tipo: 'foto_disjuntor', label: 'Foto do disjuntor', dica: 'Disjuntor do padrão de entrada.' },
+    { tipo: 'foto_fachada', label: 'Foto da fachada', dica: 'Frente do imóvel novo, com o número visível.' },
+    { tipo: 'localizacao_padrao', label: 'Localização do padrão', dica: 'Endereço completo ou coordenada GPS do padrão novo.', campo: true },
+    { tipo: 'foto_medidor', label: 'Foto do medidor', dica: 'Dados legíveis, incluindo o número de série.' },
+    { tipo: 'caixa_medicao', label: 'Fotos da caixa de medição', dica: 'Quatro fotos: frontal, traseira, aberta e fechada.',
+      slots: [['frontal', 'Frontal'], ['traseira', 'Traseira'], ['aberta', 'Aberta'], ['fechada', 'Fechada']] },
+  ] },
+];
+const CRM_DOCS_MUDANCA_PESSOAIS = [
+  { tipo: 'rg_cnh', label: 'RG / CNH', dica: 'Já está no card do cliente. Só troque se precisar.' },
+  { tipo: 'procuracao', label: 'Procuração', dica: 'Se a UC mudou, anexe aqui a procuração nova: ela vale só para esta mudança.' },
+];
+const CRM_DOCS_MUDANCA_OUTROS = { tipo: 'outros', label: 'Outros arquivos', icon: 'folder', dica: 'Laudo, fotos do telhado novo, croqui, autorização do condomínio...' };
+
 let _crmArq = { clienteId: null, rows: [], urls: {}, loading: false, erro: null, enviando: null, abertos: new Set() };
 let _crmArqUploadCtx = null;
 let _crmArqRep = {}; // tipo -> { trocado, rotulos } da reprovação da engenharia em aberto
@@ -70,14 +90,19 @@ let _crmArqClassificando = null;
 // A mesma aba também aparece fora da ficha (card da obra, obras.js). O painel se
 // registra aqui: { client, el: () => HTMLElement, onRender?, irEngenharia? }.
 // Só vale enquanto o elemento dele está na tela; senão volta a ser a ficha.
+// O O&M também registra aqui, com `mudanca: { propostaId, numero, localizacao, onLocalizacao }`:
+// aí a aba mostra só a pasta daquela mudança de endereço (escopo = propostaId).
 let _crmArqHost = null;
 function crmArqHostSet(host) { _crmArqHost = host || null; }
 function _crmArqHostAtivo() {
   const h = _crmArqHost;
   if (!h || !h.client || h.client.id !== _crmArq.clienteId) return null;
+  if (((h.mudanca && h.mudanca.propostaId) || null) !== (_crmArq.escopo || null)) return null;
   const el = h.el && h.el();
   return el && el.isConnected ? h : null;
 }
+// arquivo de uma mudança de endereço do O&M (fora do checklist da venda)
+const _crmArqDaMudanca = (r) => !!(r && r.om_proposta_id);
 function _crmArqCliente() {
   const h = _crmArqHostAtivo();
   if (h) return h.client;
@@ -86,8 +111,39 @@ function _crmArqCliente() {
 // "(7/12)" para o rótulo da aba de quem hospeda; vazio enquanto carrega.
 function crmArqContagem(client) {
   if (!client || _crmArq.clienteId !== client.id || _crmArq.loading || _crmArq.erro) return '';
-  const p = _crmArqProgresso(_crmArq.rows, client);
+  const p = _crmArq.escopo ? _crmArqMudProgresso() : _crmArqProgresso(_crmArq.rows, client);
   return `(${p.feitos}/${p.total})`;
+}
+
+// --- MUDANÇA DE ENDEREÇO (O&M) ---
+// RG e procuração: vale o da mudança se houver; senão o que já está no card (mesma regra de eng_mudanca_docs).
+// Sem argumentos = a pasta aberta agora; o O&M também passa linhas buscadas na hora.
+function _crmArqMudEfetivos(tipo, rowsMud, rowsCard) {
+  const daMudanca = (rowsMud || _crmArq.rows).filter((r) => r.tipo === tipo);
+  if (daMudanca.length || !CRM_DOCS_MUDANCA_PESSOAIS.some((i) => i.tipo === tipo)) return daMudanca;
+  return (rowsCard || _crmArq.rowsCard || []).filter((r) => r.tipo === tipo);
+}
+const _crmArqMudLocalizacao = () => String((_crmArq.mudanca && _crmArq.mudanca.localizacao) || '').trim();
+function _crmArqMudFeito(item, rowsMud, rowsCard, loc) {
+  const doTipo = _crmArqMudEfetivos(item.tipo, rowsMud, rowsCard);
+  if (item.slots) return item.slots.every(([slot]) => doTipo.some((r) => r.slot === slot));
+  if (item.campo && (loc !== undefined ? String(loc || '').trim() : _crmArqMudLocalizacao())) return true;
+  return doTipo.length > 0;
+}
+function _crmArqMudProgresso(rowsMud, rowsCard, loc) {
+  const itens = CRM_DOCS_MUDANCA.flatMap((g) => g.itens).concat(CRM_DOCS_MUDANCA_PESSOAIS);
+  const faltando = itens.filter((i) => !_crmArqMudFeito(i, rowsMud, rowsCard, loc)).map((i) => ({ tipo: i.tipo, label: i.label }));
+  return { feitos: itens.length - faltando.length, total: itens.length, faltando,
+    temConta: (rowsMud || _crmArq.rows).some((r) => r.tipo === 'conta_energia') };
+}
+// para o O&M (janela de envio): situação dos arquivos da mudança. Usa a pasta aberta
+// se for ela; senão busca na hora. Mesma regra de eng_mudanca_faltando.
+async function crmArqMudancaResumo(clienteId, propostaId, localizacao) {
+  if (_crmArq.escopo === propostaId && _crmArq.clienteId === clienteId && !_crmArq.loading && !_crmArq.erro) return _crmArqMudProgresso();
+  const { data, error } = await supabaseClient.from('cliente_arquivos').select('*').eq('cliente_id', clienteId);
+  if (error) throw error;
+  const todas = data || [];
+  return _crmArqMudProgresso(todas.filter((r) => r.om_proposta_id === propostaId), todas.filter((r) => !_crmArqDaMudanca(r)), localizacao || '');
 }
 
 function _crmArqContasResumo(rows) {
@@ -130,21 +186,35 @@ function _crmArqLabel(tipo) {
 }
 
 // --- CARGA ---
-async function crmArquivosCarregar(clienteId) {
-  _crmArq = { clienteId, rows: [], urls: {}, loading: true, erro: null, enviando: null, abertos: new Set(), pasta: null, editando: null };
+// `mudanca` (opcional, só o O&M passa): carrega a pasta daquela mudança de endereço.
+// Sem ela, `rows` = só os arquivos do card; os da mudança ficam em `rowsMudanca` (pasta à parte).
+async function crmArquivosCarregar(clienteId, mudanca) {
+  const escopo = (mudanca && mudanca.propostaId) || null;
+  _crmArq = { clienteId, escopo, mudanca: escopo ? mudanca : null, rows: [], rowsCard: [], rowsMudanca: [], urls: {}, loading: true, erro: null, enviando: null, abertos: new Set(), pasta: null, editando: null };
+  const ctx = _crmArq;
   const { data, error } = await supabaseClient
     .from('cliente_arquivos')
     .select('*')
     .eq('cliente_id', clienteId)
     .order('created_at', { ascending: true });
-  if (_crmArq.clienteId !== clienteId) return;
+  if (_crmArq !== ctx) return;
   if (error) {
     console.error('[crm-arquivos] Falha ao carregar.', error);
     _crmArq.erro = 'Não foi possível carregar os arquivos.';
   } else {
-    _crmArq.rows = data || [];
-    await _crmArqAssinar(_crmArq.rows);
+    const todas = data || [];
+    const doCard = todas.filter((r) => !_crmArqDaMudanca(r));
+    if (escopo) {
+      _crmArq.rows = todas.filter((r) => r.om_proposta_id === escopo);
+      _crmArq.rowsCard = doCard;
+      await _crmArqAssinar(_crmArq.rows.concat(doCard.filter((r) => CRM_DOCS_MUDANCA_PESSOAIS.some((i) => i.tipo === r.tipo))));
+    } else {
+      _crmArq.rows = doCard;
+      _crmArq.rowsMudanca = todas.filter(_crmArqDaMudanca);
+      await _crmArqAssinar(todas);
+    }
   }
+  if (_crmArq !== ctx) return;
   _crmArq.loading = false;
   crmArqRender();
 }
@@ -174,15 +244,16 @@ function _crmArqProgresso(rows, client) {
 
 async function crmDocsProgresso(clienteId) {
   const client = (state.clientes || []).find((c) => c.id === clienteId) || null;
-  if (_crmArq.clienteId === clienteId && !_crmArq.loading && !_crmArq.erro) return _crmArqProgresso(_crmArq.rows, client);
-  const { data, error } = await supabaseClient.from('cliente_arquivos').select('tipo, slot').eq('cliente_id', clienteId);
+  if (_crmArq.clienteId === clienteId && !_crmArq.escopo && !_crmArq.loading && !_crmArq.erro) return _crmArqProgresso(_crmArq.rows, client);
+  // '*' e filtro aqui: arquivos da mudança de endereço (O&M) não contam para a venda
+  const { data, error } = await supabaseClient.from('cliente_arquivos').select('*').eq('cliente_id', clienteId);
   if (error) throw error;
-  return _crmArqProgresso(data || [], client);
+  return _crmArqProgresso((data || []).filter((r) => !_crmArqDaMudanca(r)), client);
 }
 
 // Rótulo curto da aba ("(7/10)"); vazio enquanto carrega.
 function crmArquivosTabContador(clienteId) {
-  if (_crmArq.clienteId !== clienteId || _crmArq.loading || _crmArq.erro) return '';
+  if (_crmArq.clienteId !== clienteId || _crmArq.escopo || _crmArq.loading || _crmArq.erro) return '';
   const client = (state.clientes || []).find((c) => c.id === clienteId) || null;
   const p = _crmArqProgresso(_crmArq.rows, client);
   return `(${p.feitos}/${p.total})`;
@@ -194,11 +265,12 @@ function crmArquivosTabContador(clienteId) {
 function crmArqRender() {
   const host = _crmArqHostAtivo();
   if (host) {
-    host.el().innerHTML = renderCrmArquivosTab(host.client);
+    host.el().innerHTML = renderCrmArquivosTab(host.client, host.mudanca);
     if (window.lucide) lucide.createIcons();
     if (typeof host.onRender === 'function') host.onRender();
     return;
   }
+  if (_crmArq.escopo) return; // pasta da mudança só aparece no O&M
   if (typeof _crm360ClientId === 'undefined' || _crm360ClientId !== _crmArq.clienteId) return;
   const cont = document.getElementById('crm360-arq-count');
   if (cont) cont.textContent = crmArquivosTabContador(_crmArq.clienteId);
@@ -210,16 +282,19 @@ function crmArqRender() {
   if (window.lucide) lucide.createIcons();
 }
 
-function renderCrmArquivosTab(client) {
-  if (_crmArq.clienteId !== client.id) {
-    crmArquivosCarregar(client.id);
+function renderCrmArquivosTab(client, mudanca) {
+  const escopo = (mudanca && mudanca.propostaId) || null;
+  if (_crmArq.clienteId !== client.id || (_crmArq.escopo || null) !== escopo) {
+    crmArquivosCarregar(client.id, mudanca);
     return `<div class="arq-vazio"><i data-lucide="loader-2" class="arq-spin"></i>Carregando arquivos...</div>`;
   }
+  if (escopo) _crmArq.mudanca = mudanca; // localização do destino pode ter mudado
   if (_crmArq.loading) return `<div class="arq-vazio"><i data-lucide="loader-2" class="arq-spin"></i>Carregando arquivos...</div>`;
   if (_crmArq.erro) {
     return `<div class="arq-vazio erro"><i data-lucide="triangle-alert"></i>${escapeHTML(_crmArq.erro)}
-      <button type="button" class="arq-btn" onclick="crmArquivosCarregar('${client.id}')"><i data-lucide="refresh-cw"></i>Tentar de novo</button></div>`;
+      <button type="button" class="arq-btn" onclick="crmArqRecarregar()"><i data-lucide="refresh-cw"></i>Tentar de novo</button></div>`;
   }
+  if (escopo) return _crmArqMudancaHTML(client);
 
   const rows = _crmArq.rows;
   const prog = _crmArqProgresso(rows, client);
@@ -244,14 +319,28 @@ function renderCrmArquivosTab(client) {
   }).join('');
 
   // pastas fora da conta: grade de pastas; a aberta aparece embaixo
-  if (_crmArq.pasta && !CRM_ARQ_PASTAS_EXTRAS.some((p) => p.tipo === _crmArq.pasta)) _crmArq.pasta = null;
+  const mudRows = _crmArq.rowsMudanca || [];
+  if (_crmArq.pasta && !CRM_ARQ_PASTAS_EXTRAS.some((p) => p.tipo === _crmArq.pasta) && !(_crmArq.pasta === '__mudanca' && mudRows.length)) _crmArq.pasta = null;
   const pastas = CRM_ARQ_PASTAS_EXTRAS.map((p) => {
     const n = rows.filter((r) => r.tipo === p.tipo).length;
     return `<button type="button" class="arq-pasta ${_crmArq.pasta === p.tipo ? 'on' : ''}" onclick="crmArqPasta('${p.tipo}')" title="${escapeHTML(p.dica)}"
         ondragover="event.preventDefault(); this.classList.add('dr')" ondragleave="this.classList.remove('dr')" ondrop="crmArqDrop(event, '${p.tipo}')">
       <i data-lucide="${p.icon}"></i><span><b>${escapeHTML(p.label)}</b><small>${n ? n + (n > 1 ? ' arquivos' : ' arquivo') : 'vazio'}</small></span></button>`;
-  }).join('');
+  }).join('') + (mudRows.length ? `<button type="button" class="arq-pasta ${_crmArq.pasta === '__mudanca' ? 'on' : ''}" onclick="crmArqPasta('__mudanca')" title="Arquivos do imóvel novo, anexados numa proposta de mudança de endereço do O&M. Não contam para a venda.">
+      <i data-lucide="truck"></i><span><b>Mudança de endereço (O&amp;M)</b><small>${mudRows.length} ${mudRows.length > 1 ? 'arquivos' : 'arquivo'}</small></span></button>` : '');
   const pastaAberta = CRM_ARQ_PASTAS_EXTRAS.find((p) => p.tipo === _crmArq.pasta);
+  const mudancaAberta = _crmArq.pasta === '__mudanca' && mudRows.length ? `
+      <div class="arq-item ab">
+        <div class="arq-ih" onclick="crmArqPasta('__mudanca')">
+          <span class="arq-st"><i data-lucide="truck"></i></span>
+          <div class="arq-tx"><b>Mudança de endereço (O&amp;M)</b><small>${mudRows.length} ${mudRows.length > 1 ? 'arquivos' : 'arquivo'} · ficam na proposta do O&amp;M</small></div>
+          <i data-lucide="x" class="arq-cv"></i>
+        </div>
+        <div class="arq-bd">
+          <p class="arq-dica">Imóvel novo do cliente. Para anexar ou trocar, abra a proposta de mudança no O&amp;M.</p>
+          <div class="arq-grid">${mudRows.map((r) => _crmArqThumbHTML(r, _crmArqLabel(r.tipo) + (r.slot ? ' · ' + r.slot : ''))).join('')}</div>
+        </div>
+      </div>` : '';
 
   const faltaTrocar = rep ? rep.docs.filter((d) => !d.trocado) : [];
   const banner = !rep ? '' : `
@@ -277,26 +366,68 @@ function renderCrmArquivosTab(client) {
       <div class="arq-gh"><i data-lucide="folder-open"></i>Outros arquivos</div>
       <div class="arq-pastas">${pastas}</div>
       ${pastaAberta ? _crmArqItemHTML(pastaAberta, rows, client, false) : ''}
+      ${mudancaAberta}
     </div>`;
 }
 
+// Aba Arquivos dentro da proposta de mudança de endereço (O&M).
+function _crmArqMudancaHTML(client) {
+  _crmArqRep = {};
+  const mud = _crmArq.mudanca || {};
+  const prog = _crmArqMudProgresso();
+  const pct = Math.round((prog.feitos / prog.total) * 100);
+  const completo = prog.feitos === prog.total;
+  const grupo = (titulo, icon, itens, nota) => {
+    const feitos = itens.filter((i) => _crmArqMudFeito(i)).length;
+    return `
+      <div class="arq-gh"><i data-lucide="${icon}"></i>${escapeHTML(titulo)}<span class="arq-pill ${feitos === itens.length ? 'ok' : ''}">${feitos} de ${itens.length}</span></div>
+      ${nota ? `<p class="arq-nota arq-mud-nota">${escapeHTML(nota)}</p>` : ''}
+      ${itens.map((item) => _crmArqItemHTML(item, _crmArq.rows, client, true)).join('')}`;
+  };
+  return `
+    <div class="arq arq-mud">
+      <div class="arq-topo ${completo ? 'ok' : ''}">
+        <div class="arq-th3"><i data-lucide="folder-check"></i><b>Documentos da mudança${mud.numero ? ' · ' + escapeHTML(mud.numero) : ''}</b><span class="arq-pill ${completo ? 'ok' : ''}">${prog.feitos} de ${prog.total}</span></div>
+        <div class="arq-bar"><div style="width:${pct}%"></div></div>
+        <div class="arq-falta">${completo
+          ? '<i data-lucide="circle-check"></i>Tudo anexado. A engenharia já tem o que precisa.'
+          : `<span>Faltam:</span>${prog.faltando.map((f) => `<button type="button" class="arq-chip" onclick="crmArqIrPara('${f.tipo}')">${escapeHTML(f.label)}</button>`).join('')}`}</div>
+        <div class="arq-dica0"><i data-lucide="info"></i>Ficam numa pasta só desta mudança: não misturam com as fotos do endereço antigo. PDF ou foto, até 20 MB.</div>
+      </div>
+      ${grupo('Imóvel novo', 'house', CRM_DOCS_MUDANCA[0].itens)}
+      ${grupo('Já estão no card', 'id-card', CRM_DOCS_MUDANCA_PESSOAIS, 'Vêm do cadastro do cliente. Se anexar aqui, vale o novo só para esta mudança.')}
+      <div class="arq-gh"><i data-lucide="folder-open"></i>Outros</div>
+      ${_crmArqItemHTML(CRM_DOCS_MUDANCA_OUTROS, _crmArq.rows, client, false)}
+    </div>`;
+}
+
+function crmArqRecarregar() {
+  crmArquivosCarregar(_crmArq.clienteId, _crmArq.mudanca);
+}
+
 function _crmArqItemHTML(item, rows, client, obrigatorio) {
-  const doTipo = rows.filter((r) => r.tipo === item.tipo);
-  const feito = obrigatorio ? _crmArqItemFeito(item, rows, client) : doTipo.length > 0;
+  const mud = !!_crmArq.escopo;
+  const doTipo = mud ? _crmArqMudEfetivos(item.tipo) : rows.filter((r) => r.tipo === item.tipo);
+  const feito = obrigatorio ? (mud ? _crmArqMudFeito(item) : _crmArqItemFeito(item, rows, client)) : doTipo.length > 0;
+  const fixo = item === CRM_DOCS_MUDANCA_OUTROS; // pasta Outros da mudança: sempre aberta
   const aberto = obrigatorio ? _crmArq.abertos.has(item.tipo) : true;
   const enviando = _crmArq.enviando === item.tipo;
   const nomes = doTipo.map((r) => r.identificacao).filter(Boolean);
+  const locTexto = mud ? _crmArqMudLocalizacao() : String(client.padrao_localizacao || '').trim();
+  const doCard = mud && doTipo.length > 0 && doTipo.every((r) => !_crmArqDaMudanca(r));
 
   let resumo;
-  if (item.tipo === 'conta_energia' && doTipo.length) {
+  if (doCard) {
+    resumo = 'No card' + (doTipo.length > 1 ? ` · ${doTipo.length} arquivos` : ` · ${doTipo[0].identificacao || doTipo[0].nome_original || 'arquivo'}`);
+  } else if (item.tipo === 'conta_energia' && doTipo.length && !mud) {
     const c = _crmArqContasResumo(doTipo);
     resumo = c.pendentes ? `${c.pendentes} a identificar` : c.geradoras !== 1 ? 'Marque a geradora' : `1 geradora · ${c.compensacoes} ${c.compensacoes === 1 ? 'compensação' : 'compensações'}`;
     if (nomes.length) resumo += ' · ' + nomes.join(', ');
   } else if (item.slots) {
     const n = item.slots.filter(([s]) => doTipo.some((r) => r.slot === s)).length;
     resumo = `${n} de ${item.slots.length} fotos`;
-  } else if (item.campo && String(client.padrao_localizacao || '').trim()) {
-    resumo = String(client.padrao_localizacao).trim();
+  } else if (item.campo && locTexto) {
+    resumo = locTexto;
   } else if (doTipo.length === 1) {
     resumo = doTipo[0].identificacao || doTipo[0].nome_original || 'arquivo';
   } else if (doTipo.length > 1) {
@@ -312,9 +443,9 @@ function _crmArqItemHTML(item, rows, client, obrigatorio) {
 
   // Slots têm o próprio quadro por foto; os demais anexam direto (múltiplos).
   const anexarBtn = item.slots ? '' : `<button type="button" class="arq-btn" onclick="event.stopPropagation(); crmArqEscolher('${item.tipo}')" ${enviando ? 'disabled' : ''}>
-      <i data-lucide="${enviando ? 'loader-2' : 'upload'}" class="${enviando ? 'arq-spin' : ''}"></i><span>${enviando ? 'Enviando' : 'Anexar'}</span></button>`;
-  const semDono = CRM_ARQ_TIPOS_QUEM.has(item.tipo) && doTipo.length > 1 && doTipo.some((r) => !r.identificacao);
-  const toggle = obrigatorio ? `crmArqToggle('${item.tipo}')` : `crmArqPasta('${item.tipo}')`;
+      <i data-lucide="${enviando ? 'loader-2' : (doCard ? 'replace' : 'upload')}" class="${enviando ? 'arq-spin' : ''}"></i><span>${enviando ? 'Enviando' : (doCard ? 'Trocar' : 'Anexar')}</span></button>`;
+  const semDono = !mud && CRM_ARQ_TIPOS_QUEM.has(item.tipo) && doTipo.length > 1 && doTipo.some((r) => !r.identificacao);
+  const toggle = fixo ? '' : obrigatorio ? `crmArqToggle('${item.tipo}')` : `crmArqPasta('${item.tipo}')`;
 
   return `
     <div class="arq-item ${aberto ? 'ab' : ''} ${rep ? (rep.trocado ? 'crm-arq-trocado' : 'crm-arq-reprovado') : ''}" id="arq-it-${item.tipo}"
@@ -323,12 +454,12 @@ function _crmArqItemHTML(item, rows, client, obrigatorio) {
         <span class="arq-st ${st[0]}"><i data-lucide="${st[1]}"></i></span>
         <div class="arq-tx"><b>${escapeHTML(item.label)}</b><small class="${rep ? (rep.trocado ? 'crm-arq-t-ok' : 'crm-arq-t-rep') : ''}">${escapeHTML(resumo)}</small></div>
         ${anexarBtn}
-        <i data-lucide="${obrigatorio ? 'chevron-down' : 'x'}" class="arq-cv"></i>
+        ${fixo ? '' : `<i data-lucide="${obrigatorio ? 'chevron-down' : 'x'}" class="arq-cv"></i>`}
       </div>
       ${aberto ? `<div class="arq-bd">
         <p class="arq-dica">${escapeHTML(item.dica || '')}</p>
         ${semDono ? `<div class="arq-aviso"><i data-lucide="triangle-alert"></i>${doTipo.length} arquivos: diga de quem é cada um (lápis embaixo da miniatura)</div>` : ''}
-        ${item.campo ? _crmArqCampoLocalizacaoHTML(client) : ''}
+        ${item.campo ? (mud ? _crmArqCampoLocalizacaoMudHTML() : _crmArqCampoLocalizacaoHTML(client)) : ''}
         ${item.slots ? _crmArqSlotsHTML(item, doTipo) : _crmArqGradeHTML(doTipo, item)}
       </div>` : ''}
     </div>`;
@@ -348,7 +479,12 @@ function _crmArqThumbHTML(row, legenda, extraHTML) {
   const href = url ? `href="${escapeHTML(url)}" target="_blank" rel="noopener"` : '';
   const autor = row.uploaded_by_nome ? ` · ${escapeHTML(String(row.uploaded_by_nome).split(' ')[0])}` : '';
   const editando = _crmArq.editando === row.id;
-  const quem = !_crmArqPedeQuem(row) ? '' : editando
+  // só leitura: na mudança, o que vem do card; na ficha, o que é da mudança (mexe-se pelo O&M)
+  const soLeitura = _crmArq.escopo ? !_crmArqDaMudanca(row) : _crmArqDaMudanca(row);
+  if (soLeitura && !legenda) legenda = 'No card';
+  const quem = !_crmArqPedeQuem(row) ? '' : soLeitura
+    ? (row.identificacao ? `<span class="arq-quem"><i data-lucide="user-round"></i><span>${escapeHTML(row.identificacao)}</span></span>` : '')
+    : editando
     ? `<input id="arq-in-${row.id}" class="arq-in" maxlength="40" placeholder="Ex.: João (titular da conta)" value="${escapeHTML(row.identificacao || '')}"
         onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}else if(event.key==='Escape'){this.dataset.cancela='1';this.blur();}"
         onblur="crmArqIdentSalvar('${row.id}', this)">`
@@ -361,7 +497,7 @@ function _crmArqThumbHTML(row, legenda, extraHTML) {
       <div class="arq-ac">
         ${url ? `<a ${href} title="Abrir" aria-label="Abrir"><i data-lucide="external-link"></i></a>` : ''}
         <button type="button" onclick="crmArqBaixar('${row.id}')" title="Baixar" aria-label="Baixar"><i data-lucide="download"></i></button>
-        <button type="button" class="x" onclick="crmArqExcluir('${row.id}')" title="Excluir" aria-label="Excluir"><i data-lucide="trash-2"></i></button>
+        ${soLeitura ? '' : `<button type="button" class="x" onclick="crmArqExcluir('${row.id}')" title="Excluir" aria-label="Excluir"><i data-lucide="trash-2"></i></button>`}
       </div>
       <div class="arq-ft">
         ${quem}
@@ -379,7 +515,8 @@ function _crmArqAddHTML(tipo, slot, icone, rotulo, sub) {
 }
 
 function _crmArqGradeHTML(doTipo, item) {
-  if (item.tipo === 'conta_energia') return _crmArqContasHTML(doTipo);
+  // na mudança a conta não vira geradora/compensação (o card já tem a geradora do endereço antigo)
+  if (item.tipo === 'conta_energia' && !_crmArq.escopo) return _crmArqContasHTML(doTipo);
   return `<div class="arq-grid">${doTipo.map((r) => _crmArqThumbHTML(r)).join('')}${_crmArqAddHTML(item.tipo, null, 'plus', 'Anexar', 'ou arraste aqui')}</div>`;
 }
 
@@ -407,6 +544,17 @@ function _crmArqCampoLocalizacaoHTML(client) {
       <input id="crm-arq-localizacao" class="arq-input" value="${escapeHTML(client.padrao_localizacao || '')}" placeholder="-21.2089, -50.4328 ou endereço completo"
         onkeydown="if(event.key==='Enter'){event.preventDefault();crmArqSalvarLocalizacao();}">
       ${temCoord ? `<button type="button" class="arq-btn" onclick="crmArqUsarCoordenadas()" title="Usar a coordenada já cadastrada no cliente"><i data-lucide="map-pin"></i><span>Usar do cadastro</span></button>` : ''}
+      <button type="button" class="arq-btn pri" onclick="crmArqSalvarLocalizacao()"><i data-lucide="save"></i><span>Salvar</span></button>
+    </div>
+    <p class="arq-nota">Também pode anexar um print do mapa abaixo.</p>`;
+}
+
+// mudança: o texto fica no destino da proposta (om_propostas.mudanca), nunca na ficha
+function _crmArqCampoLocalizacaoMudHTML() {
+  return `
+    <div class="arq-loc">
+      <input id="crm-arq-localizacao" class="arq-input" value="${escapeHTML(_crmArqMudLocalizacao())}" placeholder="-21.2089, -50.4328 ou endereço completo do imóvel novo"
+        onkeydown="if(event.key==='Enter'){event.preventDefault();crmArqSalvarLocalizacao();}">
       <button type="button" class="arq-btn pri" onclick="crmArqSalvarLocalizacao()"><i data-lucide="save"></i><span>Salvar</span></button>
     </div>
     <p class="arq-nota">Também pode anexar um print do mapa abaixo.</p>`;
@@ -475,7 +623,7 @@ async function crmArqIdentSalvar(id, input) {
 }
 
 async function crmArqBaixar(id) {
-  const row = _crmArq.rows.find((r) => r.id === id);
+  const row = _crmArq.rows.concat(_crmArq.rowsCard || [], _crmArq.rowsMudanca || []).find((r) => r.id === id);
   const url = row && _crmArq.urls[row.storage_path];
   if (!url) { showToast('O link do arquivo ainda está carregando.'); return; }
   try {
@@ -592,7 +740,8 @@ function _crmArqNomeSeguro(nome) {
     .replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).toLowerCase() || 'arquivo';
 }
 
-async function _crmArqUploadUm(client, file, tipo, slot) {
+// omPropostaId: só a pasta da mudança de endereço (O&M) passa; o resto do sistema não muda.
+async function _crmArqUploadUm(client, file, tipo, slot, omPropostaId) {
   const mime = _crmArqMime(file);
   if (!CRM_ARQ_ACCEPT.split(',').includes(mime)) throw new Error(`"${file.name}": formato não aceito (use PDF ou foto).`);
 
@@ -622,6 +771,7 @@ async function _crmArqUploadUm(client, file, tipo, slot) {
     mime: contentType,
     tamanho_bytes: blob.size,
     uploaded_by_nome: state.profile?.nome || state.currentUser?.email || null,
+    ...(omPropostaId ? { om_proposta_id: omPropostaId } : {}),
   }]).select().single();
   if (error) {
     try { await supabaseClient.storage.from(CRM_ARQ_BUCKET).remove([path]); } catch (_) {}
@@ -636,6 +786,7 @@ async function crmArqEnviar(files, tipo, slot) {
   let lista = Array.from(files || []);
   if (!lista.length) return;
   if (slot) lista = lista.slice(0, 1);
+  const escopo = _crmArq.escopo || null;
 
   _crmArq.enviando = slot ? `${tipo}:${slot}` : tipo;
   _crmArq.abertos.add(tipo);
@@ -645,7 +796,7 @@ async function crmArqEnviar(files, tipo, slot) {
   const novos = [];
   for (const file of lista) {
     try {
-      novos.push(await _crmArqUploadUm(client, file, tipo, slot));
+      novos.push(await _crmArqUploadUm(client, file, tipo, slot, escopo));
     } catch (e) {
       console.error('[crm-arquivos] Falha no upload.', e);
       showToast(e && e.message && e.message.startsWith('"') ? e.message : `Não foi possível enviar "${file.name}".`);
@@ -658,7 +809,7 @@ async function crmArqEnviar(files, tipo, slot) {
     for (const old of antigas) await _crmArqRemover(old, true);
   }
 
-  if (_crmArq.clienteId !== client.id) return;
+  if (_crmArq.clienteId !== client.id || (_crmArq.escopo || null) !== escopo) return;
   _crmArq.rows.push(...novos);
   await _crmArqAssinar(novos);
   _crmArq.enviando = null;
@@ -667,8 +818,8 @@ async function crmArqEnviar(files, tipo, slot) {
   if (novos.length) {
     const label = _crmArqLabel(tipo) + (slot ? ` (${slot})` : '');
     showToast(novos.length === 1 ? 'Arquivo anexado.' : `${novos.length} arquivos anexados.`);
-    _crmArqTimeline(client, `Arquivo anexado: ${label} · ${novos.map((r) => r.nome_original || 'arquivo').join(', ')}`,
-      { acao: 'anexado', tipo, slot: slot || null, arquivos: novos.map((r) => r.id) });
+    _crmArqTimeline(client, `${_crmArqMudPrefixo()}Arquivo anexado: ${label} · ${novos.map((r) => r.nome_original || 'arquivo').join(', ')}`,
+      { acao: 'anexado', tipo, slot: slot || null, arquivos: novos.map((r) => r.id), ...(escopo ? { om_proposta_id: escopo } : {}) });
   }
 }
 
@@ -697,7 +848,7 @@ function crmArqExcluir(id) {
     crmArqRender();
     showToast('Arquivo excluído.');
     if (client) {
-      _crmArqTimeline(client, `Arquivo excluído: ${_crmArqLabel(row.tipo)}${row.slot ? ` (${row.slot})` : ''} · ${row.nome_original || 'arquivo'}`,
+      _crmArqTimeline(client, `${_crmArqMudPrefixo()}Arquivo excluído: ${_crmArqLabel(row.tipo)}${row.slot ? ` (${row.slot})` : ''} · ${row.nome_original || 'arquivo'}`,
         { acao: 'excluido', tipo: row.tipo, slot: row.slot || null });
     }
   }, 'EXCLUIR');
@@ -713,9 +864,22 @@ function crmArqUsarCoordenadas() {
 
 async function crmArqSalvarLocalizacao() {
   const client = _crmArqCliente();
-  const input = document.getElementById('crm-arq-localizacao');
+  const input = _crmArqRaiz().querySelector('#crm-arq-localizacao') || document.getElementById('crm-arq-localizacao');
   if (!client || !input) return;
   const valor = input.value.trim() || null;
+  if (_crmArq.escopo) {
+    // mudança: grava no destino da proposta (quem hospeda sabe salvar)
+    const mud = _crmArq.mudanca || {};
+    if ((_crmArqMudLocalizacao() || null) === valor) { showToast('Nada mudou.'); return; }
+    if (typeof mud.onLocalizacao !== 'function') return;
+    const ok = await mud.onLocalizacao(valor);
+    if (!ok) return;
+    mud.localizacao = valor || '';
+    crmArqRender();
+    showToast('Localização salva.');
+    _crmArqTimeline(client, `${_crmArqMudPrefixo()}${valor ? 'Localização do padrão novo: ' + valor : 'Localização do padrão novo removida'}`, { acao: 'localizacao', om_proposta_id: _crmArq.escopo });
+    return;
+  }
   if ((client.padrao_localizacao || null) === valor) { showToast('Nada mudou.'); return; }
   const { error } = await supabaseClient.from('clientes').update({ padrao_localizacao: valor }).eq('id', client.id);
   if (error) {
@@ -728,6 +892,8 @@ async function crmArqSalvarLocalizacao() {
   showToast('Localização salva.');
   _crmArqTimeline(client, valor ? `Localização do padrão: ${valor}` : 'Localização do padrão removida', { acao: 'localizacao' });
 }
+
+const _crmArqMudPrefixo = () => _crmArq.escopo ? `Mudança de endereço${_crmArq.mudanca && _crmArq.mudanca.numero ? ' ' + _crmArq.mudanca.numero : ''} · ` : '';
 
 // Tudo que acontece na ficha aparece na timeline (crm_atividades, tipo 'documento').
 async function _crmArqTimeline(client, descricao, meta) {
@@ -743,5 +909,5 @@ async function _crmArqTimeline(client, descricao, meta) {
   // Só recarrega a timeline em memória; a aba Arquivos não precisa re-render.
   const { data } = await supabaseClient.from('crm_atividades').select('*').eq('cliente_id', client.id)
     .order('created_at', { ascending: false }).limit(120);
-  if (data && _crm360ClientId === client.id) _crm360Atividades = data;
+  if (data && typeof _crm360ClientId !== 'undefined' && _crm360ClientId === client.id) _crm360Atividades = data;
 }

@@ -113,7 +113,7 @@
   function atualizarIndice() {
     const idx = {};
     (E.projetos || []).forEach((p) => {
-      if (!p.cliente_id || p.status === 'cancelado') return;
+      if (!p.cliente_id || p.status === 'cancelado' || ehOM(p)) return;
       if (!idx[p.cliente_id] || new Date(p.created_at) > new Date(idx[p.cliente_id].created_at)) idx[p.cliente_id] = p;
     });
     state.engPorCliente = idx;
@@ -420,6 +420,11 @@
     return `<span class="rd-pill rd-at eg-titpill" title="Conta de luz em nome de ${esc(nome || 'outra pessoa')}: ver aba Dados">${ic('zap')}UC em nome de ${esc(curto || 'outra pessoa')}</span>`;
   };
   const kitCurto = (p) => String((p.snapshot && p.snapshot.venda && p.snapshot.venda.kit_nome) || '').replace(/^KIT\s+/i, '');
+  // Mudança de endereço enviada pelo O&M (sem venda), ligada ao projeto anterior do mesmo card
+  const ehOM = (p) => !!(p && p.origem === 'om_mudanca');
+  const mudOM = (p) => (ehOM(p) && p.snapshot && p.snapshot.mudanca) || null;
+  const omPill = (p) => (ehOM(p) ? `<span class="rd-pill rd-info eg-ompill" title="Enviado pelo O&amp;M${mudOM(p) && mudOM(p).numero ? ' (proposta ' + esc(mudOM(p).numero) + ')' : ''}: não é venda nova">${ic('truck')}O&amp;M · Mudança de endereço</span>` : '');
+  const endTxt = (d) => { if (!d) return ''; const rua = [d.endereco, d.numero].filter(Boolean).join(', '); return [rua, d.complemento, d.bairro, [d.cidade, d.uf].filter(Boolean).join('/')].filter(Boolean).join(' · '); };
 
   // semChips: ignora os filtros rápidos do funil (para contar cada um)
   function filtrados(semChips) {
@@ -623,7 +628,7 @@
     const late = atrasado(p);
     const pct = s.sla ? Math.min(100, (d / s.sla) * 100) : 0;
     const cor = late ? 'var(--v2-red)' : pct >= 70 ? 'var(--v2-orange)' : 'var(--v2-green)';
-    const tags = `${prioPill(p)}${dimPill(p)}${docsPill(p)}${compPill(p)}`;
+    const tags = `${omPill(p)}${prioPill(p)}${dimPill(p)}${docsPill(p)}${compPill(p)}`;
     const borda = late ? 'var(--v2-red)' : ((p.alerta || prioPedida(p)) && central()) ? 'var(--v2-orange)' : 'transparent';
     return `<button class="eg-kcard" style="--edge:${borda}" onclick="EV.abrir('${p.id}')">
       <div class="top"><div class="nm">${esc(p.cliente_nome || 'Cliente')}${alertaPill(p)}</div><span class="eg-kav ${p.responsavel_nome ? '' : 'no'}" title="${esc(p.responsavel_nome || 'Sem responsável')}">${esc(p.responsavel_nome ? ini(p.responsavel_nome) : '—')}</span></div>
@@ -641,7 +646,7 @@
     const chips = `<div class="rd-chips rd-mb"><button class="rd-chip ${!fst ? 'on' : ''}" onclick="EV.verStatus('')">Todos ${base.length}</button>${STATUS.map((s) => { const n = base.filter((p) => p.status === s.id).length; return `<button class="rd-chip ${fst === s.id ? 'on' : ''}" ${n ? '' : 'style="opacity:.55"'} onclick="EV.verStatus('${s.id}')">${esc(s.n)} ${n}</button>`; }).join('')}</div>`;
     return `${chips}<div class="rd-card" style="padding:6px 12px"><table class="rd-t cards"><thead><tr><th>Cliente</th><th>Franquia</th><th>Sistema</th><th>Status</th><th class="r">No status</th><th>Resp.</th></tr></thead><tbody>
       ${rows.map((p) => `<tr class="click" onclick="EV.abrir('${p.id}')">
-        <td class="first"><div class="rd-name">${esc(p.cliente_nome || 'Cliente')} ${alertaPill(p)}</div><div class="rd-muted">${pnum(p)} · ${esc(p.cidade || '')}</div><div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${prioPill(p)}${dimPill(p)}${docsPill(p)}${compPill(p)}</div></td>
+        <td class="first"><div class="rd-name">${esc(p.cliente_nome || 'Cliente')} ${alertaPill(p)}</div><div class="rd-muted">${pnum(p)} · ${esc(p.cidade || '')}</div><div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${omPill(p)}${prioPill(p)}${dimPill(p)}${docsPill(p)}${compPill(p)}</div></td>
         <td data-l="Franquia">${esc(nomeFranquia(p))}</td>
         <td data-l="Sistema"><b>${nf(p.kwp, 2)} kWp</b><div class="rd-muted">${esc(kitCurto(p).slice(0, 38))}</div></td>
         <td data-l="Status">${stPill(p)}</td>
@@ -1276,7 +1281,7 @@
         <div class="eg-top">
           <i class="eg-av">${ic('sun')}</i>
           <div class="eg-tx">
-            <h2><span class="eg-nome">${esc(p.cliente_nome || 'Cliente')}</span>${stChip(p, eng)}${compPill(p)}${titularPill(p)}${alertaPill(p)}</h2>
+            <h2><span class="eg-nome">${esc(p.cliente_nome || 'Cliente')}</span>${stChip(p, eng)}${omPill(p)}${compPill(p)}${titularPill(p)}${alertaPill(p)}</h2>
             <div class="eg-sub">
               <span class="eg-sub-n">${ic('hash')}${pnum(p).slice(2)}</span>
               <span>${ic('store')}${esc(nomeFranquia(p))}</span>
@@ -1295,6 +1300,7 @@
         </div>
         ${p.status === 'cancelado' ? '' : etapasHTML(p)}
         ${resumoTopoHTML(p, eng, pd)}
+        ${mudancaTopoHTML(p)}
         ${avisoTopoHTML(p, eng, pd)}
         <div class="eg-tabs" role="tablist">${abas.map(([k, i, l, n, w]) => `<button role="tab" aria-selected="${E.ptab === k}" class="${E.ptab === k ? 'on' : ''}" onclick="EV.aba('${k}')">${ic(i)}${l}${n ? `<em class="${w ? 'w' : ''}">${n}</em>` : ''}</button>`).join('')}</div>
       </div>
@@ -1366,6 +1372,22 @@
       <div class="${atrasado(p) ? 'r' : ''}"><small>Com quem está${atrasado(p) ? ' · atrasado' : ''}</small><b>${lado}</b></div>
       <button class="lk ${dim[0]}" onclick="EV.aba('dim')" title="Abrir Dimensionamento"><small>Dimensionamento</small><b>${ic(dim[1])}${dim[2]}</b></button>
       <button class="lk ${doc[0]}" onclick="EV.aba('docs')" title="${falt.length ? 'Faltou: ' + esc(falt.join(', ')) : 'Abrir Documentos'}"><small>Documentos</small><b>${ic(doc[1])}${doc[2]}</b></button>
+    </div>`;
+  }
+
+  // faixa da mudança de endereço: origem O&M, projeto anterior e de → para
+  function mudancaTopoHTML(p) {
+    const m = mudOM(p);
+    if (!m) return '';
+    const ant = p.projeto_anterior_id ? (E.projetos || []).find((x) => x.id === p.projeto_anterior_id) : null;
+    const antN = ant ? pnum(ant) : m.anterior_numero != null ? 'P-' + String(m.anterior_numero).padStart(4, '0') : '';
+    const antHTML = antN
+      ? (ant ? `<button class="lk" onclick="EV.abrir('${ant.id}')" title="Abrir o projeto anterior">${ic('history')}Projeto anterior <b>${antN}</b>${m.anterior_concluido_em ? ' · concluído em ' + dataBR(m.anterior_concluido_em) : ''}</button>`
+        : `<span>${ic('history')}Projeto anterior <b>${antN}</b>${m.anterior_concluido_em ? ' · concluído em ' + dataBR(m.anterior_concluido_em) : ''}</span>`)
+      : `<span>${ic('history')}Sem projeto anterior na engenharia (sistema informado pelo O&amp;M)</span>`;
+    return `<div class="eg-omfx">
+      <div class="l1"><span>${ic('truck')}Origem: proposta O&amp;M <b>${esc(m.numero || '')}</b> · sem venda</span>${antHTML}${m.ficha_atualizada ? `<span class="mut">${ic('check')}ficha já está com o endereço novo</span>` : ''}</div>
+      <div class="dp"><div><small>De</small><b>${esc(endTxt(m.de) || '—')}</b></div>${ic('arrow-right')}<div class="para"><small>Para</small><b>${esc(endTxt(m.para) || '—')}</b></div></div>
     </div>`;
   }
 
@@ -1521,6 +1543,9 @@
     const c = { ...(sn.cliente || {}) };
     const vivo = p.cliente_id ? E.cli[p.cliente_id] : null;
     if (vivo) Object.entries(vivo).forEach(([k, v]) => { if (!vazio(v)) c[k] = v; });
+    // mudança de endereço: o endereço é o do imóvel novo (o cadastro pode ainda ter o antigo) e o GPS antigo não vale
+    const mud = mudOM(p);
+    if (mud) ['cep', 'endereco', 'numero', 'complemento', 'bairro', 'cidade', 'uf', 'padrao_localizacao', 'latitude', 'longitude'].forEach((k) => { c[k] = (sn.cliente || {})[k] ?? null; });
     const op = (lista, v) => { const o = (lista || []).find(([k]) => k && k === v); return o ? o[1] : ''; };
     const gen = typeof CRM360_GENEROS !== 'undefined' ? CRM360_GENEROS : [];
     const civ = typeof CRM360_ESTADOS_CIVIS !== 'undefined' ? CRM360_ESTADOS_CIVIS : [];
@@ -1586,9 +1611,11 @@
           <div class="eg-secl">Endereço</div>
           ${campoRO('CEP', c.cep, '', true)}${campoRO('Endereço', c.endereco, 's2', true)}${campoRO('Número', c.numero)}
           ${campoRO('Complemento', c.complemento)}${campoRO('Bairro', c.bairro)}${campoRO('Cidade/UF', cidade, 's2')}
-          <div class="eg-secl">Venda</div>
+          ${mud ? `<div class="eg-secl">Origem: O&amp;M (sem venda)</div>
+          ${campoRO('Proposta O&M', mud.numero)}${campoRO('Unidade', nomeFranquia(p))}
+          ${campoRO('Endereço anterior', endTxt(mud.de), 'full')}${campoRO('Enviado à engenharia', `${p.enviado_por_nome || '—'} · ${dataBR(p.created_at)}`)}` : `<div class="eg-secl">Venda</div>
           ${campoRO('Vendedor', c.vendedor_nome || c.vendedor_email)}${campoRO('Unidade', nomeFranquia(p))}
-          ${campoRO('Data da venda', sn.venda && sn.venda.em ? dataBR(sn.venda.em) : '')}${campoRO('Enviado à engenharia', `${p.enviado_por_nome || '—'} · ${dataBR(p.created_at)}`)}
+          ${campoRO('Data da venda', sn.venda && sn.venda.em ? dataBR(sn.venda.em) : '')}${campoRO('Enviado à engenharia', `${p.enviado_por_nome || '—'} · ${dataBR(p.created_at)}`)}`}
         </div>
       </div>
       <div class="eg-dados2">
@@ -1602,7 +1629,7 @@
             ${inst.obs ? campoRO('Observação da franquia', inst.obs, 'full') : ''}
           </div>
         </div>
-        <div class="eg-card"><h3>${ic('package')}Kit da venda</h3>
+        <div class="eg-card"><h3>${ic('package')}${mud ? 'Sistema que vai mudar de lugar' : 'Kit da venda'}</h3>
           <div class="eg-kitn">${esc((sn.venda && sn.venda.kit_nome) || '—')}</div>
           ${eqBox(sn.modulo, 'Módulo', 'layout-grid')}${eqBox(sn.inversor, ehMicro(sn.inversor) ? 'Microinversor' : 'Inversor', 'cpu')}
           ${!sn.kit ? `<div class="eg-dica">${ic('info')}<span>Kit não encontrado no catálogo: a engenharia escolhe os equipamentos.${eng ? ` <button class="eg-link" onclick="EV.aba('dim')">Ir para Dimensionamento ${ic('arrow-right')}</button>` : ''}</span></div>` : ''}
@@ -1674,6 +1701,15 @@
   const ANEXOS = [['parecer', 'Parecer de acesso', 'file-check-2', 'PDF ou print da concessionária'], ['art_boleto', 'Boleto da ART', 'receipt', 'Boleto e comprovante de pagamento'], ['conc_outros', 'Outros', 'folder', 'Protocolo, ART assinada, ofícios']];
   const SLOTS_TEC = ANEXOS.map(([k]) => k);
   const ehTec = (a) => a.tipo === 'engenharia' && SLOTS_TEC.includes(a.slot);
+  // arquivo do cliente que vale para este projeto: o de venda ignora a pasta da mudança;
+  // o da mudança usa a pasta dela + documento pessoal do card que chegou depois do envio
+  const DOCS_PESSOAIS = ['rg_cnh', 'procuracao', 'contrato_social', 'cartao_cnpj'];
+  const doEscopo = (p, a) => {
+    const m = mudOM(p);
+    if (!m) return !a.om;
+    if (a.om) return a.om === m.proposta_id;
+    return DOCS_PESSOAIS.includes(a.tipo) && new Date(a.em) > new Date(p.created_at);
+  };
   const ehPdf = (a) => extDe(a) === 'pdf';
   const nomeArq = (s) => String(s || '').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim();
   const pastaNome = (p) => nomeArq(pnum(p) + ' - ' + (p.cliente_nome || 'Cliente') + ' - ' + nomeFranquia(p));
@@ -1684,7 +1720,7 @@
     const atuais = new Map(((E.docsNovos || {})[p.id] || []).map((a) => [a.id, a]));
     const snap = ((p.snapshot && p.snapshot.docs) || []).map((a) => { const at = atuais.get(a.id); return { ...a, ...(at && a.tipo === 'conta_energia' ? { slot: at.slot } : {}), ...(at ? { quem: at.quem } : {}), novo: false }; });
     const ids = new Set(snap.map((a) => a.id));
-    const novos = ((E.docsNovos || {})[p.id] || []).filter((a) => !ids.has(a.id) && !ehTec(a)).map((a) => ({ ...a, novo: true }));
+    const novos = ((E.docsNovos || {})[p.id] || []).filter((a) => !ids.has(a.id) && !ehTec(a) && doEscopo(p, a)).map((a) => ({ ...a, novo: true }));
     const ord = (a) => { const i = DOC_ORDEM.indexOf(a.tipo); return i < 0 ? 99 : i; };
     const todos = snap.sort((a, b) => ord(a) - ord(b) || String(a.em).localeCompare(String(b.em))).concat(novos.sort((a, b) => ord(a) - ord(b)));
     const porTipo = {};
@@ -1693,7 +1729,7 @@
     return todos.map((a, i) => {
       vistos[a.tipo] = (vistos[a.tipo] || 0) + 1;
       const conta = a.tipo === 'conta_energia';
-      const base = conta ? (a.slot === 'geradora' ? 'Conta geradora' : a.slot === 'compensacao' ? 'Conta de compensação' : 'Conta de energia · a identificar') : DOC_LABEL[a.tipo] || a.tipo;
+      const base = conta ? (a.slot === 'geradora' ? 'Conta geradora' : a.slot === 'compensacao' ? 'Conta de compensação' : mudOM(p) ? 'Conta de energia do imóvel novo' : 'Conta de energia · a identificar') : DOC_LABEL[a.tipo] || a.tipo;
       // "De quem é?" (aba Arquivos) entra no fim e dispensa o número de ordem
       const quem = a.quem ? ' - ' + String(a.quem).slice(0, 40) : '';
       const sufixo = conta ? (porTipo[a.tipo] > 1 && !quem ? ' ' + vistos[a.tipo] : '') : a.slot ? ' ' + (SLOT_LABEL[a.slot] || a.slot) : (porTipo[a.tipo] > 1 && !quem ? ' ' + vistos[a.tipo] : '');
@@ -1718,11 +1754,12 @@
     const cli = (p.snapshot && p.snapshot.cliente) || {};
     const faltouPj = docsFaltando(p).some((f) => /contrato social|cart[aã]o cnpj/i.test(f));
     const pj = faltouPj || docs.some((a) => a.tipo === 'contrato_social' || a.tipo === 'cartao_cnpj') || String(cli.documento || '').replace(/\D/g, '').length === 14;
-    const chk = DOC_OBRIG.concat(pj ? [['contrato_social', 'Contrato social'], ['cartao_cnpj', 'Cartão CNPJ']] : []).map(([tipo, rotulo]) => {
+    const ehMud = !!mudOM(p);
+    const chk = DOC_OBRIG.filter(([tipo]) => !(ehMud && tipo === 'comprovante_taxa')).concat(pj ? [['contrato_social', 'Contrato social'], ['cartao_cnpj', 'Cartão CNPJ']] : []).map(([tipo, rotulo]) => {
       const q = snapDocs.filter((a) => a.tipo === tipo);
       const depois = novos.some((a) => a.tipo === tipo);
       let ok = q.length > 0, extra = q.length > 1 ? '×' + q.length : '';
-      if (tipo === 'conta_energia' && q.length) {
+      if (tipo === 'conta_energia' && q.length && !ehMud) {
         ok = q.filter((a) => a.slot === 'geradora').length === 1 && q.every((a) => ['geradora', 'compensacao'].includes(a.slot));
         if (!ok) extra = 'a identificar';
       }
@@ -1775,8 +1812,8 @@
     let mudou = false;
     if (p.cliente_id && E.docsNovos[p.id] === undefined) {
       E.docsNovos[p.id] = [];
-      const { data, error } = await sb().from('cliente_arquivos').select('id, tipo, slot, storage_path, nome_original, mime, created_at, uploaded_by_nome, identificacao').eq('cliente_id', p.cliente_id).order('created_at');
-      if (!error) { E.docsNovos[p.id] = (data || []).map((a) => ({ id: a.id, tipo: a.tipo, slot: a.slot, storage_path: a.storage_path, nome: a.nome_original, mime: a.mime, em: a.created_at, autor: a.uploaded_by_nome, quem: a.identificacao || null })); mudou = true; }
+      const { data, error } = await sb().from('cliente_arquivos').select('*').eq('cliente_id', p.cliente_id).order('created_at');
+      if (!error) { E.docsNovos[p.id] = (data || []).map((a) => ({ id: a.id, tipo: a.tipo, slot: a.slot, storage_path: a.storage_path, nome: a.nome_original, mime: a.mime, em: a.created_at, autor: a.uploaded_by_nome, quem: a.identificacao || null, om: a.om_proposta_id || null })); mudou = true; }
     }
     const velho = Date.now() - 50 * 60000;
     const falta = docsProjeto(p).concat(anexosProjeto(p)).map((a) => a.storage_path).filter((x) => x && (!E.urls[x] || E.urlsEm[x] < velho));
@@ -1958,7 +1995,7 @@
   }
 
   function anexosProjeto(p) {
-    return ((E.docsNovos || {})[p.id] || []).filter(ehTec).map((a) => {
+    return ((E.docsNovos || {})[p.id] || []).filter((a) => ehTec(a) && doEscopo(p, a)).map((a) => {
       const def = ANEXOS.find(([k]) => k === a.slot) || [];
       return { ...a, tec: true, n: 0, rotulo: def[1] || 'Anexo', arquivo: nomeArq(pastaNome(p) + ' - ' + (def[1] || 'Anexo') + ' - ' + String(a.nome || '').replace(/\.[^.]+$/, '')) + '.' + extDe(a) };
     });
@@ -1997,7 +2034,8 @@
     const path = 'franquias/' + p.franquia_id + '/clientes/' + p.cliente_id + '/' + tipo + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '-' + base + '.' + ext;
     const up = await sb().storage.from('crm-arquivos').upload(path, f, { contentType: mime });
     if (up.error) throw up.error;
-    const { error } = await sb().from('cliente_arquivos').insert([{ cliente_id: p.cliente_id, franquia_id: p.franquia_id, tipo, slot: slot || null, storage_path: path, nome_original: f.name || null, mime, tamanho_bytes: f.size, uploaded_by_nome: (state.profile && state.profile.nome) || (state.currentUser && state.currentUser.email) || null }]);
+    const m = mudOM(p);
+    const { error } = await sb().from('cliente_arquivos').insert([{ cliente_id: p.cliente_id, franquia_id: p.franquia_id, tipo, slot: slot || null, storage_path: path, nome_original: f.name || null, mime, tamanho_bytes: f.size, uploaded_by_nome: (state.profile && state.profile.nome) || (state.currentUser && state.currentUser.email) || null, ...(m && m.proposta_id ? { om_proposta_id: m.proposta_id } : {}) }]);
     if (error) { try { await sb().storage.from('crm-arquivos').remove([path]); } catch (_) { /* sem limpeza */ } throw error; }
   }
   async function anxArquivos(pid, slot, files) {
@@ -2507,7 +2545,7 @@ addEventListener('load',function(){caber();if(document.fonts)document.fonts.read
     const livres = ps.length ? [] : vendas;
     const pode = podeEnviar();
     return `<div class="rd eg">
-      ${ps.map((p) => `<div class="rd-card rd-mb eg-fproj" onclick="EV.abrir('${p.id}')"><div class="rd-ch"><div><b>${pnum(p)} · ${esc(kitCurto(p))}</b><div class="rd-muted">Enviado em ${dataBR(p.created_at)} por ${esc(p.enviado_por_nome || '—')}</div></div><div style="display:flex;gap:6px;flex-wrap:wrap">${stPill(p)}${compPill(p)}</div></div>
+      ${ps.map((p) => `<div class="rd-card rd-mb eg-fproj" onclick="EV.abrir('${p.id}')"><div class="rd-ch"><div><b>${pnum(p)} · ${esc(kitCurto(p))}</b>${ehOM(p) ? ' ' + omPill(p) : ''}<div class="rd-muted">Enviado em ${dataBR(p.created_at)} por ${esc(p.enviado_por_nome || '—')}</div></div><div style="display:flex;gap:6px;flex-wrap:wrap">${stPill(p)}${compPill(p)}</div></div>
         ${etapasFichaHTML(p)}</div>${correcaoHTML(p, 'fx')}`).join('')}
       ${livres.length ? envioPainel(client, livres, pode)
         : ps.length ? '' : `<div class="rd-card rd-empty"><div class="ic">${ic('ruler')}</div><b>Nada na engenharia</b>Registre a venda e anexe os documentos (aba Arquivos) para enviar o projeto.</div>`}
@@ -2538,11 +2576,11 @@ addEventListener('load',function(){caber();if(document.fonts)document.fonts.read
         .then(() => rerenderEngFicha(client.id));
     }
     // documentos: preferir as linhas vivas da aba Arquivos (atualizam ao anexar)
-    const arq = typeof _crmArq !== 'undefined' && _crmArq.clienteId === client.id && !_crmArq.loading && !_crmArq.erro ? _crmArq.rows : null;
+    const arq = typeof _crmArq !== 'undefined' && _crmArq.clienteId === client.id && !_crmArq.escopo && !_crmArq.loading && !_crmArq.erro ? _crmArq.rows : null;
     if (!arq && !p.rows && !p.buscandoDocs) {
       p.buscandoDocs = true;
-      sb().from('cliente_arquivos').select('tipo, slot').eq('cliente_id', client.id)
-        .then((r) => { p.rows = r.data || []; }, () => { p.rows = []; })
+      sb().from('cliente_arquivos').select('*').eq('cliente_id', client.id)
+        .then((r) => { p.rows = (r.data || []).filter((a) => !a.om_proposta_id); }, () => { p.rows = []; })
         .then(() => { p.buscandoDocs = false; rerenderEngFicha(client.id); });
     }
     return { kits: p.kits, rows: arq || p.rows };
@@ -2884,7 +2922,7 @@ addEventListener('load',function(){caber();if(document.fonts)document.fonts.read
       if (!E.reprovaCarregando._proj) { E.reprovaCarregando._proj = true; carregarProjetos().then(repintarArquivos).catch(() => {}); }
       return null;
     }
-    const p = E.projetos.find((x) => x.cliente_id === clienteId && x.status === 'validacao_reprovada');
+    const p = E.projetos.find((x) => x.cliente_id === clienteId && x.status === 'validacao_reprovada' && !ehOM(x));
     if (!p) return null;
     if (E.ev[p.id] === undefined) {
       if (!E.reprovaCarregando[p.id]) { E.reprovaCarregando[p.id] = true; carregarEventos(p.id).then(repintarArquivos).catch(() => {}); }
