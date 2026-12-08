@@ -3616,6 +3616,8 @@ function renderOMRoute(container, tabId) {
     case 'pendencias': return renderOMPendencias(container);
     case 'relatorios': return renderOMRelatorios(container);
     case 'tecnicos':   return renderOMTecnicos(container);
+    case 'funil':      return (typeof window.renderOMFunil === 'function') ? window.renderOMFunil(container) : renderOMCentral(container);
+    case 'desempenho': return (typeof window.renderOMDesempenho === 'function') ? window.renderOMDesempenho(container) : renderOMCentral(container);
     default:           return renderOMCentral(container);
   }
 }

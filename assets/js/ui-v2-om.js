@@ -30,6 +30,11 @@
   // detalhe aberto: a barra de cima volta ao nome da aba (sem o resumo da lista)
   const semMeta = () => { window.uiV2PageMeta = null; if (window.uiV2Shell) window.uiV2Shell.refresh(); };
   const erroTx = (e) => (has('omFriendlyErr') ? omFriendlyErr(e) : 'Não foi possível carregar.');
+  // período comum do O&M (om-crm.js): sem ele, nada é filtrado
+  const perBar = (nota) => (window.omPeriodo ? window.omPeriodo.barraHTML(nota) : '');
+  const noPer = (v) => !window.omPeriodo || window.omPeriodo.noPer(v);
+  const perRot = () => (window.omPeriodo ? window.omPeriodo.rotulo() : 'no mês');
+  const perFiltra = () => !!(window.omPeriodo && window.omPeriodo.filtrando());
 
   // [rótulo, plural, cor]
   const PST = {
@@ -73,9 +78,8 @@
   }
 
   function pintarPropostas(container) {
-    const agora = new Date();
-    const noMes = propRows.filter((p) => { const d = new Date(p.created_at); return d.getMonth() === agora.getMonth() && d.getFullYear() === agora.getFullYear(); }).length;
-    setPageMeta('om:propostas', 'Propostas', `${plural(propRows.length, 'proposta', 'propostas')} · ${noMes} no mês`);
+    const noP = propRows.filter((p) => noPer(p.created_at)).length;
+    setPageMeta('om:propostas', 'Propostas', perFiltra() ? `${plural(noP, 'proposta', 'propostas')} ${perRot()} · ${propRows.length} no total` : plural(propRows.length, 'proposta', 'propostas'));
     const f = state.omPropFilters;
     const resp = [...new Set(propRows.map((p) => p.responsavel).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
     const tipos = typeof OM_PROP_TIPOS_FILTRO !== 'undefined' ? OM_PROP_TIPOS_FILTRO : (typeof OM_PROP_TIPOS !== 'undefined' ? OM_PROP_TIPOS : []);
@@ -86,6 +90,7 @@
       return;
     }
     container.innerHTML = `
+      ${perBar(perFiltra() ? 'Escolha "Tudo" para ver todas as propostas' : '')}
       <div class="v2-toolbar">
         <label class="v2-sbox">${ic('search')}<input id="om-prop-search" type="text" value="${esc(f.search)}" oninput="uiV2Om.propSet('search', this.value)" placeholder="Buscar por nº, cliente ou serviço" autocomplete="off"></label>
         <select class="v2-select ${f.tipo !== 'Todos' ? 'on' : ''}" onchange="uiV2Om.propSet('tipo', this.value)" data-titulo="Serviço"><option value="Todos">Todos os serviços</option>${tipos.map((t) => `<option value="${esc(t)}" ${t === f.tipo ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
@@ -105,7 +110,7 @@
     if (!box) return;
     const f = state.omPropFilters;
     // contagem das etapas respeita busca/serviço/responsável (não o próprio status)
-    const base = propRows.filter((p) => (has('omPropTipoBate') ? omPropTipoBate(p.tipo_servico, f.tipo) : (f.tipo === 'Todos' || p.tipo_servico === f.tipo))
+    const base = propRows.filter((p) => noPer(p.created_at) && (has('omPropTipoBate') ? omPropTipoBate(p.tipo_servico, f.tipo) : (f.tipo === 'Todos' || p.tipo_servico === f.tipo))
       && (f.responsavel === 'Todos' || p.responsavel === f.responsavel)
       && (!has('omPropMatchesSearch') || omPropMatchesSearch(p, f.search)));
     const lista = base.filter((p) => f.status === 'Todos' || p.statusLabel === f.status);
@@ -135,7 +140,7 @@
         <thead><tr><th>Cliente e serviço</th><th class="hide-m">Status</th><th class="hide-m">Responsável</th><th class="hide-m">Validade</th><th class="hide-m">Valor</th><th></th></tr></thead>
         <tbody>${linhas}</tbody></table></div></div>
         <div class="v2-fim"><div class="m"><span>${ic('circle-check')}Fim da lista · <b>${plural(lista.length, 'proposta', 'propostas')}</b></span></div></div>`
-        : `<div class="v2-card v2-empty">Nenhuma proposta com esses filtros.<div style="margin-top:12px"><button class="v2-btn2" onclick="uiV2Om.propLimpar()">${ic('filter-x')}Limpar filtros</button></div></div>`}`;
+        : `<div class="v2-card v2-empty">Nenhuma proposta com esses filtros${perFiltra() ? ' ' + esc(perRot()) : ''}.<div style="margin-top:12px"><button class="v2-btn2" onclick="uiV2Om.propLimpar()">${ic('filter-x')}Limpar filtros</button></div></div>`}`;
     icons();
   }
 
@@ -175,9 +180,32 @@
       container.innerHTML = `<div class="v2-card v2-empty">Carregando a central…</div>`;
     }
 
-    const mudou = await buscarCentral();
+    const comFunil = !state.isTecnico && window.omCrm;
+    const retAntes = comFunil ? retornosSig() : '';
+    const [mudou] = await Promise.all([buscarCentral(), comFunil ? window.omCrm.buscarFunil() : null]);
     if (!centralNaTela() || !document.body.contains(container)) return; // trocou de tela no meio
-    if (!temGuardado || mudou) pintarCentral(container);
+    if (!temGuardado || mudou || (comFunil && retornosSig() !== retAntes)) pintarCentral(container);
+  }
+  const retornosSig = () => (window.omCrm ? JSON.stringify(window.omCrm.retornosHoje().map((c) => [c.id, c.retorno, c.ultimo && c.ultimo.em])) : '');
+  function centralComercial(props, k) {
+    // números comerciais do período (o técnico continua com a Central de campo)
+    const r = state.omResp || '';
+    const P = props.filter((p) => noPer(p.created_at) && (!r || p.responsavel_id === r))
+      .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+    const ap = P.filter((p) => p.status === 'aprovada');
+    const val = ap.reduce((a, p) => a + (Number(p.valor_final) || 0), 0);
+    const kpi = (o) => `<div class="v2-card v2-kpi ${o.hero ? 'hero' : ''}" ${o.tab ? `onclick="setTab('${o.tab}')"` : 'style="cursor:default"'}><div class="h"><span>${o.label}</span><div class="ic" style="background:${o.cor}1F;color:${o.cor}">${ic(o.icon)}</div></div><div class="v">${o.v}</div><div class="foot"><span>${o.sub}</span></div></div>`;
+    const kpis = `<div class="v2-kpis">
+      ${kpi({ hero: 1, label: 'Propostas feitas', v: P.length, icon: 'file-signature', cor: '#008FD4', sub: esc(perRot()), tab: 'propostas' })}
+      ${kpi({ label: 'Aprovadas', v: ap.length, icon: 'circle-check', cor: '#1FA971', sub: P.length ? Math.round((ap.length / P.length) * 100) + '% de conversão' : '—', tab: 'desempenho' })}
+      ${kpi({ label: 'Valor fechado', v: brl(val), icon: 'wallet', cor: '#FAA519', sub: ap.length ? 'propostas aprovadas' : 'nenhuma aprovada', tab: 'desempenho' })}
+      ${kpi({ label: 'Atendimentos abertos', v: k.abertas || 0, icon: 'activity', cor: '#808284', sub: 'agora · OS em aberto', tab: 'os' })}
+    </div>`;
+    const ult = `<div class="v2-card">
+      <div class="v2-ch"><div><h3>Últimas propostas</h3><small>${perFiltra() ? 'Feitas ' + esc(perRot()) : 'As mais recentes do O&amp;M'}</small></div><button class="v2-btn2" onclick="setTab('propostas')">Ver todas${ic('arrow-right')}</button></div>
+      ${P.length ? P.slice(0, 5).map((p) => { const st = pst(p.status); return `<div class="v2-lst click" onclick="omOpenPropostaDetail('${esc(p.id)}')">${avServico(p.tipo_servico)}<div class="tx"><b>${esc(p.cliente || 'Sem cliente')}</b><small>#${esc(p.numero || '—')} · ${esc(p.tipo_servico || 'Serviço')} · ${brl(p.valor_final)}</small></div><span class="v2-chip dot ${st[2]}">${st[0]}</span></div>`; }).join('') : `<div class="v2-empty">Nenhuma proposta ${esc(perRot())}.</div>`}</div>`;
+    const ret = window.omCrm ? window.omCrm.retornosCardHTML() : '';
+    return { kpis, linha: ret ? `<div class="v2-row">${ret}${ult}</div>` : ult };
   }
 
   function tituloCentral() {
@@ -247,19 +275,33 @@
       <div class="v2om-donut"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="t"/><circle cx="60" cy="60" r="52" class="p" stroke-dasharray="${(pct / 100) * C} ${C}"/></svg><div><b>${pct}%</b><small>concluídas</small></div></div>
       <div class="v2om-leg" style="justify-content:center"><span><i class="f"></i>Concluídas · ${fin}</span><span><i></i>Restantes · ${Math.max(0, tot - fin)}</span></div></div>`;
 
-    const corpo = `${kpis}
+    const com = state.isTecnico ? null : centralComercial(props, k);
+    const corpo = com
+      ? `${com.kpis}
+      ${com.linha}
+      <div class="v2-row">${semana}${proxima}</div>
+      <div class="v2-row">${equipe}${progresso}</div>`
+      : `${kpis}
       <div class="v2-row">${semana}${proxima}</div>
       ${propsCard}
       <div class="v2-row">${equipe}${progresso}</div>`;
+    const barra = state.isTecnico ? '' : perBar();
+    const respSel = !state.isTecnico && window.omCrm && window.omCrm.respSelectHTML ? window.omCrm.respSelectHTML() : '';
     // Já está na Central (atualização que chegou por trás): troca só os números,
     // sem mexer na busca — quem estava digitando não perde o texto nem os resultados.
     const corpoAtual = container.querySelector(':scope > .v2om-central-corpo');
     if (corpoAtual && container.querySelector(':scope > .v2om-busca')) {
       corpoAtual.innerHTML = corpo;
+      const perEl = container.querySelector(':scope > .omc-per');
+      if (perEl && barra) perEl.outerHTML = barra;
+      const rs = container.querySelector('.v2om-resp');
+      if (rs) rs.innerHTML = respSel;
     } else {
       container.innerHTML = `
+      ${barra}
       <div class="v2-toolbar v2om-busca">
         <label class="v2-sbox">${ic('search')}<input id="om-central-search" type="text" placeholder="Buscar cliente por nome, telefone, CPF/CNPJ ou endereço" autocomplete="off" oninput="uiV2Om.busca(this.value)"></label>
+        <span class="v2om-resp" style="display:contents">${respSel}</span>
         <button class="v2-btn2" onclick="omOpenCreateClient()">${ic('user-plus')}Criar cliente O&amp;M</button>
         <button class="v2-btno hide-m" style="width:auto;height:44px" onclick="omOpenCreateProposta()">${ic('plus')}Nova proposta O&amp;M</button>
         <div class="v2om-res"></div>
@@ -433,22 +475,22 @@
   function pintarRelatorios(container) {
     const f = state.omRelFilters;
     const est = (o) => OM_ESTADO_LABEL[o.estado_geral] || '—';
-    const agora = new Date();
-    const noMes = relRows.filter((o) => { const d = new Date(o.finalizado_em); return d.getMonth() === agora.getMonth() && d.getFullYear() === agora.getFullYear(); }).length;
-    setPageMeta('om:relatorios', 'Relatórios', `${plural(relRows.length, 'relatório', 'relatórios')} · ${noMes} no mês`);
+    const noP = relRows.filter((o) => noPer(o.finalizado_em)).length;
+    setPageMeta('om:relatorios', 'Relatórios', perFiltra() ? `${plural(noP, 'relatório', 'relatórios')} ${perRot()} · ${relRows.length} no total` : plural(relRows.length, 'relatório', 'relatórios'));
     if (!relRows.length) {
       container.innerHTML = `<div class="v2-card v2-empty">Nenhum relatório ainda. Conclua uma OS para gerar o relatório técnico.</div>`;
       return;
     }
     const clientes = [...new Set(relRows.map((o) => o.cliente).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
     const tecnicos = [...new Set(relRows.map((o) => o.tecnico).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-    const base = relRows.filter((o) => (f.cliente === 'Todos' || o.cliente === f.cliente) && (f.tecnico === 'Todos' || (o.tecnico || '') === f.tecnico));
+    const base = relRows.filter((o) => noPer(o.finalizado_em) && (f.cliente === 'Todos' || o.cliente === f.cliente) && (f.tecnico === 'Todos' || (o.tecnico || '') === f.tecnico));
     const lista = base.filter((o) => f.estado === 'Todos' || est(o) === f.estado);
     const cnt = {};
     base.forEach((o) => { const e = est(o); cnt[e] = (cnt[e] || 0) + 1; });
     const pill = (lbl, val, n) => `<button class="${f.estado === val ? 'on' : ''}" onclick="uiV2Om.relSet('estado','${val}')">${lbl}<em>${n}</em></button>`;
     const ativos = [f.cliente !== 'Todos', f.tecnico !== 'Todos', f.estado !== 'Todos'].filter(Boolean).length;
     container.innerHTML = `
+      ${perBar('Pela data em que a OS foi concluída')}
       <div class="v2-toolbar">
         <select class="v2-select ${f.cliente !== 'Todos' ? 'on' : ''}" onchange="uiV2Om.relSet('cliente', this.value)" data-titulo="Cliente"><option value="Todos">Todos os clientes</option>${clientes.map((c) => `<option value="${esc(c)}" ${c === f.cliente ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
         <select class="v2-select ${f.tecnico !== 'Todos' ? 'on' : ''}" onchange="uiV2Om.relSet('tecnico', this.value)" data-titulo="Técnico"><option value="Todos">Todos os técnicos</option>${tecnicos.map((t) => `<option value="${esc(t)}" ${t === f.tecnico ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
@@ -464,7 +506,7 @@
           <td class="hide-m"><span class="v2-chip dot ${EST_COR[e] || 't-gray'}">${esc(e)}</span></td>
           <td><div class="v2-acts"><button class="v2-sq" title="Ver relatório" onclick="event.stopPropagation(); omOpenRelatorio('${esc(o.id)}')">${ic('chevron-right')}</button></div></td></tr>`; }).join('')}</tbody></table></div></div>
         <div class="v2-fim"><div class="m"><span>${ic('circle-check')}Fim da lista · <b>${plural(lista.length, 'relatório', 'relatórios')}</b></span></div></div>`
-        : `<div class="v2-card v2-empty">Nenhum relatório com esses filtros.<div style="margin-top:12px"><button class="v2-btn2" onclick="uiV2Om.relLimpar()">${ic('filter-x')}Limpar filtros</button></div></div>`}`;
+        : `<div class="v2-card v2-empty">Nenhum relatório com esses filtros${perFiltra() ? ' ' + esc(perRot()) : ''}.<div style="margin-top:12px"><button class="v2-btn2" onclick="uiV2Om.relLimpar()">${ic('filter-x')}Limpar filtros</button></div></div>`}`;
     icons();
     if (window.uiV2Filtros) window.uiV2Filtros.aplicar(container);
   }

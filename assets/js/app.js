@@ -598,11 +598,13 @@ function atualizarTela(opts) {
 }
 
 // Abas do O&M visíveis para um vendedor com acesso (sem OS/Pendências/Relatórios/Técnicos).
-const OM_TABS_VENDEDOR = ['propostas', 'central', 'clientes'];
+const OM_TABS_VENDEDOR = ['propostas', 'funil', 'central', 'clientes', 'desempenho'];
+// Funil de prospecção e Desempenho são do comercial do O&M: técnico não vê.
+const OM_TABS_SO_COMERCIAL = ['funil', 'desempenho'];
 
 function getActiveTabsForEnvironment() {
   // Técnico: vive no O&M e enxerga todas as abas (os dados são escopados a ele no backend).
-  if (state.isTecnico) return OM_TABS;
+  if (state.isTecnico) return OM_TABS.filter((t) => !OM_TABS_SO_COMERCIAL.includes(t.id));
   // Marketing (artes): abas conforme a chave do login; as de gestão só pro admin.
   if (state.environment === 'marketing' && podeConteudo('marketing')) return mktAbasVisiveis();
   // Arquivos (documentações e treinamentos): "Quem já leu" só pro admin.

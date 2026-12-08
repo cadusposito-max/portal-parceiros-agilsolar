@@ -176,9 +176,15 @@
     icons();
   }
 
+  // Período do O&M (om-crm.js), só no visual novo: OS aberta aparece sempre;
+  // concluída/cancelada só se a data dela cai no período escolhido.
+  const perOk = (o) => !isV2() || !window.omPeriodo || STATUS_GRUPO[o.status] !== 'encerrada' || window.omPeriodo.noPer(o.agendado_para);
+  const listNoPeriodo = () => listRows.filter(perOk);
+
   function grupoCounts() {
-    const c = { todas: listRows.length, agendada: 0, campo: 0, encerrada: 0 };
-    listRows.forEach(o => { const g = STATUS_GRUPO[o.status]; if (g) c[g]++; });
+    const base = listNoPeriodo();
+    const c = { todas: base.length, agendada: 0, campo: 0, encerrada: 0 };
+    base.forEach(o => { const g = STATUS_GRUPO[o.status]; if (g) c[g]++; });
     return c;
   }
 
@@ -226,7 +232,7 @@
   }
 
   function listFiltradas() {
-    let rows = listRows.slice();
+    let rows = listNoPeriodo();
     const q = normTxt(listSearch);
     if (q) rows = rows.filter(o => normTxt([o.numero, o.tipo_servico, o.cliente].join(' ')).indexOf(q) > -1);
     return rows;
@@ -271,6 +277,7 @@
     const vista = v2Celular() ? 'lista' : listView;
     const seg = (id, icon, label) => `<button class="${vista === id ? 'on' : ''}" onclick="omOsView('${id}')" title="Ver em ${label.toLowerCase()}"><i data-lucide="${icon}"></i><span>${label}</span></button>`;
     container.innerHTML = `
+      ${window.omPeriodo ? window.omPeriodo.barraHTML('OS em aberto aparecem sempre; o período vale para as encerradas') : ''}
       <div class="v2-toolbar">
         <label class="v2-sbox"><i data-lucide="search"></i><input id="om-os-search" type="text" value="${esc(listSearch)}" oninput="omOsBusca(this.value)" placeholder="Buscar por número, serviço ou cliente" autocomplete="off"></label>
         <select class="v2-select ${listSort !== 'recentes' ? 'on' : ''}" onchange="omOsSort(this.value)" data-titulo="Ordenar por">

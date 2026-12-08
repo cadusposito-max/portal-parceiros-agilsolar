@@ -1,0 +1,155 @@
+/* ==========================================
+   O&M — período, Funil (CRM) e Desempenho (assets/js/om-crm.js)
+   Visual do mockup aprovado em 08/12/2026. A gaveta e a janela "Novo contato"
+   ficam no <body> com a classe v2s para herdar botões, chips e listas.
+   ========================================== */
+
+/* ---------- barra de período ---------- */
+html[data-ui="v2"] .v2s .omc-per { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; }
+html[data-ui="v2"] .v2s .omc-perseg { overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+html[data-ui="v2"] .v2s .omc-perseg::-webkit-scrollbar { display: none; }
+html[data-ui="v2"] .v2s .omc-perseg button { flex: none; white-space: nowrap; }
+html[data-ui="v2"] .v2s .omc-datas { display: flex; gap: 8px; align-items: center; font-size: 13px; font-weight: 600; color: var(--v2-ink-2); }
+html[data-ui="v2"] .v2s .omc-datas input { height: 40px; border: 1.5px solid var(--v2-line-strong); border-radius: 12px; background: var(--v2-card); color: var(--v2-ink); padding: 0 10px; font: inherit; font-size: 14px; font-weight: 600; }
+html[data-ui="v2"] .v2s .omc-pernota { font-size: 12px; color: var(--v2-gray); font-weight: 600; }
+
+/* ---------- quadro do funil ---------- */
+html[data-ui="v2"] .v2s .omc-quadro .v2-kanban { align-items: start; }
+html[data-ui="v2"] .v2s .omc-colnota { font-size: 11.5px; color: var(--v2-gray); font-weight: 600; padding: 0 8px; }
+html[data-ui="v2"] .v2s .v2-kcard.omc-card { cursor: pointer; }
+html[data-ui="v2"] .v2s .v2-kcard.omc-card:active { cursor: pointer; }
+html[data-ui="v2"] .v2s .omc-card .t > div { min-width: 0; }
+html[data-ui="v2"] .v2s .omc-card .t b { overflow-wrap: anywhere; }
+html[data-ui="v2"] .v2s .omc-card .t .v2-sq { width: 32px; height: 32px; border-radius: 10px; flex-shrink: 0; }
+html[data-ui="v2"] .v2s .omc-last { font-size: 12.5px; color: var(--v2-ink-2); font-weight: 500; background: var(--v2-soft); border-radius: 10px; padding: 7px 9px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+html[data-ui="v2"] .v2s .omc-last b { font-weight: 700; color: var(--v2-ink); }
+html[data-ui="v2"] .v2s .omc-ret { font-size: 12px; font-weight: 700; border-radius: 10px; padding: 5px 8px; display: flex; gap: 6px; align-items: center; }
+html[data-ui="v2"] .v2s .omc-ret svg { width: 13px !important; height: 13px !important; flex-shrink: 0; }
+html[data-ui="v2"] .v2s .omc-ret.late,
+html[data-ui="v2"] .v2s .omc-ret.none { background: rgba(209,67,67,.12); color: #B42318; }
+html[data-ui="v2"] .v2s .omc-ret.today { background: var(--v2-orange-50); color: var(--v2-orange-text); }
+html[data-ui="v2"] .v2s .omc-ret.fut { background: var(--v2-bg); color: var(--v2-ink-2); }
+html[data-ui="v2"][data-theme="dark"] .v2s .omc-ret.late,
+html[data-ui="v2"][data-theme="dark"] .v2s .omc-ret.none { color: #F59A9A; }
+html[data-ui="v2"] .v2s .v2-btn2.omc-on { border-color: var(--v2-blue); background: var(--v2-blue-50); color: var(--v2-blue-text); }
+
+/* ---------- gaveta (ficha) e janela (novo contato) ---------- */
+html[data-ui="v2"] .omc-scrim { position: fixed; inset: 0; background: var(--v2-scrim); opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 120; }
+html[data-ui="v2"] .omc-scrim.on { opacity: 1; pointer-events: auto; }
+html[data-ui="v2"] .v2s.omc-gaveta { position: fixed; top: 16px; right: 16px; bottom: 16px; width: min(520px, calc(100vw - 32px)); background: var(--v2-card); border-radius: 24px; box-shadow: var(--v2-shadow-pop); z-index: 121; transform: translateX(calc(100% + 32px)); visibility: hidden; transition: transform .25s ease, visibility 0s linear .25s; display: flex; flex-direction: column; gap: 0; overflow: hidden; }
+html[data-ui="v2"] .v2s.omc-gaveta.on { transform: none; visibility: visible; transition: transform .25s ease; }
+html[data-ui="v2"] .v2s.omc-modal { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -48%); width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; background: var(--v2-card); border-radius: 24px; box-shadow: var(--v2-shadow-pop); z-index: 122; padding: 22px; display: block; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .2s, transform .2s, visibility 0s linear .2s; }
+html[data-ui="v2"] .v2s.omc-modal.on { opacity: 1; visibility: visible; pointer-events: auto; transform: translate(-50%, -50%); transition: opacity .2s, transform .2s; }
+html[data-ui="v2"] .v2s .omc-mh { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 16px; }
+html[data-ui="v2"] .v2s .omc-mh h3 { font-size: 18px; font-weight: 800; }
+html[data-ui="v2"] .v2s .omc-mh small { display: block; font-size: 12px; color: var(--v2-gray); font-weight: 500; margin-top: 2px; }
+
+html[data-ui="v2"] .v2s .omc-gh { padding: 20px 22px 14px; border-bottom: 1px solid var(--v2-line); display: flex; gap: 12px; align-items: flex-start; }
+html[data-ui="v2"] .v2s .omc-gini { width: 44px; height: 44px; border-radius: 14px; font-size: 14px; }
+html[data-ui="v2"] .v2s .omc-gtx { flex: 1; min-width: 0; }
+html[data-ui="v2"] .v2s .omc-gtx h2 { font-size: 20px; font-weight: 800; letter-spacing: -.01em; line-height: 1.2; overflow-wrap: anywhere; margin: 0; }
+html[data-ui="v2"] .v2s .omc-gtx > small { display: block; font-size: 12.5px; color: var(--v2-gray); font-weight: 500; margin-top: 2px; }
+html[data-ui="v2"] .v2s .omc-grow { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+html[data-ui="v2"] .v2s .omc-gb { padding: 18px 22px 22px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 16px; overscroll-behavior: contain; }
+
+html[data-ui="v2"] .v2s .omc-box { border: 1.5px solid var(--v2-line); border-radius: 18px; padding: 14px; }
+html[data-ui="v2"] .v2s .omc-box h4,
+html[data-ui="v2"] .v2s .omc-h4 { font-size: 13px; font-weight: 800; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; color: var(--v2-ink); }
+html[data-ui="v2"] .v2s .omc-box h4 svg { width: 16px; height: 16px; }
+html[data-ui="v2"] .v2s .omc-box .v2-lst { margin: 0 -4px; }
+html[data-ui="v2"] .v2s .omc-retbox { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; border-style: dashed; }
+html[data-ui="v2"] .v2s .omc-retbox .omc-ret { flex: none; white-space: nowrap; }
+html[data-ui="v2"] .v2s .omc-retbox small { flex: 1 1 180px; font-size: 12px; color: var(--v2-gray); font-weight: 500; }
+html[data-ui="v2"] .v2s .omc-fim { display: flex; align-items: center; gap: 12px; }
+html[data-ui="v2"] .v2s .omc-fim > svg { width: 22px; height: 22px; flex-shrink: 0; }
+html[data-ui="v2"] .v2s .omc-fim > div { flex: 1; min-width: 0; }
+html[data-ui="v2"] .v2s .omc-fim b { display: block; font-weight: 800; }
+html[data-ui="v2"] .v2s .omc-fim small { display: block; font-size: 12.5px; color: var(--v2-ink-2); font-weight: 500; }
+html[data-ui="v2"] .v2s .omc-fim.fechado { background: rgba(31,169,113,.08); border-color: rgba(31,169,113,.3); }
+html[data-ui="v2"] .v2s .omc-fim.fechado > svg { color: #1FA971; }
+html[data-ui="v2"] .v2s .omc-fim.perdido { background: rgba(209,67,67,.06); border-color: rgba(209,67,67,.25); }
+html[data-ui="v2"] .v2s .omc-fim.perdido > svg { color: #D14343; }
+
+/* formulário */
+html[data-ui="v2"] .v2s .omc-fld { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+html[data-ui="v2"] .v2s .omc-fld label { font-size: 12px; font-weight: 700; color: var(--v2-ink-2); }
+html[data-ui="v2"] .v2s .omc-fld input,
+html[data-ui="v2"] .v2s .omc-fld select,
+html[data-ui="v2"] .v2s .omc-fld textarea,
+html[data-ui="v2"] .v2s .omc-quick input[type="date"] { height: 42px; border: 1.5px solid var(--v2-line-strong); border-radius: 12px; background: var(--v2-card); color: var(--v2-ink); padding: 0 10px; font: inherit; font-size: 14px; font-weight: 600; width: 100%; outline: 0; }
+html[data-ui="v2"] .v2s .omc-fld textarea { height: auto; min-height: 76px; padding: 10px; resize: vertical; font-weight: 500; line-height: 1.45; }
+html[data-ui="v2"] .v2s .omc-fld input:focus,
+html[data-ui="v2"] .v2s .omc-fld select:focus,
+html[data-ui="v2"] .v2s .omc-fld textarea:focus,
+html[data-ui="v2"] .v2s .omc-quick input[type="date"]:focus { border-color: var(--v2-blue); box-shadow: 0 0 0 3px var(--v2-blue-50); }
+html[data-ui="v2"] .v2s .omc-fld select:disabled { opacity: .7; }
+html[data-ui="v2"] .v2s .omc-g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+html[data-ui="v2"] .v2s .omc-quick { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+html[data-ui="v2"] .v2s .omc-quick input[type="date"] { width: auto; height: 34px; font-size: 13px; border-radius: 999px; padding: 0 10px; }
+html[data-ui="v2"] .v2s .omc-quick button,
+html[data-ui="v2"] .v2s .omc-tipos button { border: 1.5px solid var(--v2-line-strong); background: var(--v2-card); color: var(--v2-ink-2); font: inherit; font-weight: 700; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+html[data-ui="v2"] .v2s .omc-quick button { border-radius: 999px; padding: 5px 11px; font-size: 12px; min-height: 34px; }
+html[data-ui="v2"] .v2s .omc-tipos { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+html[data-ui="v2"] .v2s .omc-tipos button { border-radius: 12px; padding: 7px 12px; font-size: 13px; }
+html[data-ui="v2"] .v2s .omc-tipos svg { width: 15px; height: 15px; }
+html[data-ui="v2"] .v2s .omc-quick button:hover,
+html[data-ui="v2"] .v2s .omc-tipos button:hover { border-color: var(--v2-blue); color: var(--v2-blue-text); }
+html[data-ui="v2"] .v2s .omc-quick button.on,
+html[data-ui="v2"] .v2s .omc-tipos button.on { border-color: var(--v2-blue); background: var(--v2-blue-50); color: var(--v2-blue-text); }
+html[data-ui="v2"] .v2s .omc-err { color: #B42318; font-size: 13px; font-weight: 600; }
+html[data-ui="v2"][data-theme="dark"] .v2s .omc-err { color: #F59A9A; }
+html[data-ui="v2"] .v2s .omc-err:empty { display: none; }
+html[data-ui="v2"] .v2s .omc-link { border: 0; background: none; padding: 4px 0; font: inherit; font-size: 12.5px; font-weight: 700; color: var(--v2-blue-text); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; align-self: flex-start; }
+html[data-ui="v2"] .v2s .omc-acts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+html[data-ui="v2"] .v2s .omc-acts .v2-btnp { width: auto; }
+html[data-ui="v2"] .v2s .omc-btnr { height: 38px; border: 0; background: none; color: #B42318; font: inherit; font-weight: 700; font-size: 13px; display: inline-flex; gap: 6px; align-items: center; cursor: pointer; padding: 0 6px; border-radius: 10px; }
+html[data-ui="v2"] .v2s .omc-btnr:hover { background: rgba(209,67,67,.1); }
+html[data-ui="v2"][data-theme="dark"] .v2s .omc-btnr { color: #F59A9A; }
+
+/* linha do tempo */
+html[data-ui="v2"] .v2s .omc-tl { position: relative; padding-left: 30px; }
+html[data-ui="v2"] .v2s .omc-tl::before { content: ""; position: absolute; left: 11px; top: 6px; bottom: 6px; width: 2px; background: var(--v2-line); }
+html[data-ui="v2"] .v2s .omc-tli { position: relative; padding-bottom: 14px; display: flex; }
+html[data-ui="v2"] .v2s .omc-tli:last-child { padding-bottom: 0; }
+html[data-ui="v2"] .v2s .omc-tli > i { position: absolute; left: -30px; top: 0; width: 24px; height: 24px; border-radius: 50%; background: var(--v2-blue-50); color: var(--v2-blue-text); display: grid; place-items: center; font-style: normal; box-shadow: 0 0 0 3px var(--v2-card); }
+html[data-ui="v2"] .v2s .omc-tli > i svg { width: 13px !important; height: 13px !important; }
+html[data-ui="v2"] .v2s .omc-tli small { font-size: 12px; color: var(--v2-gray); font-weight: 600; }
+html[data-ui="v2"] .v2s .omc-tli p { font-size: 13.5px; font-weight: 500; margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ---------- desempenho ---------- */
+html[data-ui="v2"] .v2s .omc-tab tbody tr.omc-sel td { background: var(--v2-blue-50); }
+html[data-ui="v2"] .v2s .omc-tab .num,
+html[data-ui="v2"] .v2s .omc-tab th.num { text-align: right; font-variant-numeric: tabular-nums; }
+html[data-ui="v2"] .v2s .omc-barv { display: flex; align-items: center; gap: 10px; }
+html[data-ui="v2"] .v2s .omc-barv b { font-weight: 800; font-variant-numeric: tabular-nums; }
+html[data-ui="v2"] .v2s .omc-bar { height: 8px; border-radius: 99px; background: var(--v2-bg); overflow: hidden; width: 80px; flex: none; }
+html[data-ui="v2"] .v2s .omc-bar i { display: block; height: 100%; background: var(--v2-blue); border-radius: 99px; }
+html[data-ui="v2"] .v2s .omc-red { color: #B42318 !important; font-weight: 800; }
+html[data-ui="v2"][data-theme="dark"] .v2s .omc-red { color: #F59A9A !important; }
+html[data-ui="v2"] .v2s .omc-pnota { font-size: 12px; color: var(--v2-gray); font-weight: 600; margin: 10px 4px 0; }
+html[data-ui="v2"] .v2s .omc-big { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* ---------- celular ---------- */
+@media (max-width: 767px) {
+  html[data-ui="v2"] .v2s .omc-quadro .v2-kanban { grid-auto-columns: minmax(250px, 84vw); }
+  html[data-ui="v2"] .v2s .omc-pernota { flex-basis: 100%; }
+  html[data-ui="v2"] .v2s .omc-g2 { grid-template-columns: 1fr; }
+  html[data-ui="v2"] .v2s.omc-gaveta { top: auto; left: 0; right: 0; bottom: 0; width: 100%; height: 92vh; height: 92dvh; border-radius: 24px 24px 0 0; transform: translateY(105%); }
+  html[data-ui="v2"] .v2s.omc-gaveta.on { transform: none; }
+  html[data-ui="v2"] .v2s .omc-gh { padding: 16px 16px 12px; }
+  html[data-ui="v2"] .v2s .omc-gb { padding: 14px 16px calc(20px + env(safe-area-inset-bottom)); }
+  html[data-ui="v2"] .v2s .omc-gini { display: none; }
+  html[data-ui="v2"] .v2s.omc-modal { padding: 18px; }
+  html[data-ui="v2"] .v2s .omc-tab .hide-m { display: none; }
+  html[data-ui="v2"] .v2s .omc-bar { width: 48px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-ui="v2"] .omc-scrim,
+  html[data-ui="v2"] .v2s.omc-gaveta,
+  html[data-ui="v2"] .v2s.omc-modal { transition: none !important; }
+}
+
+/* etapa na ficha (a gaveta fica fora do #main-container: select nativo com cara de pílula) */
+html[data-ui="v2"] .v2s.omc-gaveta .omc-grow select.v2-select { height: 36px; border: 1.5px solid var(--v2-line-strong); border-radius: 999px; padding: 0 32px 0 14px; font: inherit; font-size: 13px; font-weight: 800; color: var(--v2-ink); background: var(--v2-card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23808284' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center; appearance: none; -webkit-appearance: none; cursor: pointer; outline: 0; }
+html[data-ui="v2"] .v2s.omc-gaveta .omc-grow select.v2-select:focus { border-color: var(--v2-blue); }
+html[data-ui="v2"] .v2s.omc-gaveta .omc-grow .v2-chip svg { width: 13px; height: 13px; }

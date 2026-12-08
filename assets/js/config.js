@@ -330,11 +330,14 @@ const CRM_AGING_LIMITS = [
 // Tabs do ambiente O&M (Operação & Manutenção)
 const OM_TABS = [
   { id: 'propostas',  label: 'PROPOSTAS O&M', icon: 'file-signature' },
+  { id: 'funil',      label: 'FUNIL',         icon: 'square-kanban',  secondary: true },
   { id: 'central',    label: 'CENTRAL',       icon: 'radar',          secondary: true },
   { id: 'clientes',   label: 'CLIENTES',      icon: 'users',          secondary: true },
   { id: 'os',         label: 'OS',            icon: 'clipboard-list', secondary: true },
   { id: 'agenda',     label: 'AGENDA',        icon: 'calendar-days',  secondary: true },
-  { id: 'relatorios', label: 'RELATÓRIOS',    icon: 'file-text',      secondary: true }
+  { id: 'relatorios', label: 'RELATÓRIOS',    icon: 'file-text',      secondary: true },
+  { id: 'desempenho', label: 'DESEMPENHO',    icon: 'chart-column',   secondary: true }
+  // Funil (prospecção) e Desempenho entraram em 08/12/2026 (om-crm.js); técnico não vê.
   // Pendências e Técnicos saíram do menu em 05/11/2026 (não são mais usados).
 ];
 
