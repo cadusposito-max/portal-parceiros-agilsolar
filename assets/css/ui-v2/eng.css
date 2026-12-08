@@ -226,6 +226,21 @@ html[data-theme="dark"] .eg-aviso.r { color: #F59A9A; }
 .eg-eqb .et small { display: block; font-size: 11px; font-weight: 700; color: var(--v2-gray); }
 .eg-eqb .et b { font-size: 14px; font-weight: 700; }
 .eg-eqb .et b.vz { color: var(--v2-gray); font-weight: 600; }
+.eg-eqb .et b { overflow-wrap: anywhere; }
+/* equipamento vendido (aba Dimensionamento) */
+.eg-vend .eg-kitn { margin: -2px 0 10px; font-size: 13px; color: var(--v2-ink-2); }
+.eg-vend .eg-eqb { padding: 9px 10px; border-radius: 12px; margin-bottom: 6px; }
+.eg-vend .eg-eqb .ei { width: 32px; height: 32px; border-radius: 10px; }
+.eg-vend .eg-eqb .et b { font-size: 13px; }
+/* faixa "Vendido" da calculadora */
+.eg-vstrip { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 14px; margin-bottom: 10px; font-size: 12px; line-height: 1.4; }
+.eg-vstrip > svg.lucide { width: 18px; height: 18px; flex: none; margin-top: 1px; }
+.eg-vstrip b { display: block; font-size: 11.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+.eg-vstrip span { display: block; color: var(--v2-ink); font-weight: 600; overflow-wrap: anywhere; }
+.eg-vstrip em { display: block; font-style: normal; font-weight: 700; margin-top: 5px; }
+.eg-vstrip.ok { background: var(--v2-blue-50); color: var(--v2-blue-text); }
+.eg-vstrip.bad { background: rgba(209, 67, 67, .1); color: var(--v2-red); }
+.eg-vstrip em.at { color: var(--v2-orange-text); }
 /* titular da UC diferente do cliente (aba Dados + selo no topo) */
 .eg-card.eg-tit { box-shadow: var(--v2-shadow), inset 0 0 0 2px var(--v2-orange); }
 .eg-card.eg-tit h3 svg.lucide { color: var(--v2-orange); }

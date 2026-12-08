@@ -928,6 +928,7 @@
   }
 
   function telaCalc() {
+    calcPuxarVendido();
     calcGarantirPadrao();
     const c = C();
     const projs = (E.projetos || []).filter((p) => !['projeto_concluido', 'cancelado'].includes(p.status));
@@ -942,6 +943,7 @@
       </div>
       <div class="eg-bench">
         <div class="eg-bin">
+          ${calcVendidoHTML()}
           <div class="eg-pn"><h4>${ic('grid-3x3')}Módulo<span id="eg-st-mod">${calcStatusTag('mod')}</span></h4>
             <div class="eg-eqsel">${pkHTML('mod')}<input id="eg-c-nmod" class="eg-qtd" inputmode="numeric" title="Quantidade" value="${esc(c.nmod)}" oninput="EV.cSet('nmod',this.value)"></div>
             ${fichaGrid('mod')}</div>
@@ -1099,6 +1101,14 @@
       c.projId = p.id;
       if (mod) { c.modId = mod.id; c.nmod = mod.qtd || c.nmod; }
       if (inv) { c.invId = inv.id; c.ninv = inv.qtd || c.ninv; }
+      // sem equipamento ligado: puxa o que foi vendido (quantidade já; modelo quando o catálogo carregar)
+      if (!mod || !inv) {
+        const L = vendidoLista(sn);
+        const vm = L.filter((x) => x.tipo === 'modulo'), vi = L.filter((x) => x.tipo === 'inversor' || x.tipo === 'micro');
+        if (!mod && vm.length === 1 && vm[0].qtd) c.nmod = vm[0].qtd;
+        if (!inv && vi.length === 1 && vi[0].qtd) c.ninv = vi[0].qtd;
+        c.vendPend = { mod: !mod && vm.length === 1 ? vm[0] : null, inv: !inv && vi.length === 1 ? vi[0] : null };
+      }
       c.hsp = hspDe(p);
       if (inst.tipo_ligacao) c.lig = inst.tipo_ligacao;
       c.dist = num(inst.distancia_m) > 0 ? num(inst.distancia_m) : '';
@@ -1116,10 +1126,62 @@
     }
     calcGarantirPadrao();
   }
+  // Equipamento vendido fora do catálogo: acha no catálogo pelo id, ou pela marca +
+  // potência quando só um bate. Achou = pré-seleciona (marcado "confira"); senão fica para o engenheiro.
+  function vendidoNoCatalogo(x) {
+    if (!x) return null;
+    const lista = x.tipo === 'modulo' ? catTipo('modulo') : catTipo('inversor').filter((c) => ehMicro(c) === (x.tipo === 'micro'));
+    if (x.id) { const c = lista.find((y) => y.id === x.id); if (c) return c; }
+    if (!x.w) return null;
+    const nome = pkNorm(x.nome);
+    const cand = lista.filter((c) => {
+      if (Math.abs(pkPot(c) - x.w) >= 1) return false;
+      const marca = pkNorm(c.marca || String(c.nome).split(/\s+/)[0]).split(/\s+/)[0];
+      return marca && marca.length >= 2 && new RegExp(`(^|[^a-z0-9])${marca.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`).test(nome);
+    });
+    return cand.length === 1 ? cand[0] : null;
+  }
+  function calcPuxarVendido() {
+    const c = C();
+    if (!c.vendPend || !E.catalogo) return;
+    const { mod, inv } = c.vendPend;
+    c.vendPend = null;
+    c.vendAuto = {};
+    const cm = vendidoNoCatalogo(mod), ci = vendidoNoCatalogo(inv);
+    if (cm) { c.modId = cm.id; c.vendAuto.mod = true; }
+    if (ci) { c.invId = ci.id; c.vendAuto.inv = true; }
+  }
+  // faixa "Vendido" da calculadora (projeto aberto) + diferenças ao vivo
+  function calcVendidoHTML() {
+    const c = C();
+    const p = c.projId && (E.projetos || []).find((x) => x.id === c.projId);
+    if (!p) return '';
+    const sn = p.snapshot || {};
+    const L = vendidoLista(sn);
+    if (!L.length) return '';
+    const mod = calcEquip('mod'), inv = calcEquip('inv');
+    const difs = vendidoDiferencas(sn, mod, inv);
+    const auto = c.vendAuto && (c.vendAuto.mod || c.vendAuto.inv);
+    return `<div class="eg-vstrip ${difs.length ? 'bad' : 'ok'}" id="eg-c-vend">${ic(difs.length ? 'triangle-alert' : 'package-check')}<div>
+      <b>Vendido${vendidoOrigem(sn) ? ` · ${esc(vendidoOrigem(sn))}` : ''}</b>
+      <span>${L.map((x) => `${x.qtd ? x.qtd + '× ' : ''}${esc(x.nome)}`).join(' · ')}</span>
+      ${difs.length ? `<em>${difs.join('<br>')}</em>` : auto ? '<em class="at">Equipamento achado no catálogo pela marca e potência: confira o modelo.</em>' : ''}</div></div>`;
+  }
+  // quantidade de inversores da venda (projeto aberto, um modelo só)
+  function qtdInvVendida() {
+    const c = C();
+    const p = c.projId && (E.projetos || []).find((x) => x.id === c.projId);
+    const vi = p ? vendidoLista(p.snapshot || {}).filter((x) => x.tipo === 'inversor') : [];
+    return vi.length === 1 ? vi[0].qtd : 0;
+  }
+  function calcVendidoAtualizar() { const el = document.getElementById('eg-c-vend'); if (el) { el.outerHTML = calcVendidoHTML(); icons(); } }
   async function calcSalvar() {
     const c = C();
     const r = c.res;
     if (!r || !c.projId || c.sujo || r.checks.some((k) => !k.ok)) return;
+    const pj = (E.projetos || []).find((x) => x.id === c.projId);
+    const difs = pj ? vendidoDiferencas(pj.snapshot || {}, calcEquip('mod'), calcEquip('inv')) : [];
+    if (difs.length && !confirm(`O cálculo não bate com a venda:\n\n${difs.join('\n').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'")}\n\nSalvar no projeto mesmo assim?`)) return;
     const d = { ...r, manual: true, status: 'ok', motivo: null };
     await ocupado('eg-c-salvar', async () => {
       try {
@@ -1603,6 +1665,95 @@
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(ok, () => toast('Não foi possível copiar'));
     else toast('Não foi possível copiar');
   }
+  // ------------------------------------------------------------ equipamento vendido
+  // 08/12: o engenheiro sempre vê o que foi vendido (foto da proposta guardada no
+  // envio em snapshot.vendido), mesmo quando o kit não liga ao catálogo ou a ficha
+  // está incompleta. Só não libera sozinho. E avisa quando o dimensionamento usa
+  // equipamento ou quantidade diferente da venda (evita revisão de OS).
+  function vendidoLista(sn) {
+    const v = (sn && sn.vendido) || null;
+    const out = [];
+    const W = (x) => num(x && x.potencia_wp) || 0;
+    if (v && (v.tipo === 'kit' || v.tipo === 'cotacao')) {
+      if (v.modulo && v.modulo.nome) out.push({ tipo: 'modulo', qtd: num(v.modulo.qtd) || 0, nome: v.modulo.nome, id: v.modulo.id || null, w: W(v.modulo) });
+      const inv = v.inversor || null;
+      const micro = !!(inv && inv.micro);
+      if (inv && Array.isArray(inv.modelos) && inv.modelos.length) inv.modelos.forEach((m) => out.push({ tipo: micro ? 'micro' : 'inversor', qtd: num(m.qtd) || 0, nome: m.nome, id: m.id || null, w: W(m) }));
+      else if (inv && inv.nome) out.push({ tipo: micro ? 'micro' : 'inversor', qtd: num(inv.qtd) || 0, nome: inv.nome, id: inv.id || null, w: W(inv), hibrido: !!inv.hibrido });
+      (v.itens || []).filter((i) => i.tipo === 'bateria' || /bateria/i.test(i.descricao || '')).forEach((i) => out.push({ tipo: 'bateria', qtd: num(i.qtd) || 0, nome: i.descricao, id: null, w: 0 }));
+    } else if (v && v.tipo === 'personalizada') {
+      (v.itens || []).filter((i) => ['modulo', 'inversor', 'micro', 'bateria'].includes(i.tipo)).forEach((i) => out.push({ tipo: i.tipo, qtd: num(i.qtd) || 0, nome: i.descricao, id: i.origem === 'componente' ? i.ref_id || null : null, w: num(i.potencia_wp) || 0 }));
+    }
+    if (!out.length) { // envio antigo, sem foto: o que o projeto tem
+      if (sn && sn.modulo) out.push({ tipo: 'modulo', qtd: num(sn.modulo.qtd) || 0, nome: sn.modulo.nome, id: sn.modulo.id, w: num(sn.modulo.potencia_wp) || 0 });
+      if (sn && sn.inversor) out.push({ tipo: ehMicro(sn.inversor) ? 'micro' : 'inversor', qtd: num(sn.inversor.qtd) || 0, nome: sn.inversor.nome, id: sn.inversor.id, w: num(sn.inversor.potencia_wp) || 0 });
+    }
+    return out;
+  }
+  function vendidoOrigem(sn) {
+    const v = (sn && sn.vendido) || {};
+    if (v.tipo === 'kit') return 'Kit do catálogo';
+    if (v.tipo === 'personalizada') return 'Proposta personalizada';
+    if (v.tipo === 'cotacao') return v.provedor === 'calculo' ? 'Kit montado (modo avançado)' : `Cotação ${v.provedor ? v.provedor.charAt(0).toUpperCase() + v.provedor.slice(1) : 'da distribuidora'}`;
+    return '';
+  }
+  // diferenças entre o vendido e os equipamentos usados no dimensionamento
+  function vendidoDiferencas(sn, mod, inv) {
+    const L = vendidoLista(sn);
+    const difs = [];
+    const vm = L.filter((x) => x.tipo === 'modulo');
+    const vi = L.filter((x) => x.tipo === 'inversor' || x.tipo === 'micro');
+    // mesmo equipamento: pelo id quando os dois têm; senão potência igual e a marca aparecendo no nome vendido
+    const GENERICO = ['modulo', 'inversor', 'microinversor', 'micro', 'kit', 'inv.', 'mod.'];
+    const mesmo = (v, eq) => {
+      if (v.id && eq.id) return v.id === eq.id;
+      const pw = pkPot(eq) || num(eq.potencia_wp);
+      if (v.w && pw && Math.abs(v.w - pw) >= 1) return false;
+      const marca = pkNorm(eq.marca || '').split(/\s+/)[0] || pkNorm(eq.nome).split(/\s+/).find((t) => t.length >= 2 && !GENERICO.includes(t)) || '';
+      return !(marca.length >= 2 && !pkNorm(v.nome).includes(marca));
+    };
+    if (vm.length === 1 && mod) {
+      const v = vm[0];
+      if (!mesmo(v, mod)) difs.push(`Módulo: vendido ${esc(v.nome)}, no cálculo ${esc(mod.nome)}`);
+      if (v.qtd && num(mod.qtd) && v.qtd !== num(mod.qtd)) difs.push(`Módulos: vendidos ${v.qtd}, no cálculo ${num(mod.qtd)}`);
+    }
+    if (vi.length === 1 && inv) {
+      const v = vi[0];
+      if (!mesmo(v, inv)) difs.push(`${v.tipo === 'micro' ? 'Micro' : 'Inversor'}: vendido ${esc(v.nome)}, no cálculo ${esc(inv.nome)}`);
+      if (v.qtd && num(inv.qtd) && v.qtd !== num(inv.qtd)) difs.push(`${v.tipo === 'micro' ? 'Micros' : 'Inversores'}: vendidos ${v.qtd}, no cálculo ${num(inv.qtd)}`);
+    }
+    return difs;
+  }
+  function vendidoLinhas(sn) {
+    const ICO = { modulo: 'layout-grid', inversor: 'cpu', micro: 'cpu', bateria: 'battery-charging' };
+    const ROTV = { modulo: 'Módulo', inversor: 'Inversor', micro: 'Microinversor', bateria: 'Bateria' };
+    const ligado = (x) => (x.tipo === 'modulo' ? sn.modulo : (x.tipo === 'bateria' ? null : sn.inversor));
+    return vendidoLista(sn).map((x) => {
+      const eq = ligado(x);
+      const st = x.tipo === 'bateria' ? '' : (eq ? (fichaOk(eq) ? pill('no catálogo', 'ok') : pill('ficha incompleta', 'bad')) : pill('fora do catálogo', 'at'));
+      return `<div class="eg-eqb"><span class="ei">${ic(ICO[x.tipo] || 'package')}</span><div class="et"><small>${ROTV[x.tipo] || 'Item'}${x.hibrido ? ' híbrido' : ''}</small><b>${x.qtd ? `${x.qtd}× ` : ''}${esc(x.nome || '—')}</b></div>${st}</div>`;
+    }).join('');
+  }
+  function vendidoCard(p) {
+    const sn = p.snapshot || {};
+    const L = vendidoLista(sn);
+    const kitNome = (sn.venda && sn.venda.kit_nome) || (sn.vendido && sn.vendido.nome) || '';
+    if (!L.length) {
+      return `<div class="rd-card rd-mb eg-vend"><h3>${ic('package')}Equipamento vendido</h3><div class="eg-kitn">${esc(kitNome || '—')}</div>
+        <p class="rd-tip">${ic('info')}A venda não trouxe a lista de equipamentos. Confira com o comercial antes de montar o projeto.</p></div>`;
+    }
+    const linhas = vendidoLinhas(sn);
+    const d = p.dim || {};
+    const eqs = d.equipamentos || {};
+    const difs = d.status === 'ok' ? vendidoDiferencas(sn, eqs.modulo || sn.modulo, eqs.inversor || sn.inversor) : [];
+    const foraCat = !sn.modulo || !sn.inversor;
+    return `<div class="rd-card rd-mb eg-vend"><h3>${ic('package')}Equipamento vendido<span class="eg-h3sub">${esc(vendidoOrigem(sn))}</span></h3>
+      ${kitNome ? `<div class="eg-kitn">${esc(kitNome)}</div>` : ''}${linhas}
+      ${difs.length ? `<div class="rd-note" style="background:rgba(209,67,67,.1);color:var(--v2-red);margin-top:6px">${ic('triangle-alert')}<span><b>O dimensionamento não bate com a venda</b><br><span style="color:var(--v2-ink)">${difs.join('<br>')}</span></span></div>`
+        : foraCat ? `<p class="rd-tip">${ic('info')}Equipamento fora do catálogo técnico: na calculadora, escolha o mesmo modelo e a mesma quantidade.</p>` : ''}
+    </div>`;
+  }
+
   function eqBox(eq, tipo, icone) {
     const st = !eq ? pill('sem vínculo', 'bad') : fichaOk(eq) ? (eq.ficha_conferida ? pill('ficha ok', 'ok') : pill('ficha a conferir', 'at')) : pill('ficha pendente', 'bad');
     return `<div class="eg-eqb"><span class="ei">${ic(icone)}</span><div class="et"><small>${tipo}</small><b class="${eq ? '' : 'vz'}">${eq ? `${eq.qtd}× ${esc(eq.nome)}` : 'não vinculado'}</b></div>${st}</div>`;
@@ -1704,8 +1855,9 @@
         </div>
         <div class="eg-card"><h3>${ic('package')}${mud ? 'Sistema que vai mudar de lugar' : 'Kit da venda'}</h3>
           <div class="eg-kitn">${esc((sn.venda && sn.venda.kit_nome) || '—')}</div>
-          ${eqBox(sn.modulo, 'Módulo', 'layout-grid')}${eqBox(sn.inversor, ehMicro(sn.inversor) ? 'Microinversor' : 'Inversor', 'cpu')}
-          ${!sn.kit ? `<div class="eg-dica">${ic('info')}<span>Kit não encontrado no catálogo: a engenharia escolhe os equipamentos.${eng ? ` <button class="eg-link" onclick="EV.aba('dim')">Ir para Dimensionamento ${ic('arrow-right')}</button>` : ''}</span></div>` : ''}
+          ${(!sn.modulo || !sn.inversor) && vendidoLista(sn).length ? vendidoLinhas(sn)
+            : `${eqBox(sn.modulo, 'Módulo', 'layout-grid')}${eqBox(sn.inversor, ehMicro(sn.inversor) ? 'Microinversor' : 'Inversor', 'cpu')}`}
+          ${!sn.kit ? `<div class="eg-dica">${ic('info')}<span>${vendidoLista(sn).length ? 'Equipamento vendido fora do catálogo técnico: a engenharia escolhe na calculadora o mesmo modelo e quantidade.' : 'Kit não encontrado no catálogo: a engenharia escolhe os equipamentos.'}${eng ? ` <button class="eg-link" onclick="EV.aba('dim')">Ir para Dimensionamento ${ic('arrow-right')}</button>` : ''}</span></div>` : ''}
         </div>
       </div>
       <div class="eg-card"><h3>${ic('timer')}Tempo com cada lado<span class="eg-h3sub">relógio do servidor, a cada mudança de status</span></h3>
@@ -1718,7 +1870,7 @@
   function abaDim(p) {
     const d = p.dim;
     const eng = central();
-    if (!d) return `<div class="rd-card rd-empty"><div class="ic">${ic('loader-2')}</div><b>Dimensionamento ainda não calculado</b>${eng ? 'Calculando...' : 'A engenharia calcula quando abre o projeto.'}</div>`;
+    if (!d) return `<div class="rd-card rd-empty rd-mb"><div class="ic">${ic('loader-2')}</div><b>Dimensionamento ainda não calculado</b>${eng ? 'Calculando...' : 'A engenharia calcula quando abre o projeto.'}</div>${vendidoCard(p)}`;
     const ok = p.dim_status === 'ok';
     const banner = ok
       ? `<div class="rd-note" style="background:rgba(31,169,113,.12);color:var(--eg-verde)">${ic('circle-check')}<span><b>${d.manual ? 'Dimensionamento ajustado pelo engenheiro' : 'Dimensionamento automático aprovado'}</b><br><span style="color:var(--v2-ink)">${d.manual ? 'Feito na calculadora e salvo no projeto.' : 'A plataforma leu o kit da venda, puxou as fichas técnicas e rodou o cálculo da calculadora. Todas as verificações passaram.'}${d.fichas_conferidas === false ? ' Atenção: alguma ficha técnica ainda não foi conferida.' : ''}</span></span></div>`
@@ -1728,6 +1880,7 @@
     return `${banner}
       <div class="rd-grid rd-two">
         <div>
+          ${vendidoCard(p)}
           ${d.checks && d.checks.length ? `<div class="rd-card rd-mb"><h3>${ic('list-checks')}Verificações</h3><table class="rd-t cards"><thead><tr><th>Verificação</th><th class="r">Limite</th><th class="r">Resultado</th></tr></thead><tbody>${checks}</tbody></table></div>` : ''}
           ${arranjoHTML(d, p)}
         </div>
@@ -2658,11 +2811,21 @@ addEventListener('load',function(){caber();if(document.fonts)document.fonts.read
     }
     return { kits: p.kits, rows: arq || p.rows };
   }
+  // Foto da proposta ligada ao catálogo? Mesma regra do banco (eng_kit_da_venda):
+  // kit ou cotação com id do módulo e do inversor (na cotação, inversor.modelos com um modelo só).
+  function fotoLigada(foto) {
+    if (!foto || !['kit', 'cotacao'].includes(foto.tipo) || !foto.modulo || !foto.modulo.id || !foto.inversor) return null;
+    const ms = Array.isArray(foto.inversor.modelos) ? foto.inversor.modelos : [];
+    const inv = foto.inversor.id ? foto.inversor : (ms.length === 1 && ms[0].id ? ms[0] : null);
+    return inv ? { qm: foto.modulo.qtd, qi: inv.qtd || foto.inversor.qtd } : null;
+  }
+  const fotoCotacao = (foto) => !!(foto && foto.tipo === 'cotacao');
   // mesma regra de envioKit (janela de envio)
   function kitConferido(v, kits) {
     const prop = v && v.proposta_id ? (state.propostas || []).find((x) => x.id === v.proposta_id) : null;
     const foto = prop && prop.kit_snapshot;
-    if (foto && foto.tipo === 'kit' && foto.modulo && foto.modulo.id && foto.inversor && foto.inversor.id) return { tom: 'ok', b: 'Kit ligado ao catálogo', s: 'Módulo e inversor da proposta vendida reconhecidos: a engenharia recebe o dimensionamento automático.' };
+    if (fotoLigada(foto)) return { tom: 'ok', b: 'Kit ligado ao catálogo', s: 'Módulo e inversor da proposta vendida reconhecidos: a engenharia recebe o dimensionamento automático.' };
+    if (fotoCotacao(foto)) return { tom: 'at', b: 'Equipamento fora do catálogo técnico', s: 'A engenharia vê o equipamento vendido e monta o projeto na mão (não libera sozinho).' };
     if (!kits) return { tom: 'load', b: 'Kit', s: 'Conferindo o kit...' };
     const pid = prop && prop.source_product_id;
     const k = kits.find((x) => x.id === pid) || kits.find((x) => String(x.name).trim().toUpperCase() === String(v.kit_nome || '').trim().toUpperCase());
@@ -2829,10 +2992,11 @@ addEventListener('load',function(){caber();if(document.fonts)document.fonts.read
     const pid = v && E._propKit && E._propKit[v.proposta_id];
     const k = E._envio.kits.find((x) => x.id === pid) || E._envio.kits.find((x) => v && String(x.name).trim().toUpperCase() === String(v.kit_nome || '').trim().toUpperCase());
     const foto = v && E._propFoto && E._propFoto[v.proposta_id];
-    const fotoOk = foto && foto.tipo === 'kit' && foto.modulo && foto.modulo.id && foto.inversor && foto.inversor.id;
-    const ligado = fotoOk || (k && k.modulo_id && k.inversor_id);
+    const fotoOk = fotoLigada(foto);
+    const cot = !fotoOk && fotoCotacao(foto);
+    const ligado = fotoOk || (!cot && k && k.modulo_id && k.inversor_id);
     box.className = ligado ? 'ok' : 'at';
-    box.innerHTML = `${ic(ligado ? 'check' : 'triangle-alert')}<div><b>Kit</b><span>${fotoOk ? `${foto.modulo.qtd}× módulo + ${foto.inversor.qtd}× inversor da proposta vendida: dimensionamento automático` : !k ? 'Kit fora do catálogo: a engenharia escolhe os equipamentos (fica para revisão)' : ligado ? `${k.modulo_qtd}× módulo + ${k.inversor_qtd}× inversor ligados: dimensionamento automático` : 'Kit sem vínculo técnico: a engenharia dimensiona na mão'}</span></div>`;
+    box.innerHTML = `${ic(ligado ? 'check' : 'triangle-alert')}<div><b>Kit</b><span>${fotoOk ? `${fotoOk.qm}× módulo + ${fotoOk.qi}× inversor da proposta vendida: dimensionamento automático` : cot ? 'Cotação com equipamento fora do catálogo técnico: a engenharia vê o que foi vendido e monta o projeto na mão' : !k ? 'Kit fora do catálogo: a engenharia escolhe os equipamentos (fica para revisão)' : ligado ? `${k.modulo_qtd}× módulo + ${k.inversor_qtd}× inversor ligados: dimensionamento automático` : 'Kit sem vínculo técnico: a engenharia dimensiona na mão'}</span></div>`;
     icons();
   }
   async function enviar() {
@@ -2932,6 +3096,7 @@ addEventListener('load',function(){caber();if(document.fonts)document.fonts.read
       if (['nmod', 'ninv'].includes(k)) c.arranjo = null;
       if (k === 'nmod') { const inv = calcEquip('inv'); if (inv && ehMicro(inv)) { c.ninv = Math.ceil(c.nmod / (num(inv.ficha.modulos_por_micro) || 4)); const i = document.getElementById('eg-c-ninv'); if (i) i.value = c.ninv; } }
       calcMarcarSujo();
+      if (['nmod', 'ninv'].includes(k)) calcVendidoAtualizar();
     },
     pkAbrir: (k) => {
       if (E.pk === k) { pkFechar(); return; }
@@ -2954,7 +3119,7 @@ addEventListener('load',function(){caber();if(document.fonts)document.fonts.read
       else if (e.key === 'Tab') pkFechar();
     },
     pkEsc: (k, id) => { E.pk = null; E.pkQ = ''; EV.cEquip(k, id); },
-    cEquip: (k, id) => { const c = C(); c[k === 'mod' ? 'modId' : 'invId'] = id; c.manual[k] = {}; c.arranjo = null; const inv = calcEquip('inv'); if (inv && ehMicro(inv)) c.ninv = Math.ceil(c.nmod / (num(inv.ficha.modulos_por_micro) || 4)); else if (k === 'inv') c.ninv = 1; c.sujo = !!c.res; pintar(); },
+    cEquip: (k, id) => { const c = C(); c[k === 'mod' ? 'modId' : 'invId'] = id; c.manual[k] = {}; c.arranjo = null; const inv = calcEquip('inv'); if (inv && ehMicro(inv)) c.ninv = Math.ceil(c.nmod / (num(inv.ficha.modulos_por_micro) || 4)); else if (k === 'inv') c.ninv = qtdInvVendida() || 1; if (c.vendAuto) c.vendAuto[k] = false; c.sujo = !!c.res; pintar(); },
     // edição direto na ficha: marca de laranja o que difere do catálogo, sem redesenhar (mantém o foco)
     cFicha: (k, campo, el) => {
       const c = C();
