@@ -840,6 +840,80 @@
     if (camposFaltando(eq, k === 'mod' ? 'modulo' : (ehMicro(eq) ? 'micro' : 'inversor')).length) return pill('ficha incompleta', 'bad');
     return eq.ficha_conferida ? pill('conferida', 'ok') : pill('a conferir', 'at');
   }
+  // Seletor de equipamento da calculadora: busca + lista agrupada por potência
+  // (no lugar do <select> com tudo solto). Etiquetas de tipo/distribuidora e
+  // situação da ficha em cada linha. Sem filtros rápidos (pedido do usuário).
+  const pkPot = (x) => { // em W; alguns inversores vieram cadastrados em kW (ex.: 5)
+    let w = num((x.ficha || {}).potencia); if (!(w > 0)) w = num(x.potencia_wp); if (!(w > 0)) return 0;
+    return x.tipo === 'inversor' && w < 100 ? w * 1000 : w;
+  };
+  const pkPotTxt = (x) => {
+    const w = pkPot(x);
+    if (!w) return 'Sem potência';
+    if (x.tipo === 'modulo') return `${Math.round(w)} Wp`;
+    return w < 1000 ? `${Math.round(w)} W` : `${String(Math.round(w / 10) / 100).replace('.', ',')} kW`;
+  };
+  const pkNorm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const pkTipo = (x) => (x.tipo === 'modulo' ? 'Módulo' : (ehMicro(x) ? 'Micro' : 'Inversor'));
+  const pkNome = (x) => `${x.nome}${x.marca && x.tipo === 'modulo' && !pkNorm(x.nome).includes(pkNorm(x.marca)) ? ' · ' + x.marca : ''}`;
+  function pkLista(k) {
+    const base = k === 'mod' ? catTipo('modulo') : catTipo('inversor');
+    const toks = pkNorm(E.pkQ).split(/\s+/).filter(Boolean);
+    return base.filter((x) => {
+      if (!toks.length) return true;
+      const txt = pkNorm(`${x.nome} ${x.marca || ''} ${(x.dists || []).join(' ')} ${pkTipo(x)}`);
+      const w = pkPot(x);
+      return toks.every((t) => {
+        const m = t.match(/^(\d+(?:[.,]\d+)?)(k|kw|w|wp)?$/);
+        if (m) { // número: casa pela potência (5k, 5kw, 550, 550w) ou no começo de um trecho do nome
+          const v = Number(m[1].replace(',', '.')), u = m[2] || '';
+          const alvo = u.startsWith('k') ? v * 1000 : (u ? v : (k === 'mod' || v >= 100 ? v : v * 1000));
+          if (w && Math.abs(w - alvo) < 1) return true;
+          return new RegExp(`(^|[\\s\\-_/(])${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(txt);
+        }
+        return txt.includes(t);
+      });
+    }).sort((a, b) => (pkPot(a) - pkPot(b)) || (ehMicro(a) - ehMicro(b)) || String(a.nome).localeCompare(String(b.nome)));
+  }
+  function pkListaHTML(k) {
+    const L = pkLista(k), sel = k === 'mod' ? C().modId : C().invId;
+    if (!L.length) return `<div class="eg-pk-vz">Nada encontrado para “${esc(E.pkQ)}”. Tente a marca, o modelo ou a potência.</div>`;
+    let g = '';
+    return L.map((x, i) => {
+      const gk = pkPotTxt(x);
+      const cab = gk !== g ? `<div class="eg-pk-g">${esc(gk)}</div>` : '';
+      g = gk;
+      const ok = fichaOk(x);
+      return `${cab}<div class="eg-pk-it ${x.id === sel ? 'sel' : ''} ${i === E.pkHl ? 'hl' : ''}" onmousedown="event.preventDefault()" onclick="EV.pkEsc('${k}','${x.id}')">
+        <span class="nm">${esc(pkNome(x))}</span>
+        <span class="st ${ok ? 'ok' : 'bad'}">${ok ? 'ficha ok' : 'ficha incompleta'}</span>
+        <span class="tg">${x.tipo === 'modulo' ? '' : `<span class="rd-tag">${pkTipo(x)}</span>`}${(x.dists || []).length ? x.dists.map((d) => `<span class="rd-tag">${esc(d)}</span>`).join('') : '<span class="rd-tag nd">sem distribuidora</span>'}</span></div>`;
+    }).join('');
+  }
+  function pkHTML(k) {
+    const x = calcBase(k), aberto = E.pk === k;
+    const sub = x ? [pkPotTxt(x), x.tipo === 'modulo' ? '' : pkTipo(x), (x.dists || []).join(', ') || 'sem distribuidora'].filter(Boolean).join(' · ') : '';
+    return `<div class="eg-pk ${aberto ? 'on' : ''}" id="eg-pk-${k}">
+      <button type="button" class="eg-pk-btn" onclick="EV.pkAbrir('${k}')"><span class="tx"><b>${x ? esc(pkNome(x)) : 'Escolher…'}</b><small>${esc(sub)}</small></span>${ic('chevron-down')}</button>
+      ${aberto ? `<div class="eg-pk-pn"><div class="eg-pk-q">${ic('search')}<input id="eg-pk-q" autocomplete="off" placeholder="${k === 'mod' ? 'Buscar: marca, modelo ou Wp (ex.: 590)' : 'Buscar: marca, modelo ou potência (ex.: sofar 5k)'}" value="${esc(E.pkQ)}" oninput="EV.pkBusca(this.value)" onkeydown="EV.pkTecla(event)"></div>
+        <div class="eg-pk-ls" id="eg-pk-ls">${pkListaHTML(k)}</div></div>` : ''}
+    </div>`;
+  }
+  function pkRepintarLista() {
+    const box = document.getElementById('eg-pk-ls');
+    if (!box || !E.pk) return;
+    box.innerHTML = pkListaHTML(E.pk);
+    const h = box.querySelector('.hl');
+    if (h) h.scrollIntoView({ block: 'nearest' });
+  }
+  function pkFechar() {
+    if (!E.pk) return;
+    const k = E.pk;
+    E.pk = null; E.pkQ = '';
+    const el = document.getElementById(`eg-pk-${k}`);
+    if (el) { el.outerHTML = pkHTML(k); icons(); }
+  }
+
   function fichaGrid(k) {
     const base = calcBase(k);
     if (!base) return '<div class="rd-muted">Cadastre equipamentos no catálogo técnico.</div>';
@@ -858,7 +932,6 @@
     const c = C();
     const projs = (E.projetos || []).filter((p) => !['projeto_concluido', 'cancelado'].includes(p.status));
     const proj = c.projId && (E.projetos || []).find((p) => p.id === c.projId);
-    const opt = (lista, sel) => lista.map((x) => `<option value="${x.id}" ${x.id === sel ? 'selected' : ''}>${esc(x.nome)}${x.marca && x.tipo === 'modulo' ? ' · ' + esc(x.marca) : ''}${(x.dists || []).length ? ' — ' + esc(x.dists.join(', ')) : ''}</option>`).join('');
     const inp = (id, v, w) => `<input inputmode="decimal" value="${esc(String(v ?? '').replace('.', ','))}" oninput="EV.cSet('${id}',this.value)" ${w ? `style="width:${w}"` : ''}>`;
     const prAuto = c.res && c.res.protecoes; // mostra o automático da última validação
     return `<div class="rd-bar">
@@ -870,10 +943,10 @@
       <div class="eg-bench">
         <div class="eg-bin">
           <div class="eg-pn"><h4>${ic('grid-3x3')}Módulo<span id="eg-st-mod">${calcStatusTag('mod')}</span></h4>
-            <div class="eg-eqsel"><select onchange="EV.cEquip('mod',this.value)">${opt(catTipo('modulo'), c.modId)}</select><input id="eg-c-nmod" class="eg-qtd" inputmode="numeric" title="Quantidade" value="${esc(c.nmod)}" oninput="EV.cSet('nmod',this.value)"></div>
+            <div class="eg-eqsel">${pkHTML('mod')}<input id="eg-c-nmod" class="eg-qtd" inputmode="numeric" title="Quantidade" value="${esc(c.nmod)}" oninput="EV.cSet('nmod',this.value)"></div>
             ${fichaGrid('mod')}</div>
           <div class="eg-pn"><h4>${ic('cpu')}Inversor / micro<span id="eg-st-inv">${calcStatusTag('inv')}</span></h4>
-            <div class="eg-eqsel"><select onchange="EV.cEquip('inv',this.value)"><optgroup label="Inversores">${opt(catTipo('inversor', false), c.invId)}</optgroup><optgroup label="Microinversores">${opt(catTipo('inversor', true), c.invId)}</optgroup></select><input id="eg-c-ninv" class="eg-qtd" inputmode="numeric" title="Quantidade" value="${esc(c.ninv)}" oninput="EV.cSet('ninv',this.value)"></div>
+            <div class="eg-eqsel">${pkHTML('inv')}<input id="eg-c-ninv" class="eg-qtd" inputmode="numeric" title="Quantidade" value="${esc(c.ninv)}" oninput="EV.cSet('ninv',this.value)"></div>
             ${fichaGrid('inv')}</div>
           <div class="eg-pn"><h4>${ic('map-pin')}Local e cabos</h4>
             <div class="eg-lc4"><label>HSP${inp('hsp', c.hsp)}</label><label>Perdas %${inp('perdas', c.perdas)}</label><label>T. mín. °C${inp('tmin', c.tmin)}</label><label>T. célula °C${inp('tmax', c.tmax)}</label></div>
@@ -2860,6 +2933,27 @@ addEventListener('load',function(){caber();if(document.fonts)document.fonts.read
       if (k === 'nmod') { const inv = calcEquip('inv'); if (inv && ehMicro(inv)) { c.ninv = Math.ceil(c.nmod / (num(inv.ficha.modulos_por_micro) || 4)); const i = document.getElementById('eg-c-ninv'); if (i) i.value = c.ninv; } }
       calcMarcarSujo();
     },
+    pkAbrir: (k) => {
+      if (E.pk === k) { pkFechar(); return; }
+      pkFechar();
+      E.pk = k; E.pkQ = '';
+      E.pkHl = Math.max(0, pkLista(k).findIndex((x) => x.id === (k === 'mod' ? C().modId : C().invId)));
+      const el = document.getElementById(`eg-pk-${k}`);
+      if (el) { el.outerHTML = pkHTML(k); icons(); }
+      const q = document.getElementById('eg-pk-q');
+      if (q) q.focus();
+      const h = document.querySelector('#eg-pk-ls .hl');
+      if (h) h.scrollIntoView({ block: 'nearest' });
+    },
+    pkBusca: (v) => { E.pkQ = v; E.pkHl = 0; pkRepintarLista(); },
+    pkTecla: (e) => {
+      if (!E.pk) return;
+      const L = pkLista(E.pk);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); E.pkHl = Math.max(0, Math.min(L.length - 1, (E.pkHl || 0) + (e.key === 'ArrowDown' ? 1 : -1))); pkRepintarLista(); }
+      else if (e.key === 'Enter') { e.preventDefault(); const x = L[E.pkHl || 0]; if (x) EV.pkEsc(E.pk, x.id); }
+      else if (e.key === 'Tab') pkFechar();
+    },
+    pkEsc: (k, id) => { E.pk = null; E.pkQ = ''; EV.cEquip(k, id); },
     cEquip: (k, id) => { const c = C(); c[k === 'mod' ? 'modId' : 'invId'] = id; c.manual[k] = {}; c.arranjo = null; const inv = calcEquip('inv'); if (inv && ehMicro(inv)) c.ninv = Math.ceil(c.nmod / (num(inv.ficha.modulos_por_micro) || 4)); else if (k === 'inv') c.ninv = 1; c.sujo = !!c.res; pintar(); },
     // edição direto na ficha: marca de laranja o que difere do catálogo, sem redesenhar (mantém o foco)
     cFicha: (k, campo, el) => {
@@ -2942,8 +3036,11 @@ addEventListener('load',function(){caber();if(document.fonts)document.fonts.read
 
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
+    if (E.pk && document.getElementById(`eg-pk-${E.pk}`)) { e.stopPropagation(); pkFechar(); return; }
     if (document.getElementById('eg-scrim')) { e.stopPropagation(); fecharModal(); return; }
     if (E.stMenu && document.getElementById('eg-drawer')) { e.stopPropagation(); fecharStMenu(); return; }
     if (document.getElementById('eg-drawer')) { e.stopPropagation(); fechar(); }
   }, true);
+  // clicou fora do seletor de equipamento da calculadora: fecha
+  document.addEventListener('mousedown', (e) => { if (E.pk && !(e.target.closest && e.target.closest('.eg-pk'))) pkFechar(); }, true);
 })();
