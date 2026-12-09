@@ -254,7 +254,7 @@
   async function carregarParcelamentos() {
     let rows = null;
     try {
-      const { data, error } = await supabaseClient.rpc('list_fin_parcelamentos_det');
+      const { data, error } = await supabaseClient.rpc('list_fin_parcelamentos_det', window.finArgsEscopo ? window.finArgsEscopo('list_fin_parcelamentos_det') : {});
       if (!error) rows = data || [];
     } catch (_) { /* cai no caminho antigo */ }
     if (!rows) {
@@ -977,7 +977,7 @@
   // a lista das equipes não pode derrubar a tela: sem a função no banco, o segmento some
   async function carregarEquipesPag() {
     try {
-      const { data, error } = await supabaseClient.rpc('list_obra_pag_equipe');
+      const { data, error } = await supabaseClient.rpc('list_obra_pag_equipe', window.finArgsEscopo ? window.finArgsEscopo('list_obra_pag_equipe') : {});
       if (error) throw error;
       PAG.eq = Array.isArray(data) ? data : [];
     } catch (e) {

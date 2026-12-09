@@ -76,7 +76,23 @@
       if (finCache.size === ps.length) return;
     }
   }
+  // admin em "Minha unidade" (ou com uma franquia escolhida no Consolidado): estas leituras
+  // vêm só daquela unidade. Sem escolha (Consolidado, todas) segue vindo tudo, como antes.
+  const FIN_POR_UNIDADE = new Set(['get_fin_kpis_overview', 'get_fin_aging', 'get_fin_faturamento_series', 'list_fin_titulos',
+    'list_fin_comissoes', 'list_fin_vendas', 'list_fin_parcelamentos_det', 'list_obra_pag_equipe']);
+  function finEscopoFranquia() {
+    if (!state.isAdmin) return null; // gestor/franqueado já só enxerga a própria unidade no banco
+    if (!state.adminViewAll) return state.franquiaId || null;
+    const s = String(state.adminScopeFranquiaId || 'all');
+    return s === 'all' ? null : s;
+  }
+  function finArgsEscopo(name, args) {
+    const fr = FIN_POR_UNIDADE.has(name) ? finEscopoFranquia() : null;
+    return fr ? { ...(args || {}), p_franquia: fr } : (args || {});
+  }
+
   async function finRpc(name, args) {
+    args = finArgsEscopo(name, args);
     const leitura = finEhLeitura(name);
     const chave = leitura ? name + ':' + JSON.stringify(args || {}) : null;
     if (leitura) {
@@ -2834,7 +2850,7 @@
 
   Object.assign(window, {
     renderFinRoute,
-    finRpc, finCacheLimpar, finAguardarLeituras, finUsarTitulos, finUsarComissoes,
+    finRpc, finArgsEscopo, finCacheLimpar, finAguardarLeituras, finUsarTitulos, finUsarComissoes,
     finResolveTab,
     finToast,
     // recebíveis (ações + lançamento + edição)
