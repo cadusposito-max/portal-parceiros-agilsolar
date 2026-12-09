@@ -63,7 +63,7 @@
   const E = {
     projetos: null, loading: null, catalogo: null, kits: null, osLista: null,
     ev: {}, os: {}, crm: {}, tab: 'visao', ctx: 'eng', container: null,
-    view: lsGet('eng_view') || 'kanban', busca: '', fr: '', fst: '', soComp: false, soAtraso: false, soAlerta: false, trilhoAberto: {}, concTodos: false,
+    view: lsGet('eng_view') || 'kanban', busca: '', fr: '', fst: '', soComp: false, soAtraso: false, soAlerta: false, soArt: false, trilhoAberto: {}, concTodos: false,
     aberto: null, ptab: 'dim', dimRodando: false,
     kitBusca: '', kitFiltro: '', kitLimite: 8, catDist: '', catBusca: '', catTipo: '', catLimite: 30,
   };
@@ -405,6 +405,17 @@
   const docsFaltando = (p) => ((p.snapshot && p.snapshot.docs_faltando) || []);
   const docsPill = (p) => (docsFaltando(p).length && NIVEL[p.status] <= 1 ? `<span class="rd-pill rd-at" title="Faltou: ${esc(docsFaltando(p).join(', '))}">Docs incompletos</span>` : '');
   const compPill = (p) => (p.compensacao ? (p.compensacao.status === 'feita' ? pill('Compensação feita', 'ok') : pill('Compensação pendente', 'at')) : '');
+  // ART: "a pagar" aparece do Elaborar projeto até a resposta da concessionária; marcada, fica verde.
+  // O engenheiro liga/desliga direto no card (sem abrir o projeto); a unidade só vê.
+  const ART_FASE = ['elaborar_projeto', 'projeto_enviado', 'projeto_reprovado', 'projeto_reenviado'];
+  const artPendente = (p) => !p.art_paga_em && ART_FASE.includes(p.status);
+  const artPill = (p) => {
+    if (!p.art_paga_em && !artPendente(p)) return '';
+    const paga = !!p.art_paga_em;
+    const dica = paga ? `ART paga · marcada por ${p.art_paga_por || '—'} em ${dataBR(p.art_paga_em)}` : 'ART ainda não consta como paga';
+    if (!central()) return `<span class="rd-pill nodot ${paga ? 'rd-ok' : 'rd-at'} eg-artpill" title="${esc(dica)}">${ic(paga ? 'circle-check' : 'receipt')}${paga ? 'ART paga' : 'ART a pagar'}</span>`;
+    return `<span role="button" tabindex="0" class="rd-pill nodot ${paga ? 'rd-ok' : 'rd-at'} eg-artpill click" title="${esc(dica + (paga ? ' · clique para desfazer' : ' · clique para marcar como paga'))}" onclick="event.stopPropagation();EV.artPaga('${p.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();EV.artPaga('${p.id}')}">${ic(paga ? 'circle-check' : 'receipt')}${paga ? 'ART paga' : 'ART a pagar'}</span>`;
+  };
   // pedido da unidade para passar na frente (aba Obras); some quando a OS sai ou é recusado
   const prioPedida = (p) => !!(p.prioridade && p.prioridade.status === 'pedida');
   const prioPill = (p) => (prioPedida(p) ? `<span class="rd-pill rd-at" title="${esc([p.prioridade.motivo, p.prioridade.texto].filter(Boolean).join(' · '))}">Prioridade pedida</span>` : '');
@@ -435,6 +446,7 @@
       && (!chips || !E.soComp || (p.compensacao && p.compensacao.status !== 'feita'))
       && (!chips || !E.soAtraso || atrasado(p))
       && (!chips || !E.soAlerta || p.alerta)
+      && (!chips || !E.soArt || artPendente(p))
       && (!q || `${p.cliente_nome || ''} ${pnum(p)} ${p.cidade || ''} ${p.uc || ''} ${p.protocolo || ''}`.toLowerCase().includes(q)));
   }
 
@@ -508,12 +520,21 @@
     // quem estava digitando na busca continua digitando depois de repintar
     const foco = document.activeElement && document.activeElement.id && c.contains(document.activeElement) ? document.activeElement : null;
     const fId = foco && foco.id, fPos = foco && foco.selectionStart;
+    // rolagem do kanban (quadro e cada coluna) volta para onde estava depois de repintar
+    const kbAnt = c.querySelector('.eg-kb .eg-kfs');
+    const rolKb = kbAnt ? { x: kbAnt.parentNode.scrollLeft, cols: [...c.querySelectorAll('.eg-kcb')].map((el) => el.scrollTop) } : null;
     c.innerHTML = `<div class="rd eg">${corpo}</div>`;
     pintarDrawer();
     icons();
     window.scrollTo(0, y);
     if (fId) { const el = document.getElementById(fId); if (el) { el.focus(); try { el.setSelectionRange(fPos, fPos); } catch (_) { /* campo sem cursor */ } } }
     ajustarKanban();
+    if (rolKb) {
+      const kb = c.querySelector('.eg-kb');
+      if (kb) kb.scrollLeft = rolKb.x;
+      const cols = c.querySelectorAll('.eg-kcb');
+      if (cols.length === rolKb.cols.length) cols.forEach((el, i) => { el.scrollTop = rolKb.cols[i]; });
+    }
   }
 
   // ------------------------------------------------------------ visão geral
@@ -584,6 +605,7 @@
     const chip = (k, icone, rotulo, n) => `<button class="eg-fchip ${E[k] ? 'on' : ''} ${k}" onclick="EV.filtro('${k}')">${ic(icone)}${rotulo}<span class="n">${n}</span></button>`;
     return chip('soAtraso', 'alarm-clock', 'Fora do prazo', todos.filter(atrasado).length)
       + chip('soComp', 'zap', 'Compensação pendente', todos.filter((p) => p.compensacao && p.compensacao.status !== 'feita').length)
+      + chip('soArt', 'receipt', 'ART a pagar', todos.filter(artPendente).length)
       + (central() ? chip('soAlerta', 'triangle-alert', 'Mudou após envio', todos.filter((p) => p.alerta).length) : '');
   }
   function telaFunil() {
@@ -628,7 +650,7 @@
     const late = atrasado(p);
     const pct = s.sla ? Math.min(100, (d / s.sla) * 100) : 0;
     const cor = late ? 'var(--v2-red)' : pct >= 70 ? 'var(--v2-orange)' : 'var(--v2-green)';
-    const tags = `${omPill(p)}${prioPill(p)}${dimPill(p)}${docsPill(p)}${compPill(p)}`;
+    const tags = `${omPill(p)}${prioPill(p)}${dimPill(p)}${docsPill(p)}${compPill(p)}${artPill(p)}`;
     const borda = late ? 'var(--v2-red)' : ((p.alerta || prioPedida(p)) && central()) ? 'var(--v2-orange)' : 'transparent';
     return `<button class="eg-kcard" style="--edge:${borda}" onclick="EV.abrir('${p.id}')">
       <div class="top"><div class="nm">${esc(p.cliente_nome || 'Cliente')}${alertaPill(p)}</div><span class="eg-kav ${p.responsavel_nome ? '' : 'no'}" title="${esc(p.responsavel_nome || 'Sem responsável')}">${esc(p.responsavel_nome ? ini(p.responsavel_nome) : '—')}</span></div>
@@ -646,7 +668,7 @@
     const chips = `<div class="rd-chips rd-mb"><button class="rd-chip ${!fst ? 'on' : ''}" onclick="EV.verStatus('')">Todos ${base.length}</button>${STATUS.map((s) => { const n = base.filter((p) => p.status === s.id).length; return `<button class="rd-chip ${fst === s.id ? 'on' : ''}" ${n ? '' : 'style="opacity:.55"'} onclick="EV.verStatus('${s.id}')">${esc(s.n)} ${n}</button>`; }).join('')}</div>`;
     return `${chips}<div class="rd-card" style="padding:6px 12px"><table class="rd-t cards"><thead><tr><th>Cliente</th><th>Franquia</th><th>Sistema</th><th>Status</th><th class="r">No status</th><th>Resp.</th></tr></thead><tbody>
       ${rows.map((p) => `<tr class="click" onclick="EV.abrir('${p.id}')">
-        <td class="first"><div class="rd-name">${esc(p.cliente_nome || 'Cliente')} ${alertaPill(p)}</div><div class="rd-muted">${pnum(p)} · ${esc(p.cidade || '')}</div><div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${omPill(p)}${prioPill(p)}${dimPill(p)}${docsPill(p)}${compPill(p)}</div></td>
+        <td class="first"><div class="rd-name">${esc(p.cliente_nome || 'Cliente')} ${alertaPill(p)}</div><div class="rd-muted">${pnum(p)} · ${esc(p.cidade || '')}</div><div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${omPill(p)}${prioPill(p)}${dimPill(p)}${docsPill(p)}${compPill(p)}${artPill(p)}</div></td>
         <td data-l="Franquia">${esc(nomeFranquia(p))}</td>
         <td data-l="Sistema"><b>${nf(p.kwp, 2)} kWp</b><div class="rd-muted">${esc(kitCurto(p).slice(0, 38))}</div></td>
         <td data-l="Status">${stPill(p)}</td>
@@ -1416,7 +1438,7 @@
         <div class="eg-top">
           <i class="eg-av">${ic('sun')}</i>
           <div class="eg-tx">
-            <h2><span class="eg-nome">${esc(p.cliente_nome || 'Cliente')}</span>${stChip(p, eng)}${omPill(p)}${compPill(p)}${titularPill(p)}${alertaPill(p)}</h2>
+            <h2><span class="eg-nome">${esc(p.cliente_nome || 'Cliente')}</span>${stChip(p, eng)}${omPill(p)}${compPill(p)}${artPill(p)}${titularPill(p)}${alertaPill(p)}</h2>
             <div class="eg-sub">
               <span class="eg-sub-n">${ic('hash')}${pnum(p).slice(2)}</span>
               <span>${ic('store')}${esc(nomeFranquia(p))}</span>
@@ -2512,6 +2534,27 @@
       <div class="rd-err" id="eg-err"></div>
       <div class="rd-mfoot"><button class="rd-btn" onclick="EV.fecharModal()">Cancelar</button><button class="rd-btn pri" id="eg-cp-ok" onclick="EV.salvarComp('${id}')">${ic('check')}Salvar</button></div>`);
   }
+  // ART paga: muda na hora no card e grava em seguida; se o banco recusar, volta como estava
+  async function artPaga(id) {
+    const p = (E.projetos || []).find((x) => x.id === id);
+    if (!p || !central() || p._artSalvando) return;
+    const paga = !p.art_paga_em;
+    if (!paga && !confirm('Desmarcar a ART como paga? Ela volta para "a pagar".')) return;
+    const antes = { art_paga_em: p.art_paga_em, art_paga_por: p.art_paga_por };
+    Object.assign(p, paga ? { art_paga_em: new Date().toISOString(), art_paga_por: (state.profile && state.profile.nome) || 'você' } : { art_paga_em: null, art_paga_por: null });
+    p._artSalvando = true;
+    pintar();
+    try {
+      await rpc('eng_marcar_art', { p_id: id, p_paga: paga });
+      toast(paga ? 'ART marcada como paga' : 'ART voltou para a pagar');
+      if (E.aberto === id) { await recarregarProjeto(id); pintar(); }
+    } catch (e) {
+      Object.assign(p, antes);
+      pintar();
+      erro(e.message); toast(e.message);
+    } finally { p._artSalvando = false; }
+  }
+
   async function salvarComp(id, extra) {
     const p = (E.projetos || []).find((x) => x.id === id);
     let comp;
@@ -3076,6 +3119,7 @@ addEventListener('load',function(){caber();if(document.fonts)document.fonts.read
     franquia: (v) => { E.fr = v; pintar(); },
     view: (v) => { E.view = v; lsSet('eng_view', v); pintar(); },
     filtro: (k) => { E[k] = !E[k]; pintar(); },
+    artPaga,
     anxArquivos, anxDrop, anxColar, anxExcluir, corrAnexar, contasAtualizadas,
     docZip, docPasta, docBaixar, docProb, docReprovar, docPedir, docVer, docFechar: fecharVisor, docIr: visorIr,
     docProbLimpar: () => { E.prob = {}; pintarDrawer(); },

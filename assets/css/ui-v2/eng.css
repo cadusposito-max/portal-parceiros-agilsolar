@@ -72,6 +72,12 @@
 .eg-kcard .sys svg.lucide { width: 12px; height: 12px; }
 .eg-kcard .kit { font-size: 11.5px; color: var(--v2-gray); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .eg-kcard .tags { display: flex; gap: 4px; flex-wrap: wrap; }
+/* ART paga/a pagar: o engenheiro clica no próprio selo, sem abrir o projeto */
+.eg-artpill { gap: 4px; white-space: nowrap; }
+.eg-artpill svg.lucide { width: 12px; height: 12px; }
+.eg-artpill.click { cursor: pointer; transition: box-shadow .15s, filter .15s; }
+.eg-artpill.click:hover { box-shadow: 0 0 0 1.5px currentColor; filter: brightness(1.05); }
+.eg-artpill.click:focus-visible { outline: 2px solid var(--v2-blue); outline-offset: 1px; }
 .eg-kmot { font-size: 11.5px; color: var(--v2-red); background: rgba(209,67,67,.12); border-radius: 8px; padding: 6px 8px; line-height: 1.35; }
 .eg-kcard .prazo { display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 700; color: var(--v2-ink-2); }
 .eg-kcard .prazo .tr { flex: 1; height: 4px; border-radius: 4px; background: var(--v2-hover); overflow: hidden; }
