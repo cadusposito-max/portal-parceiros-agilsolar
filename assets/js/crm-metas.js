@@ -46,11 +46,103 @@ function getVendasDoMes(mesKey = metaMesAtualKey()) {
 }
 
 // =======================================================================
+// RITMO E PREVISÃO (09/12/2026)
+// =======================================================================
+// Dias úteis = segunda a sexta (feriado não entra). O dia de hoje conta como
+// "passado" (já dá pra vender hoje) e também como "restante" no "por dia útil".
+// Previsão = vendido ÷ dias úteis passados × dias úteis do mês; fica escondida
+// nos 2 primeiros dias úteis, quando uma venda só distorce tudo.
+const META_RITMO_MIN_DIAS = 3;
+
+function metaDiasUteis(hoje = new Date()) {
+  const ano = hoje.getFullYear();
+  const mes = hoje.getMonth();
+  const ultimo = new Date(ano, mes + 1, 0).getDate();
+  let total = 0;
+  let passados = 0;
+  for (let d = 1; d <= ultimo; d++) {
+    const dow = new Date(ano, mes, d).getDay();
+    if (dow === 0 || dow === 6) continue;
+    total += 1;
+    if (d <= hoje.getDate()) passados += 1;
+  }
+  const hojeUtil = hoje.getDay() !== 0 && hoje.getDay() !== 6;
+  const restantes = total - passados + (hojeUtil ? 1 : 0);
+  return { total, passados, restantes };
+}
+
+// Tudo que a tela precisa pra mostrar o ritmo de uma meta. Só vale para o mês
+// corrente (é o único que a tela mostra).
+function metaRitmo(realizado, meta, hoje = new Date()) {
+  const { total, passados, restantes } = metaDiasUteis(hoje);
+  const r = Number(realizado) || 0;
+  const m = Number(meta) || 0;
+  const out = {
+    total, passados, restantes,
+    fracMes: total > 0 ? passados / total : 0,
+    esperadoHoje: total > 0 ? m * (passados / total) : 0,
+    falta: Math.max(m - r, 0),
+    porDia: null,
+    previsao: null,
+    previsaoPct: null,
+    status: null, // 'batida' | 'frente' | 'ritmo' | 'abaixo' | 'sem-venda' | null
+  };
+  if (m <= 0) return out;
+  if (out.falta > 0 && restantes > 0) out.porDia = out.falta / restantes;
+  if (r >= m) { out.status = 'batida'; }
+  if (passados >= META_RITMO_MIN_DIAS && total > 0) {
+    out.previsao = (r / passados) * total;
+    out.previsaoPct = Math.round((out.previsao / m) * 100);
+    if (!out.status) {
+      if (r <= 0) out.status = 'sem-venda';
+      else if (out.previsao > m) out.status = 'frente';
+      else if (out.previsao >= m * 0.9) out.status = 'ritmo';
+      else out.status = 'abaixo';
+    }
+  }
+  return out;
+}
+
+const META_STATUS_LABEL = {
+  batida: 'Meta batida',
+  frente: 'À frente',
+  ritmo: 'No ritmo',
+  abaixo: 'Abaixo do ritmo',
+  'sem-venda': 'Sem venda',
+};
+
+function metaUiV2() {
+  return document.documentElement.getAttribute('data-ui') === 'v2';
+}
+
+function metaPillHTML(status) {
+  if (!status) return '';
+  return `<span class="mv-pill mv-${status}">${META_STATUS_LABEL[status]}</span>`;
+}
+
+// Barra com o tracinho de "onde deveria estar hoje".
+// semRitmo: só a barra (sem tracinho), verde se bateu e laranja se não.
+function metaTrackHTML(realizado, meta, rit, { grossa = false, semRitmo = false } = {}) {
+  const pct = meta > 0 ? Math.min((realizado / meta) * 100, 100) : 0;
+  const cor = semRitmo
+    ? (meta > 0 && realizado >= meta ? 'ok' : 'warn')
+    : (['batida', 'frente', 'ritmo'].includes(rit.status) ? 'ok' : 'warn');
+  const marca = !semRitmo && meta > 0 && rit.status !== 'batida'
+    ? `<span class="mv-mark" style="left:${(rit.fracMes * 100).toFixed(2)}%"></span>` : '';
+  return `
+    <div class="mv-track${grossa ? ' big' : ''}">
+      <div class="mv-fill ${cor}" style="width:${pct.toFixed(2)}%"></div>
+      ${marca}
+    </div>`;
+}
+
+// =======================================================================
 // BLOCO DO VENDEDOR — meta do mês + vendas do mês (comissão oculta, ver abaixo)
 // =======================================================================
 function renderMetaBlock() {
   // Admin/gestor têm a visão de time na seção admin; aqui é a régua pessoal.
   if (state.isAdmin || state.isGestor) return '';
+  if (metaUiV2()) return renderMetaBlockV2();
 
   const email = state.currentUser?.email || '';
   const mesKey = metaMesAtualKey();
@@ -108,6 +200,82 @@ function renderMetaBlock() {
           <p class="text-[9px] font-bold text-neutral-600 mt-1.5 uppercase tracking-widest">Ticket médio ${formatCurrency(ticketMedio)}</p>
         </div>
       </div>
+    </div>`;
+}
+
+// Cartão do vendedor no visual novo: meta + ritmo + previsão + vendas do mês.
+function renderMetaBlockV2() {
+  const email = state.currentUser?.email || '';
+  const mesKey = metaMesAtualKey();
+  const vendas = getVendasDoMes(mesKey);
+  const realizado = vendas.reduce((s, v) => s + (Number(v.kit_price) || 0), 0);
+  const ticketMedio = vendas.length > 0 ? realizado / vendas.length : 0;
+
+  const metaPessoal = getMetaVendedor(email, mesKey);
+  const metaFranquia = getMetaFranquia(state.franquiaId, mesKey);
+  const meta = metaPessoal || metaFranquia;
+  const ehMetaDaUnidade = !metaPessoal && metaFranquia > 0;
+
+  // Meta da unidade comparada com as vendas de UMA pessoa sempre dá "abaixo";
+  // nesse caso o ritmo não aparece, só a barra (como era antes).
+  const rit = metaRitmo(realizado, metaPessoal);
+  const pctReal = meta > 0 ? Math.round((realizado / meta) * 100) : 0;
+  const mesLabel = formatMonthLabel(mesKey.slice(0, 7));
+
+  const miniVendas = `
+    <div class="mv-mini">
+      <span>Vendas do mês</span>
+      <b>${vendas.length} venda${vendas.length === 1 ? '' : 's'}</b>
+      <small>ticket médio ${formatCurrency(ticketMedio)}</small>
+    </div>`;
+
+  if (meta <= 0) {
+    return `
+      <div class="mv-card">
+        <div class="mv-head">
+          <div class="mv-title"><i data-lucide="target"></i><span>Meta · ${escapeHTML(mesLabel)}</span></div>
+        </div>
+        <p class="mv-note">Nenhuma meta definida para este mês.</p>
+        <div class="mv-minis">${miniVendas}</div>
+      </div>`;
+  }
+
+  const comRitmo = !ehMetaDaUnidade;
+  const minis = [];
+  if (comRitmo && rit.status === 'batida') {
+    minis.push(`<div class="mv-mini"><span>Acima da meta</span><b>${formatCurrency(realizado - meta)}</b><small>daqui pra frente é bônus</small></div>`);
+  } else if (comRitmo) {
+    minis.push(rit.previsao !== null
+      ? `<div class="mv-mini"><span>No ritmo atual você fecha em</span><b>${formatCurrency(rit.previsao)}</b><small>${rit.previsaoPct}% da meta</small></div>`
+      : `<div class="mv-mini"><span>Previsão do mês</span><b>—</b><small>aparece a partir do ${META_RITMO_MIN_DIAS}º dia útil</small></div>`);
+    if (rit.porDia !== null) {
+      minis.push(`<div class="mv-mini"><span>Precisa vender por dia útil</span><b>${formatCurrency(rit.porDia)}</b><small>faltam ${formatCurrency(rit.falta)}</small></div>`);
+    }
+    minis.push(`<div class="mv-mini"><span>Dias úteis</span><b>${rit.restantes} restante${rit.restantes === 1 ? '' : 's'}</b><small>de ${rit.total} no mês</small></div>`);
+  }
+  minis.push(miniVendas);
+
+  const linhaHoje = comRitmo && rit.status !== 'batida'
+    ? `<p class="mv-hoje"><span class="mv-mark-leg"></span>Hoje deveria estar em ${formatCurrency(rit.esperadoHoje)}</p>`
+    : '';
+  const notaUnidade = ehMetaDaUnidade
+    ? `<p class="mv-note">Essa é a meta da unidade inteira. O ritmo aparece quando o gestor definir a sua meta individual.</p>`
+    : '';
+
+  return `
+    <div class="mv-card">
+      <div class="mv-head">
+        <div class="mv-title"><i data-lucide="target"></i><span>Meta · ${escapeHTML(mesLabel)}${ehMetaDaUnidade ? ' (da unidade)' : ''}</span></div>
+        ${comRitmo ? metaPillHTML(rit.status) : ''}
+      </div>
+      <div class="mv-big">
+        <b>${formatCurrency(realizado)}</b>
+        <span>de ${formatCurrency(meta)} · ${pctReal}%</span>
+      </div>
+      ${metaTrackHTML(realizado, meta, rit, { grossa: true, semRitmo: !comRitmo })}
+      ${linhaHoje}
+      ${notaUnidade}
+      <div class="mv-minis">${minis.join('')}</div>
     </div>`;
 }
 
@@ -285,6 +453,8 @@ function renderMetasEquipeBlock() {
 
   const btnEditar = `<button onclick="openMetasEditor()" class="btn btn-secondary btn-sm"><i data-lucide="target"></i> Definir metas</button>`;
 
+  if (metaUiV2()) return renderMetasEquipeV2(linhas, mesKey, btnEditar);
+
   if (linhas.length === 0) {
     return `
       <div class="border border-neutral-800/60 bg-[#080808] p-4 flex items-center justify-between gap-3 flex-wrap">
@@ -323,5 +493,69 @@ function renderMetasEquipeBlock() {
             </div>`;
         }).join('')}
       </div>
+    </div>`;
+}
+
+// Visão de time no visual novo: cada vendedor com o tracinho de "hoje",
+// a previsão do mês e a etiqueta de ritmo. Ordem: quem precisa de atenção
+// primeiro (sem venda / abaixo do ritmo), depois o resto pelo vendido.
+function renderMetasEquipeV2(linhas, mesKey, btnEditar) {
+  const mesLabel = formatMonthLabel(mesKey.slice(0, 7));
+  const { total, passados } = metaDiasUteis();
+  const nome = (email) => (typeof dashVendedorNome === 'function' ? dashVendedorNome(email) : email.split('@')[0]);
+
+  if (linhas.length === 0) {
+    return `
+      <div class="mv-card">
+        <div class="mv-head">
+          <div><div class="mv-title"><i data-lucide="target"></i><span>Metas do time · ${escapeHTML(mesLabel)}</span></div>
+          <p class="mv-note">Nenhuma meta definida e nenhuma venda no mês.</p></div>
+          ${btnEditar}
+        </div>
+      </div>`;
+  }
+
+  const peso = { 'sem-venda': 0, abaixo: 1, ritmo: 2, frente: 3, batida: 4 };
+  const comRitmo = linhas.map((l) => ({ ...l, rit: metaRitmo(l.realizado, l.meta) }))
+    .sort((a, b) => {
+      const pa = a.rit.status ? peso[a.rit.status] : 5;
+      const pb = b.rit.status ? peso[b.rit.status] : 5;
+      return pa - pb || b.realizado - a.realizado;
+    });
+
+  const linhasHTML = comRitmo.map((l) => {
+    const r = l.rit;
+    let info = '';
+    if (l.meta <= 0) info = 'Sem meta definida';
+    else if (r.status === 'batida') info = `Bateu a meta · ${formatCurrency(l.realizado - l.meta)} acima`;
+    else if (r.status === 'sem-venda') info = `Nenhuma venda no mês${r.porDia !== null ? ` · precisa ${formatCurrency(r.porDia)}/dia útil` : ''}`;
+    else if (r.previsao !== null) {
+      info = `Previsão ${formatCurrency(r.previsao)} (${r.previsaoPct}%)`;
+      if (r.status === 'abaixo' && r.porDia !== null) info += ` · precisa ${formatCurrency(r.porDia)}/dia útil`;
+    } else info = `Faltam ${formatCurrency(r.falta)}`;
+    return `
+      <div class="mv-row">
+        <div class="mv-row-top">
+          <b title="${escapeHTML(l.email)}">${escapeHTML(nome(l.email))}</b>
+          <span>${formatCurrency(l.realizado)}${l.meta > 0 ? ` / ${formatCurrency(l.meta)}` : ''}</span>
+        </div>
+        ${l.meta > 0 ? metaTrackHTML(l.realizado, l.meta, r) : ''}
+        <div class="mv-row-foot">
+          <small>${info}</small>
+          ${metaPillHTML(r.status)}
+        </div>
+      </div>`;
+  }).join('');
+
+  return `
+    <div class="mv-card">
+      <div class="mv-head">
+        <div>
+          <div class="mv-title"><i data-lucide="target"></i><span>Metas do time · ${escapeHTML(mesLabel)}</span></div>
+          <p class="mv-sub">Dia útil ${passados} de ${total} · <span class="mv-mark-leg"></span>onde deveria estar hoje</p>
+        </div>
+        ${btnEditar}
+      </div>
+      <div class="mv-rows">${linhasHTML}</div>
     </div>`;
 }
