@@ -336,3 +336,20 @@ html[data-ui="v2"] #vfin-dlg :is(input[type="text"], input[type="number"], input
 html[data-ui="v2"] #vfin-dlg select { text-overflow: ellipsis; }
 html[data-ui="v2"] #vfin-dlg .vfin-check input { width: 18px; }
 html[data-ui="v2"] #vfin-dlg .vfin-rx-x select { width: auto; }
+
+/* ===== O&M no Financeiro: discreto, nunca na frente das vendas ===== */
+html[data-ui="v2"] .v2s .vfin-om { display: inline-block; font-size: 10.5px; font-weight: 800; letter-spacing: .02em; color: #0F6E56; background: rgba(29,158,117,.12); border-radius: 99px; padding: 1px 7px; margin-right: 6px; vertical-align: 1px; font-style: normal; }
+html[data-ui="v2"][data-theme="dark"] .v2s .vfin-om { color: #5DCAA5; background: rgba(93,202,165,.14); }
+html[data-ui="v2"] .v2s .v2-ini.vfin-g { background: rgba(29,158,117,.12); color: #0F6E56; }
+html[data-ui="v2"][data-theme="dark"] .v2s .v2-ini.vfin-g { color: #5DCAA5; background: rgba(93,202,165,.14); }
+html[data-ui="v2"] .v2s .vfin-origem { align-self: center; }
+html[data-ui="v2"] .v2s .vfin-om-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+html[data-ui="v2"] .v2s .vfin-om-n { background: var(--v2-bg); border-radius: 14px; padding: 10px 12px; min-width: 0; }
+html[data-ui="v2"] .v2s .vfin-om-n span { display: block; font-size: 12px; font-weight: 700; color: var(--v2-gray); }
+html[data-ui="v2"] .v2s .vfin-om-n b { display: block; font-size: 16px; font-weight: 800; color: var(--v2-ink); margin: 3px 0 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-ui="v2"] .v2s .vfin-om-n b.r { color: #D14343; }
+html[data-ui="v2"] .v2s .vfin-om-n small { font-size: 11.5px; color: var(--v2-gray); }
+@media (max-width: 760px) {
+  html[data-ui="v2"] .v2s .vfin-om-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html[data-ui="v2"] .v2s #vfin-rec-origem { order: 5; width: 100%; }
+}

@@ -40,7 +40,10 @@
 
   // ==================== A RECEBER (títulos) ====================
   const REC = { rows: [], carregando: false };
-  const recEstado = () => (state.finRecV2 = state.finRecV2 || { f: 'todos', q: '' });
+  const recEstado = () => (state.finRecV2 = state.finRecV2 || { f: 'todos', q: '', o: 'tudo' });
+  // título de O&M (proposta de serviço aprovada) × venda
+  const ehOM = (t) => !!(t && t.om);
+  const chipOM = () => '<span class="vfin-om" title="Serviço de O&M">O&amp;M</span>';
 
   // grupo do título → filtro (pills) e situação mostrada
   function grupo(t) {
@@ -74,7 +77,7 @@
     return `<span class="vfin-formas">${bx.map((b) => `<em title="${esc(tit(b))}">${esc(b.meio || 'Sem forma')} ${fmt(b.valor)}${b.data ? `<span class="dt">· ${dtCurta(b.data)}</span>` : ''}</em>`).join('')}${des ? `<em class="des" title="${esc('Desconto' + (t.desconto_motivo ? ': ' + t.desconto_motivo : ''))}">Desconto ${fmt(des)}</em>` : ''}</span>`;
   }
   function descricao(t) {
-    const d = String(t.desc_raw || '').replace(/^Venda · /, '').trim();
+    const d = String(t.desc_raw || '').replace(/^(Venda|O&M) · /, '').trim();
     const doc = String(t.doc_raw || '').trim();
     return [d || '—', doc && doc !== d ? doc : ''].filter(Boolean).join(' · ');
   }
@@ -92,6 +95,7 @@
       ${faixaFoco()}
       <div class="v2-toolbar">
         <label class="v2-sbox">${ic('search')}<input id="vfin-rec-q" type="text" value="${esc(st.q)}" oninput="uiV2Fin.recSet('q', this.value)" placeholder="Buscar por cliente ou kit" autocomplete="off"></label>
+        <span id="vfin-rec-origem"></span>
         <span id="vfin-rec-limpar"></span>
         <div class="v2-grow"></div>
         <button class="v2-btno" style="width:auto;height:44px" onclick="finLancamentoModal()">${ic('plus')}Lançar título</button>
@@ -144,7 +148,17 @@
     const b = box(); const body = b && b.querySelector('.vfin-rec-body'); if (!body) return;
     const st = recEstado();
     const q = String(st.q || '').trim().toLowerCase();
-    const base = doFoco(REC.rows).filter((t) => !q || `${t.cli} ${t.desc_raw} ${t.doc_raw}`.toLowerCase().includes(q));
+    const temOM = REC.rows.some(ehOM);
+    if (!temOM) st.o = 'tudo';
+    const o = st.o || 'tudo';
+    const orig = b.querySelector('#vfin-rec-origem');
+    if (orig) {
+      const bo = (val, lbl) => `<button class="${o === val ? 'on' : ''}" onclick="uiV2Fin.recSet('o','${val}')">${lbl}</button>`;
+      orig.innerHTML = temOM ? `<div class="v2-seg flat vfin-origem" title="De onde vem o título">${bo('tudo', 'Tudo')}${bo('venda', 'Vendas')}${bo('om', 'O&amp;M')}</div>` : '';
+    }
+    const base = doFoco(REC.rows)
+      .filter((t) => o === 'tudo' || (o === 'om' ? ehOM(t) : !ehOM(t)))
+      .filter((t) => !q || `${t.cli} ${t.desc_raw} ${t.doc_raw}`.toLowerCase().includes(q));
     const cnt = { todos: base.length };
     base.forEach((t) => { const g = grupo(t); cnt[g] = (cnt[g] || 0) + 1; });
     const lista = base.filter((t) => st.f === 'todos' || grupo(t) === st.f)
@@ -169,7 +183,7 @@
            <button class="v2-sq" title="Mais ações" onclick="event.stopPropagation(); uiV2Fin.menu(this, '${id}')">${ic('ellipsis')}</button>`;
       const parcChip = plano ? `<small class="vfin-parc-chip" title="Parcelado em ${plano.n}×">${ic('calendar-range')}Parcelado · ${plano.pagas} de ${plano.n} pagas${prox ? ` · próxima ${dataBR(prox.venc)}` : ''}</small>` : '';
       return `<tr onclick="${t.st === 'pago' ? `finTitEdit('${id}')` : receber}">
-        <td><div class="v2-who">${avatar(t.cli)}<div style="min-width:0"><span class="v2-nmrow"><span class="v2-nm">${esc(t.cli)}</span><b class="v2-mval">${curto(t.st === 'pago' ? valor : t.saldo)}</b></span><small class="vfin-kit">${esc(descricao(t))}</small>${parcChip}<span class="show-m v2-mline"><span class="v2-chip dot ${s[1]}">${s[0]}</span><span class="v2-minfo" style="color:var(--v2-gray)">${ic('calendar')}${dataBR(t.venc_iso)}</span></span></div></div></td>
+        <td><div class="v2-who">${avatar(t.cli)}<div style="min-width:0"><span class="v2-nmrow"><span class="v2-nm">${esc(t.cli)}</span><b class="v2-mval">${curto(t.st === 'pago' ? valor : t.saldo)}</b></span><small class="vfin-kit">${ehOM(t) ? chipOM() : ''}${esc(descricao(t))}</small>${parcChip}<span class="show-m v2-mline"><span class="v2-chip dot ${s[1]}">${s[0]}</span><span class="v2-minfo" style="color:var(--v2-gray)">${ic('calendar')}${dataBR(t.venc_iso)}</span></span></div></div></td>
         <td class="hide-m"><b class="vfin-d">${dataBR(t.venc_iso)}</b>${quando(t)}</td>
         <td class="hide-m" style="font-weight:800">${brl(valor)}</td>
         <td class="hide-m"><div class="vfin-prog"><div class="t"><i style="width:${pct}%"></i></div><small>${pago ? brl(pago) + ' recebido' : 'nada recebido'}</small>${formasRec(t)}</div></td>
@@ -178,7 +192,7 @@
     }).join('');
 
     const vazio = REC.rows.length
-      ? 'Nenhum título com esse filtro.'
+      ? (o === 'om' && !q && st.f === 'todos' ? 'Nenhum serviço de O&M ainda.' : 'Nenhum título com esse filtro.')
       : 'Nenhum título ainda. Eles aparecem sozinhos quando uma venda é registrada.';
     body.innerHTML = `
       <div class="v2-pills">${pill('Todos', 'todos')}${pill('Vencidos', 'vencido')}${pill('Vencem esta semana', 'semana')}${pill('A vencer', 'avencer')}${pill('Recebidos', 'pago')}</div>
@@ -204,7 +218,9 @@
     m.style.left = Math.max(8, r.right - 220) + 'px';
     const op = (icone, txt, fn, cls = '') => `<button class="${cls}" onclick="uiV2Fin.fecharMenu(); ${fn}('${esc(id)}')">${ic(icone)}${txt}</button>`;
     const parcelado = !!planoDoTitulo(id);
-    m.innerHTML = (parcelado ? op('calendar-range', 'Ver parcelas', 'uiV2Fin.parcVerDoTitulo') : op('calendar-range', 'Parcelar o saldo', 'uiV2Fin.parcNovoDoTitulo'))
+    // parcelamento é amarrado à venda: título de O&M recebe direto (parcial/bipartido no Receber)
+    const om = ehOM(REC.rows.find((t) => t.id === id));
+    m.innerHTML = (parcelado ? op('calendar-range', 'Ver parcelas', 'uiV2Fin.parcVerDoTitulo') : om ? '' : op('calendar-range', 'Parcelar o saldo', 'uiV2Fin.parcNovoDoTitulo'))
       + op('calendar-clock', 'Mudar vencimento', 'finTitReneg') + op('pencil', 'Editar título', 'finTitEdit') + op('x', 'Cancelar título', 'finTitCancelar', 'r') + op('trash-2', 'Apagar título', 'finTitExcluir', 'r');
     document.body.appendChild(m);
     icons();
@@ -1224,11 +1240,15 @@
     const soma = (a, f) => a.reduce((s, x) => s + (Number(f(x)) || 0), 0);
     // o que falta receber, título por título e parcela por parcela (título parcelado aparece pelas parcelas)
     const itens = [
-      ...tits.filter((t) => t.st !== 'pago' && !planoDoTitulo(t.id, t.cli)).map((t) => ({ tipo: 'tit', id: t.id, cli: t.cli, desc: descricao(t), venc: t.venc_iso, valor: Number(t.saldo) || 0 })),
+      ...tits.filter((t) => t.st !== 'pago' && !planoDoTitulo(t.id, t.cli)).map((t) => ({ tipo: 'tit', id: t.id, cli: t.cli, desc: descricao(t), venc: t.venc_iso, valor: Number(t.saldo) || 0, om: ehOM(t) })),
       ...PARC.rows.filter((p) => p.situ !== 'quitado').flatMap((p) => p.abertas.map((x) => ({ tipo: 'parc', id: x.id, cli: p.cli, desc: ordinal(x.numero) + ' de ' + p.n + ' parcelas', venc: x.venc, valor: x.valor }))),
     ].filter((i) => i.venc).sort((a, b2) => a.venc.localeCompare(b2.venc));
-    const vencidos = itens.filter((i) => diasAte(i.venc) < 0);
-    const semana = itens.filter((i) => diasAte(i.venc) >= 0 && diasAte(i.venc) <= 7);
+    // O&M fica fora das linhas das vendas: ganha uma linha só, sempre a última
+    const vencidos = itens.filter((i) => !i.om && diasAte(i.venc) < 0);
+    const semana = itens.filter((i) => !i.om && diasAte(i.venc) >= 0 && diasAte(i.venc) <= 7);
+    const omAtras = itens.filter((i) => i.om && diasAte(i.venc) < 0);
+    const omLogo = itens.filter((i) => i.om && diasAte(i.venc) >= 0 && diasAte(i.venc) <= 7);
+    const omLinha = omAtras.length ? omAtras : omLogo;
     const comprar = vs.filter((v) => v.etapa === 2);
     const liberadas = com.filter((x) => x.st === 'liberado');
     const aLiberar = com.filter((x) => x.st === 'liberar');
@@ -1246,6 +1266,7 @@
       semana.length && { tom: 'o', icon: 'calendar-clock', t: `${semana.length} ${semana.length === 1 ? 'vence' : 'vencem'} nos próximos 7 dias`, s: nomes(semana, (x) => x.cli), v: soma(semana, (x) => x.valor), btn: 'Ver', run: "uiV2Fin.verProximos()" },
       liberadas.length && { tom: 'b', icon: 'hand-coins', t: `${plural(liberadas.length, 'comissão liberada', 'comissões liberadas')} para pagar`, s: nomes(liberadas, (x) => nomeVend(x.vendedor)), v: soma(liberadas, (x) => x.valor), btn: 'Pagar', run: "uiV2Fin.irPag('comissoes','liberado')" },
       aLiberar.length && { tom: 'b', icon: 'unlock', t: `${plural(aLiberar.length, 'comissão esperando', 'comissões esperando')} liberação`, s: nomes(aLiberar, (x) => nomeVend(x.vendedor)), v: soma(aLiberar, (x) => x.valor), btn: 'Liberar', run: "uiV2Fin.irPag('comissoes','liberar')" },
+      omLinha.length && { tom: 'g', icon: 'wrench', t: `O&amp;M: ${omAtras.length ? plural(omAtras.length, 'serviço atrasado', 'serviços atrasados') + ' para receber' : plural(omLogo.length, 'serviço vence', 'serviços vencem') + ' nos próximos 7 dias'}`, s: nomes(omLinha, (x) => x.cli), v: soma(omLinha, (x) => x.valor), btn: omAtras.length ? 'Cobrar' : 'Ver', run: `uiV2Fin.irRec('${omAtras.length ? 'vencido' : 'semana'}','om')` },
     ].filter(Boolean);
     const needCard = `<div class="v2-card vfin-need">
       <div class="v2-ch"><div><h3>Precisa de você</h3><small>${need.length ? 'Em ordem de urgência' : 'Nada pendente'}</small></div></div>
@@ -1257,10 +1278,13 @@
     const kitsVal = soma(kitsAC, (v) => v.custo_kit), kitsSem = kitsAC.filter((v) => v.custo_kit == null).length;
     const eqVal = soma(eqAb, (p) => p.total);
     const aPagar = kitsVal + (Number(k.comissoes_a_pagar) || 0) + eqVal;
+    const omAb = tits.filter((t) => ehOM(t) && t.st !== 'pago');
+    const omAbVal = soma(omAb, (t) => t.saldo), omVencVal = soma(omAb.filter((t) => t.st === 'vencido'), (t) => t.saldo);
+    const deOM = (v) => (v > 0 ? ` · ${brl(v)} é O&amp;M` : '');
     const kpis = `<div class="v2-kpis">
-      ${kpi({ hero: 1, label: 'A receber', v: curto(k.saldo_a_receber), icon: 'arrow-down-left', cor: '#008FD4', sub: plural(Number(k.titulos_abertos) || 0, 'título em aberto', 'títulos em aberto'), run: "uiV2Fin.irRec('todos')" })}
+      ${kpi({ hero: 1, label: 'A receber', v: curto(k.saldo_a_receber), icon: 'arrow-down-left', cor: '#008FD4', sub: plural(Number(k.titulos_abertos) || 0, 'título em aberto', 'títulos em aberto') + deOM(omAbVal), run: "uiV2Fin.irRec('todos')" })}
       ${kpi({ label: 'Recebido no mês', v: curto(k.recebido_mes), icon: 'circle-check', cor: '#1FA971', sub: 'baixas registradas neste mês', run: "uiV2Fin.irRec('pago')" })}
-      ${kpi({ label: 'Vencido', v: curto(k.vencido), icon: 'triangle-alert', cor: '#D14343', sub: Number(k.vencido_count) ? plural(Number(k.vencido_count), 'título em atraso', 'títulos em atraso') : 'nada em atraso', run: "uiV2Fin.irRec('vencido')" })}
+      ${kpi({ label: 'Vencido', v: curto(k.vencido), icon: 'triangle-alert', cor: '#D14343', sub: (Number(k.vencido_count) ? plural(Number(k.vencido_count), 'título em atraso', 'títulos em atraso') : 'nada em atraso') + deOM(omVencVal), run: "uiV2Fin.irRec('vencido')" })}
       ${kpi({ label: 'A pagar', v: curto(aPagar), icon: 'arrow-up-right', cor: '#FAA519', sub: `${plural(kitsAC.length, 'kit a comprar', 'kits a comprar')}${kitsSem ? ` (${kitsSem} sem custo)` : ''} + comissões${eqAb.length ? ' + equipes' : ''}`, run: "uiV2Fin.irPag('compras')" })}
     </div>`;
 
@@ -1296,7 +1320,7 @@
     const proxCard = '<div class="v2-card vfin-prox"><div class="v2-ch"><div><h3>Próximos vencimentos</h3><small>Títulos e parcelas dos próximos 15 dias, atrasados primeiro</small></div>'
       + '<button class="v2-btn2" onclick="uiV2Fin.irRec(\'todos\')">A receber' + ic('arrow-right') + '</button></div>'
       + (prox.length ? prox.map((i) => '<div class="v2-lst">' + avatar(i.cli) + '<div class="tx"><b>' + esc(i.cli) + '</b><small>'
-          + (i.tipo === 'parc' ? ic('calendar-range', 'class="vfin-mini"') : '') + esc(i.desc) + ' · ' + dataBR(i.venc) + '</small></div>'
+          + (i.tipo === 'parc' ? ic('calendar-range', 'class="vfin-mini"') : '') + (i.om ? chipOM() : '') + esc(i.desc) + ' · ' + dataBR(i.venc) + '</small></div>'
           + '<div class="vfin-prox-v"><span class="val">' + brl(i.valor) + '</span>' + quandoItem(i) + '</div>'
           + '<button class="v2-btnp vfin-receber vfin-receber-sm" title="Receber" onclick="' + receberItem(i) + '">' + ic('check') + '<span class="hide-m">Receber</span></button></div>').join('')
         : '<div class="v2-empty">Nada vence nos próximos 15 dias.</div>')
@@ -1309,7 +1333,22 @@
       ${sem ? `<div class="vfin-nota">${ic('info')}${plural(sem, 'venda ainda sem', 'vendas ainda sem')} custo do kit: ${sem === 1 ? 'entra' : 'entram'} quando a compra for registrada em A pagar.</div>` : ''}
       </div>`;
 
-    wrap.innerHTML = `${needCard}${kpis}<div class="v2-row">${proxCard}${agingCard}</div>${andamento}<div class="v2-row">${fat}${resultado}</div>`;
+    // serviços de O&M: cartão pequeno, sempre o último da tela (só aparece se a unidade tem O&M no financeiro)
+    const omTits = tits.filter(ehOM);
+    const mesIso = (() => { const d = hoje(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); })();
+    const omMes = omTits.filter((t) => String(t.emi_iso || '').slice(0, 7) === mesIso);
+    const omRecMes = omTits.flatMap((t) => (Array.isArray(t.baixas) ? t.baixas : [])).filter((b2) => String(b2.data || '').slice(0, 7) === mesIso);
+    const omAtrasT = omAb.filter((t) => t.st === 'vencido');
+    const omNum = (lbl, v, sub, cls = '') => `<div class="vfin-om-n"><span>${lbl}</span><b class="${cls}">${brl(v)}</b><small>${sub}</small></div>`;
+    const omCard = omTits.length ? `<div class="v2-card vfin-om-card"><div class="v2-ch"><div><h3>Serviços de O&amp;M</h3><small>Propostas de O&amp;M aprovadas viram título a receber</small></div><button class="v2-btn2" onclick="uiV2Fin.irRec('todos','om')">Ver no A receber${ic('arrow-right')}</button></div>
+      <div class="vfin-om-grid">
+        ${omNum('Aprovado no mês', soma(omMes, (t) => t.valor), plural(omMes.length, 'serviço', 'serviços'))}
+        ${omNum('Recebido no mês', soma(omRecMes, (b2) => b2.valor), plural(omRecMes.length, 'recebimento', 'recebimentos'))}
+        ${omNum('Em aberto', omAbVal, plural(omAb.length, 'serviço', 'serviços'))}
+        ${omNum('Atrasado', omVencVal, omAtrasT.length ? plural(omAtrasT.length, 'serviço', 'serviços') : 'nada em atraso', omAtrasT.length ? 'r' : '')}
+      </div></div>` : '';
+
+    wrap.innerHTML = `${needCard}${kpis}<div class="v2-row">${proxCard}${agingCard}</div>${andamento}<div class="v2-row">${fat}${resultado}</div>${omCard}`;
     icons();
   }
 
@@ -1360,7 +1399,7 @@
     pagarLiberadas,
     eqPagar, eqPagarOk, eqDesfazer, eqComprovante,
     // atalhos (Visão geral)
-    irRec(f) { state.finRecV2 = { f: f || 'todos', q: '' }; state.finFoco = null; state.finSub = state.finSub || {}; state.finSub.recebiveis = 'titulos'; setTab('recebiveis'); window.scrollTo(0, 0); },
+    irRec(f, o) { state.finRecV2 = { f: f || 'todos', q: '', o: o || 'tudo' }; state.finFoco = null; state.finSub = state.finSub || {}; state.finSub.recebiveis = 'titulos'; setTab('recebiveis'); window.scrollTo(0, 0); },
     irPag(sub, filtro) { fecharFicha(); state.finFoco = null; state.finSub = state.finSub || {}; state.finSub.apagar = sub; if (filtro && sub === 'comissoes') pagEstado().com = filtro; if (filtro && sub === 'equipes') pagEstado().eq = filtro; setTab('apagar'); window.scrollTo(0, 0); },
     irVendas(i) { const st = venEstado(); st.f = i == null ? null : i; setTab('vendas'); window.scrollTo(0, 0); },
     recSet(k, v) {
