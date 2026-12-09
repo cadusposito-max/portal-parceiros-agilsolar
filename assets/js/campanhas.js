@@ -94,6 +94,38 @@
       return t >= ms(c.inicio) && t <= ms(c.fim) ? c : null;
     },
     daLinha(linha) { const c = this.noAr(); return c && linha && c.linha === linha ? c : null; },
+
+    // ---------- campanha por DESCONTO (09/12) ----------
+    // Em vez de cópias dos kits, a campanha é uma regra sobre o catálogo: o preço
+    // normal da unidade com o desconto geral (ou a exceção do kit). A cotação ao
+    // vivo (Belenus) entra com o desconto geral. O banco confere tudo de novo
+    // (tg_propostas_conferir_insert · private.campanha_preco): a conta aqui é a mesma.
+    ehDesconto(c) { return Boolean(c && c.modo === 'desconto'); },
+    descontoNoAr() { const c = this.noAr(); return this.ehDesconto(c) ? c : null; },
+    // distribuidoras = null → todas
+    distOk(c, distId) {
+      if (!this.ehDesconto(c)) return false;
+      return !Array.isArray(c.distribuidoras) || c.distribuidoras.some((d) => String(d) === String(distId || ''));
+    },
+    kitOk(c, k) {
+      if (!this.ehDesconto(c) || !k || (k.linha || 'catalogo') !== 'catalogo' || !this.distOk(c, k.distribuidora_id)) return false;
+      if (c.kits_escopo !== 'escolhidos') return true;
+      if (!c._ids || c._idsDe !== c.kits_ids) { c._ids = new Set((c.kits_ids || []).map(String)); c._idsDe = c.kits_ids; }
+      return c._ids.has(String(k.id));
+    },
+    excecao(c, produtoId) {
+      if (!produtoId || !Array.isArray(c?.excecoes)) return null;
+      return c.excecoes.find((e) => String(e.produto_id) === String(produtoId)) || null;
+    },
+    // preço da campanha a partir do preço normal (centavos inteiros: bate com o round do banco)
+    preco(c, normal, produtoId = null) {
+      const cents = Math.round(Number(normal || 0) * 100);
+      const e = this.excecao(c, produtoId);
+      if (e && Number(e.preco) > 0) return Math.round(Number(e.preco) * 100) / 100;
+      const pct = e && e.pct != null && Number.isFinite(Number(e.pct)) ? Math.min(Math.max(Number(e.pct), 0), 99.99) : Number(c?.desconto_pct || 0);
+      const fator = 10000 - Math.round(pct * 100);
+      return Math.floor((cents * fator + 5000) / 10000) / 100;
+    },
     ehLinhaDeCampanha(linha) { return Boolean(linha) && linha !== 'catalogo' && linha !== 'promocional'; },
     // rótulo de um kit de campanha (na lista de produtos e no registrar venda)
     rotuloLinha(linha) {
@@ -181,7 +213,8 @@
     const fim = new Date(ini); fim.setDate(fim.getDate() + 14); fim.setHours(23, 59, 0, 0);
     return { id: null, nome: '', etiqueta: '', subtitulo: 'Ágil Solar', cor: 'preto', visual: 'a',
       inicio: ini.toISOString(), fim: fim.toISOString(), linha: '', contagem: true, efeito: true, fita: true,
-      validade_fim: true, tema_proposta: false, perfis: ['matriz', 'franqueado', 'parceiro'], publicada: false, _linhaManual: false };
+      validade_fim: true, tema_proposta: false, perfis: ['matriz', 'franqueado', 'parceiro'], publicada: false, _linhaManual: false,
+      modo: 'desconto', desconto_pct: null, kits_escopo: 'todos', kits_ids: [], distribuidoras: null, excecoes: [] };
   }
 
   function htmlLista() {
@@ -202,6 +235,63 @@
         <button type="button" class="btn btn-primary" data-camp-acao="nova"><i data-lucide="plus"></i>Nova campanha</button></div>
       ${linhas ? `<div class="camp-lista">${linhas}</div>` : `<div class="camp-vazio"><i data-lucide="badge-percent"></i><b>Nenhuma campanha ainda</b><span>Crie a primeira: ela fica como rascunho até você publicar.</span></div>`}
       <div class="camp-dica"><i data-lucide="info"></i><span>Só uma campanha fica no ar por vez. Quando a data de fim passa, os kits dela saem do orçamento e as propostas mostram "condição encerrada", sem precisar desligar nada.</span></div>`;
+  }
+
+  // ---------- seção 4 no modo desconto ----------
+  // distribuidoras ativas (+ quais cotam ao vivo): carregadas quando o editor abre
+  let dists = null;
+  let distsCarregando = false;
+  async function carregarDists() {
+    if (dists || distsCarregando) return;
+    distsCarregando = true;
+    try {
+      const [{ data, error }, integ] = await Promise.all([
+        supabaseClient.from('distribuidoras').select('id, nome, ativo').order('nome'),
+        typeof carregarIntegracoesAtivas === 'function' ? carregarIntegracoesAtivas().catch(() => null) : null,
+      ]);
+      if (error) throw error;
+      dists = (data || []).filter((d) => d.ativo !== false).map((d) => ({ id: String(d.id), nome: d.nome, vivo: Boolean(integ && integ.get(String(d.id))) }));
+    } catch (err) {
+      console.warn('[campanhas] Falha ao ler as distribuidoras.', err);
+      dists = [];
+    } finally { distsCarregando = false; }
+    if (tela === 'editar' && ed && Campanhas.ehDesconto(ed)) desenhar();
+  }
+  const distMarcada = (c, id) => !Array.isArray(c.distribuidoras) || c.distribuidoras.some((d) => String(d) === String(id));
+  const EXEMPLO_PRECO = 14276.85;
+  function exemploTexto(c) {
+    const p = Number(c.desconto_pct);
+    return p > 0 ? `Ex.: kit de R$ ${brl(EXEMPLO_PRECO)} sai por R$ ${brl(Campanhas.preco({ ...c, excecoes: [] }, EXEMPLO_PRECO))}` : 'Sem desconto geral: só as exceções mudam de preço.';
+  }
+
+  function htmlDesconto(c, n) {
+    const pct = c.desconto_pct == null || c.desconto_pct === '' ? '' : pctTxt(c.desconto_pct);
+    const todos = c.kits_escopo !== 'escolhidos';
+    const nIds = (c.kits_ids || []).length;
+    const exc = Array.isArray(c.excecoes) ? c.excecoes : [];
+    const ck = '<i data-lucide="check"></i>';
+    const lista = dists || [];
+    const vivo = lista.filter((d) => d.vivo && distMarcada(c, d.id));
+    const valorExc = (e) => (Number(e.preco) > 0 ? `R$ ${brl(e.preco)}` : `${pctTxt(e.pct)}%`);
+    return `<section class="camp-bloco"><div class="t"><span class="n">4</span>Desconto e kits da campanha</div><p class="s">O preço normal de cada unidade, com o desconto aplicado na hora. Nenhum kit é copiado.</p>
+      <div class="camp-desc"><span class="rot">Desconto geral</span>
+        <div class="camp-desc-in"><input data-campo-pct inputmode="decimal" value="${esc(pct)}" placeholder="0" aria-label="Desconto geral em %"><em>%</em></div>
+        <small data-desc-ex>${esc(exemploTexto(c))}</small></div>
+      <div class="camp-campo"><span>Quais kits entram</span><div class="camp-pills">
+        <button type="button" class="${todos ? 'on' : ''}" data-escopo="todos">${todos ? ck : ''}Todos do catálogo</button>
+        <button type="button" class="${todos ? '' : 'on'}" data-escopo="escolhidos">${todos ? '' : ck}Só os que eu escolher</button></div></div>
+      ${todos ? '' : `<div class="camp-kits${nIds ? ' is-ok' : ''}"><i data-lucide="${nIds ? 'check' : 'list-checks'}"></i><div><b>${nIds ? `${nIds} kit${nIds > 1 ? 's' : ''} escolhido${nIds > 1 ? 's' : ''}` : 'Nenhum kit escolhido'}</b><span>Só esses entram na campanha.</span></div>
+          <button type="button" class="btn btn-${nIds ? 'secondary' : 'primary'}" data-camp-acao="kits"><i data-lucide="${nIds ? 'pencil' : 'list-checks'}"></i>${nIds ? 'Editar kits' : 'Escolher kits'}</button></div>`}
+      <div class="camp-campo"><span>Distribuidoras</span>
+        ${dists ? `<div class="camp-pills">${lista.map((d) => { const on = distMarcada(c, d.id); return `<button type="button" class="${on ? 'on' : ''}" data-dist="${esc(d.id)}">${on ? ck : ''}${esc(d.nome)}${d.vivo ? '<small class="camp-vivo">· ao vivo</small>' : ''}</button>`; }).join('')}</div>`
+          : '<p class="camp-nota">Carregando as distribuidoras…</p>'}
+        ${vivo.length ? `<p class="camp-nota">Na ${esc(vivo.map((d) => d.nome).join(' e na '))}, o vendedor cota normalmente e o desconto geral entra em cima do valor cotado.</p>` : ''}</div>
+      <div class="camp-campo"><span>Exceções (opcional)</span>
+        ${exc.length ? `<div class="camp-exc">${exc.map((e, i) => `<div class="camp-exc-l"><span class="nm" title="${esc(e.nome || '')}">${esc(e.nome || 'Kit')}</span><b>${valorExc(e)}</b><button type="button" class="camp-exc-x" data-exc-del="${i}" aria-label="Tirar a exceção de ${esc(e.nome || 'kit')}"><i data-lucide="x"></i></button></div>`).join('')}</div>`
+          : '<p class="camp-nota">Nenhuma. Serve para dar um % diferente ou um preço exato a um kit.</p>'}
+        <div><button type="button" class="btn btn-secondary btn-sm" data-camp-acao="kits"><i data-lucide="plus"></i>Adicionar exceção</button></div></div>
+      ${c.id && n.kits != null ? `<p class="camp-nota camp-conta"><i data-lucide="package-check"></i>${Number(n.kits).toLocaleString('pt-BR')} kits do catálogo entram hoje (conta salva; muda ao salvar).</p>` : ''}
+    </section>`;
   }
 
   function htmlEditor() {
@@ -243,7 +333,9 @@
               <label class="camp-campo"><span>Termina em</span><input type="datetime-local" data-campo="fim" value="${paraInput(c.fim)}"></label>
             </div>
           </section>
-          <section class="camp-bloco"><div class="t"><span class="n">4</span>Kits da campanha</div><p class="s">Escolha os kits que já estão na plataforma e dê o preço da campanha. Os kits de hoje não mudam: a campanha ganha uma cópia de cada um, que vale até o fim dela.</p>
+          ${Campanhas.ehDesconto(c) ? htmlDesconto(c, n) : `<section class="camp-bloco"><div class="t"><span class="n">4</span>Kits da campanha</div><p class="s">Escolha os kits que já estão na plataforma e dê o preço da campanha. Os kits de hoje não mudam: a campanha ganha uma cópia de cada um, que vale até o fim dela.</p>
+            ${!nova ? `<div class="camp-migra"><i data-lucide="sparkles"></i><div><b>Novo: desconto sobre o catálogo</b><span>Sem cópias de kit: o preço normal de cada unidade com o desconto, e a Belenus entra cotando. Ao salvar, ${n.kits ? `as ${n.kits} cópias de hoje saem de linha` : 'as cópias saem de linha'}; as propostas já feitas não mudam.</span></div>
+              <button type="button" class="btn btn-secondary" data-camp-acao="para-desconto">Usar desconto</button></div>` : ''}
             ${n.kits
               ? `<div class="camp-kits is-ok"><i data-lucide="check"></i><div><b>${n.kits} kits na campanha</b><span>Cópias com o preço da campanha, valem até ${esc(dataHora(c.fim))}</span></div>
                   <button type="button" class="btn btn-secondary" data-camp-acao="kits"><i data-lucide="pencil"></i>Editar kits</button></div>
@@ -251,7 +343,7 @@
               : `<div class="camp-kits"><i data-lucide="package-plus"></i><div><b>Nenhum kit ainda</b><span>${nova ? 'Salve o rascunho e escolha os kits da plataforma.' : 'Escolha da plataforma, sem planilha.'}</span></div>
                   <button type="button" class="btn btn-primary" data-camp-acao="kits"${nova ? ' disabled' : ''}><i data-lucide="list-checks"></i>Escolher kits</button></div>`}
             <label class="camp-campo camp-cod"><span>Código dos kits (coluna linha, se preferir importar planilha em Comercial › Produtos)</span><input data-campo="linha" maxlength="30" value="${esc(c.linha)}" placeholder="black"></label>
-          </section>
+          </section>`}
           <section class="camp-bloco"><div class="t"><span class="n">5</span>Na proposta</div><p class="s">Liga e desliga cada detalhe.</p>
             <div class="camp-chk">${chk.map(([k, t, s, trava]) => {
               const on = !trava && !!c[k];
@@ -301,7 +393,7 @@
   function desenhar() {
     if (!cont) return;
     cont.innerHTML = `<div class="camp-adm">${tela === 'lista' ? htmlLista() : htmlEditor()}</div>`;
-    if (tela !== 'lista') { pintarPrevia(); pintarKitsMini(); }
+    if (tela !== 'lista') { pintarPrevia(); pintarKitsMini(); if (ed && Campanhas.ehDesconto(ed) && !dists) carregarDists(); }
     if (window.lucide) lucide.createIcons();
   }
 
@@ -352,10 +444,13 @@
   let kp = null; // estado do seletor aberto
 
   async function kpAbrir() {
-    const camp = ed && ed.id && Campanhas.lista.find((x) => x.id === ed.id);
+    // Desconto: o seletor só escolhe os kits e as exceções do rascunho (ed); grava no "Salvar" da campanha.
+    const desc = Boolean(ed && Campanhas.ehDesconto(ed));
+    const camp = desc ? ed : ed && ed.id && Campanhas.lista.find((x) => x.id === ed.id);
     if (!camp) { toast('Salve o rascunho da campanha antes de escolher os kits.'); return; }
-    if (ed.linha !== camp.linha) { toast('O código dos kits mudou: salve a campanha antes de escolher os kits.'); return; }
-    kp = { camp, fonte: 'promocional', tipo: '', busca: '', dist: '', modulo: '', inversor: '', deModo: 'hoje', pct: DESCONTO_PADRAO,
+    if (!desc && ed.linha !== camp.linha) { toast('O código dos kits mudou: salve a campanha antes de escolher os kits.'); return; }
+    kp = { camp, desc, fonte: desc ? 'catalogo' : 'promocional', tipo: '', busca: '', dist: '', modulo: '', inversor: '', deModo: 'hoje',
+      pct: desc ? Number(ed.desconto_pct || 0) : DESCONTO_PADRAO,
       fontes: [], copias: new Map(), sel: new Map(), carregando: true, salvando: false, progresso: 0 };
     kpMontar();
     try {
@@ -390,6 +485,7 @@
       return w > 0 ? `${marca(e.marca)} · ${w.toLocaleString('pt-BR', { maximumFractionDigits: 20 })} W` : marca(e.marca);
     };
     kp.distNomes = new Map((cd.distribuidoras || []).map((d) => [String(d.id), d.nome]));
+    if (kp.desc) { kpCarregarDesconto(data || [], equip, descModulo, marca); return; }
     const linha = kp.camp.linha;
     const promo = new Map();
     const cat = new Map();
@@ -436,6 +532,48 @@
       // se tem kit marcado só no catálogo, abre nele
       if ([...kp.sel.values()].every((s) => s.src.linha === 'catalogo')) kp.fonte = 'catalogo';
     }
+  }
+
+  // Modo desconto: só o catálogo (das distribuidoras da campanha), preço da Matriz como referência.
+  // Marcado = o kit entra; preço próprio = exceção (% ou R$ exato, do jeito que foi digitado).
+  function kpCarregarDesconto(data, equip, descModulo, marca) {
+    const c = kp.camp;
+    const vistos = new Set();
+    kp.fontes = [];
+    data.forEach((p) => {
+      if ((p.linha || 'catalogo') !== 'catalogo' || p.ativo === false || vistos.has(String(p.id))) return;
+      if (!distMarcada(c, p.distribuidora_id)) return;
+      const pr = typeof resolveProductPrices === 'function' ? resolveProductPrices(p) : p;
+      const hoje = Number(pr.price) || 0;
+      if (!(hoje > 0)) return;
+      vistos.add(String(p.id));
+      kp.fontes.push({ ...p, linha: 'catalogo', hoje, de: hoje, chave: String(p.id), tipo: tipoKit(p),
+        fDist: p.distribuidora_id ? String(p.distribuidora_id) : '', fModulo: descModulo(equip.get(String(p.modulo_id))),
+        fInversor: marca(equip.get(String(p.inversor_id))?.marca) });
+    });
+    kp.fontes.sort((a, b) => Number(a.power) - Number(b.power) || (a.tipo === b.tipo ? 0 : a.tipo === 'inv' ? -1 : 1) || String(a.name).localeCompare(String(b.name)));
+    const ids = c.kits_escopo === 'escolhidos' ? new Set((c.kits_ids || []).map(String)) : null;
+    kp.fontes.forEach((k) => {
+      if (ids && !ids.has(k.chave)) return;
+      const e = Campanhas.excecao(c, k.id);
+      if (e && Number(e.preco) > 0) kp.sel.set(k.chave, { src: k, preco: r2(e.preco), proprio: true, tipo: 'rs' });
+      else if (e && e.pct != null) kp.sel.set(k.chave, { src: k, preco: r2(k.hoje * (1 - Number(e.pct) / 100)), proprio: true, tipo: 'pct', pctV: Number(e.pct) });
+      else kp.sel.set(k.chave, { src: k, preco: precoGeral(k), proprio: false });
+    });
+  }
+
+  function kpSalvarDesconto() {
+    const marcados = [...kp.sel.values()];
+    const tudo = marcados.length === kp.fontes.length;
+    ed.kits_escopo = tudo ? 'todos' : 'escolhidos';
+    ed.kits_ids = tudo ? [] : marcados.map((s) => String(s.src.id));
+    ed.excecoes = marcados.filter((s) => s.proprio).map((s) => (s.tipo === 'pct' && Number.isFinite(s.pctV)
+      ? { produto_id: String(s.src.id), nome: s.src.name, pct: r2(s.pctV) }
+      : { produto_id: String(s.src.id), nome: s.src.name, preco: r2(s.preco) }));
+    const nExc = ed.excecoes.length;
+    kpFechar();
+    desenhar();
+    toast(`${tudo ? 'Todos os kits do catálogo entram' : `${marcados.length} kit${marcados.length === 1 ? '' : 's'} na campanha`}${nExc ? ` · ${nExc} exceç${nExc === 1 ? 'ão' : 'ões'}` : ''}. Salve a campanha para valer.`);
   }
 
   const precoGeral = (k) => r2(k.hoje * (1 - kp.pct / 100));
@@ -501,7 +639,9 @@
     el.className = 'ckp-scrim';
     el.id = 'ckp';
     el.innerHTML = `<div class="ckp-modal" role="dialog" aria-modal="true" aria-label="Kits da campanha">
-      <div class="ckp-h">${Campanhas.tagHTML(c, 'ckp-tag')}<div><h4>Kits da campanha</h4><p>Marque os kits e dê o preço: desconto geral, desconto por kit ou o valor exato. Valem até <b>${esc(dataHora(c.fim))}</b>.</p></div>
+      <div class="ckp-h">${Campanhas.tagHTML(c, 'ckp-tag')}<div><h4>Kits da campanha</h4><p>${kp.desc
+        ? 'Marcado = o kit entra. Mude o % ou o R$ de um kit para criar uma exceção. Os preços aqui são os da Matriz, só de referência: cada unidade usa o próprio preço.'
+        : `Marque os kits e dê o preço: desconto geral, desconto por kit ou o valor exato. Valem até <b>${esc(dataHora(c.fim))}</b>.`}</p></div>
         <button type="button" class="ckp-x" data-kp="fechar" aria-label="Fechar"><i data-lucide="x"></i></button></div>
       <div class="ckp-ctl">
         <div class="ckp-seg" data-kp-grupo="fonte"></div>
@@ -518,14 +658,16 @@
       </div>
       <div class="ckp-geral">
         <b><i data-lucide="badge-percent"></i>Desconto geral</b>
-        <div class="ckp-pct"><input data-kp-geral inputmode="decimal" aria-label="Desconto geral em %"><span>%</span></div>
+        ${kp.desc ? `<span class="ckp-geral-v">${pctTxt(kp.pct)}%</span><small>Muda na seção 4 da campanha. Kit com preço próprio é exceção. <button type="button" class="ckp-link" data-kp="zerar">Desfazer exceções</button></small>`
+          : `<div class="ckp-pct"><input data-kp-geral inputmode="decimal" aria-label="Desconto geral em %"><span>%</span></div>
         <button type="button" class="btn btn-primary ckp-sm" data-kp="aplicar">Aplicar aos marcados</button>
-        <small>Kit com preço próprio fica como está. <button type="button" class="ckp-link" data-kp="zerar">Desfazer ajustes</button></small>
+        <small>Kit com preço próprio fica como está. <button type="button" class="ckp-link" data-kp="zerar">Desfazer ajustes</button></small>`}
       </div>
       <div class="ckp-lst" id="ckp-lst"><p class="ckp-vazio">Carregando os kits…</p></div>
       <div class="ckp-f">
         <div class="ckp-res" id="ckp-res"></div>
-        <div class="ckp-dech"><span>Riscado na proposta (“De”)</span><span class="ckp-seg" data-kp-grupo="de"></span></div>
+        ${kp.desc ? '<div class="ckp-dech"><span>Riscado na proposta (“De”): o preço normal da unidade</span></div>'
+          : '<div class="ckp-dech"><span>Riscado na proposta (“De”)</span><span class="ckp-seg" data-kp-grupo="de"></span></div>'}
         <span class="ckp-esp"></span>
         <div class="ckp-btns"><button type="button" class="btn btn-secondary" data-kp="fechar">Cancelar</button><button type="button" class="btn btn-primary" data-kp="salvar" id="ckp-salvar" disabled><i data-lucide="check"></i>Salvar</button></div>
       </div>
@@ -549,9 +691,10 @@
     const el = document.getElementById('ckp');
     if (!el || !kp) return;
     const nPromo = kp.fontes.filter((k) => k.linha === 'promocional').length;
-    el.querySelector('[data-kp-grupo="fonte"]').innerHTML = [['promocional', 'Promocionais', nPromo], ['catalogo', 'Catálogo completo', 0]]
-      .map(([v, t, n]) => `<button type="button" class="${kp.fonte === v ? 'on' : ''}" data-kp-fonte="${v}">${t}${n ? ` <em>${n}</em>` : ''}</button>`).join('');
-    el.querySelector('[data-kp-grupo="de"]').innerHTML = [['hoje', 'Preço de hoje'], ['de', '“De” de hoje']]
+    el.querySelector('[data-kp-grupo="fonte"]').innerHTML = (kp.desc ? [['catalogo', 'Catálogo completo', kp.fontes.length]] : [['promocional', 'Promocionais', nPromo], ['catalogo', 'Catálogo completo', 0]])
+      .map(([v, t, n]) => `<button type="button" class="${kp.fonte === v ? 'on' : ''}" data-kp-fonte="${v}">${t}${n ? ` <em>${Number(n).toLocaleString('pt-BR')}</em>` : ''}</button>`).join('');
+    const deSeg = el.querySelector('[data-kp-grupo="de"]');
+    if (deSeg) deSeg.innerHTML = [['hoje', 'Preço de hoje'], ['de', '“De” de hoje']]
       .map(([v, t]) => `<button type="button" class="${kp.deModo === v ? 'on' : ''}" data-kp-de="${v}">${t}</button>`).join('');
     el.querySelectorAll('[data-kp-tipo]').forEach((b) => b.classList.toggle('on', b.dataset.kpTipo === kp.tipo));
     const g = el.querySelector('[data-kp-geral]');
@@ -674,12 +817,14 @@
     const v = lerNum(inp.value);
     const preco = inp.dataset.kpIn === 'pct' ? r2(k.hoje * (1 - v / 100)) : r2(v);
     if (!Number.isFinite(v) || !(preco > 0)) { toast('Valor inválido.'); kpPintarLista(); return; }
-    kp.sel.set(ch, { src: k, preco, proprio: Math.abs(preco - precoGeral(k)) > 0.009 });
+    // tipo: a exceção do modo desconto guarda do jeito que foi digitado (% vale por unidade; R$ é exato)
+    kp.sel.set(ch, { src: k, preco, proprio: Math.abs(preco - precoGeral(k)) > 0.009, tipo: inp.dataset.kpIn === 'pct' ? 'pct' : 'rs', pctV: inp.dataset.kpIn === 'pct' ? v : NaN });
     kpPintarLista();
   }
 
   async function kpSalvar() {
     if (!kp || kp.salvando || kp.carregando) return;
+    if (kp.desc) { kpSalvarDesconto(); return; }
     const linha = kp.camp.linha;
     kp.salvando = true;
     kpPintarRodape();
@@ -781,6 +926,17 @@
     if (!c.inicio || !c.fim) return 'Preencha o começo e o fim.';
     if (ms(c.fim) <= ms(c.inicio)) return 'O fim precisa ser depois do começo.';
     if (!c.perfis.length) return 'Escolha pelo menos um grupo em "Quem pode usar".';
+    if (Campanhas.ehDesconto(c)) {
+      const p = c.desconto_pct == null ? 0 : Number(c.desconto_pct);
+      if (!Number.isFinite(p) || p < 0 || p >= 100) return 'O desconto geral precisa ficar entre 0 e 99%.';
+      if (Array.isArray(c.distribuidoras) && !c.distribuidoras.length) return 'Deixe pelo menos uma distribuidora na campanha.';
+      if (publicar) {
+        if (ms(c.fim) <= Date.now()) return 'O fim já passou: ajuste o período antes de publicar.';
+        if (!(p > 0) && !(c.excecoes || []).length) return 'Dê o desconto geral (seção 4) antes de publicar.';
+        if (c.kits_escopo === 'escolhidos' && !(c.kits_ids || []).length) return 'Escolha os kits da campanha (seção 4) ou marque "Todos do catálogo".';
+      }
+      return '';
+    }
     if (publicar) {
       if (ms(c.fim) <= Date.now()) return 'O fim já passou: ajuste o período antes de publicar.';
       if (!(c.id && resumo[c.id] && resumo[c.id].kits > 0)) return 'Escolha os kits da campanha antes de publicar (seção 4, Kits da campanha).';
@@ -794,10 +950,30 @@
     c.nome = String(c.nome).trim(); c.etiqueta = String(c.etiqueta).trim().toUpperCase(); c.subtitulo = String(c.subtitulo || '').trim();
     const erro = validar(c, publicada);
     if (erro) { toast(erro); return; }
+    // copias → desconto: as cópias saem de linha no banco (gatilho). Confirma uma vez.
+    const salva = c.id && Campanhas.lista.find((x) => x.id === c.id);
+    if (salva && !Campanhas.ehDesconto(salva) && Campanhas.ehDesconto(c) && !c._confirmouDesconto) {
+      const nK = (resumo[c.id] || {}).kits || 0;
+      const msg = `Passar ${c.nome} para desconto sobre o catálogo? ${nK ? `As ${nK} cópias de kit saem de linha (não são apagadas). ` : ''}As propostas já feitas continuam como estão.`;
+      const run = () => { c._confirmouDesconto = true; salvar(publicada); };
+      if (typeof showConfirmModal === 'function') showConfirmModal(msg, run, 'Passar para desconto');
+      else if (window.confirm(msg)) run();
+      return;
+    }
     salvando = true;
     const payload = { nome: c.nome, etiqueta: c.etiqueta, subtitulo: c.subtitulo, cor: c.cor, visual: c.visual, inicio: c.inicio, fim: c.fim,
       linha: c.linha, contagem: c.contagem, efeito: c.efeito, fita: c.fita, validade_fim: c.validade_fim,
       tema_proposta: temTema(c.cor) && !!c.tema_proposta, perfis: c.perfis, publicada };
+    if (Campanhas.ehDesconto(c)) {
+      Object.assign(payload, {
+        modo: 'desconto',
+        desconto_pct: c.desconto_pct == null || c.desconto_pct === '' ? null : r2(c.desconto_pct),
+        kits_escopo: c.kits_escopo === 'escolhidos' ? 'escolhidos' : 'todos',
+        kits_ids: c.kits_escopo === 'escolhidos' ? (c.kits_ids || []) : [],
+        distribuidoras: Array.isArray(c.distribuidoras) ? c.distribuidoras : null,
+        excecoes: Array.isArray(c.excecoes) ? c.excecoes : [],
+      });
+    }
     try {
       const q = c.id
         ? supabaseClient.from('campanhas').update(payload).eq('id', c.id).select().single()
@@ -814,6 +990,7 @@
       toast(/uma_por_vez|conflicting key|exclusion/i.test(m) ? 'Já tem outra campanha publicada nesse período. Só uma fica no ar por vez.'
         : /campanhas_linha_key|duplicate key/i.test(m) ? 'Esse código na planilha já é de outra campanha.'
         : /tema_proposta/i.test(m) ? 'Falta rodar a migration 20261111150000_campanhas_tema_proposta.sql no SQL Editor.'
+        : /desconto_pct|kits_escopo|excecoes|campanhas_modo/i.test(m) ? 'Falta rodar a migration 20261209200000_campanhas_desconto.sql no SQL Editor.'
         : `Não foi possível salvar: ${m}`);
     } finally { salvando = false; }
   }
@@ -870,7 +1047,39 @@
       if (acao === 'excluir') { excluir(); return; }
       if (acao === 'produtos') { if (typeof adminIrParaAbaProdutos === 'function') adminIrParaAbaProdutos(); return; }
       if (acao === 'kits') { kpAbrir(); return; }
+      if (acao === 'para-desconto' && ed) {
+        ed.modo = 'desconto';
+        if (!Array.isArray(ed.excecoes)) ed.excecoes = [];
+        desenhar();
+        toast('Dê o desconto geral e salve. As cópias de kit saem de linha ao salvar; as propostas já feitas não mudam.');
+        return;
+      }
       if (!ed) return;
+      const escopo = e.target.closest('[data-escopo]');
+      if (escopo) {
+        ed.kits_escopo = escopo.dataset.escopo === 'escolhidos' ? 'escolhidos' : 'todos';
+        desenhar();
+        if (ed.kits_escopo === 'escolhidos' && !(ed.kits_ids || []).length) kpAbrir();
+        return;
+      }
+      const dd = e.target.closest('[data-dist]');
+      if (dd && dists) {
+        const id = dd.dataset.dist;
+        const atuais = dists.filter((d) => distMarcada(ed, d.id)).map((d) => d.id);
+        const novas = atuais.includes(id) ? atuais.filter((x) => x !== id) : [...atuais, id];
+        if (!novas.length) { toast('Deixe pelo menos uma distribuidora na campanha.'); return; }
+        // todas marcadas = null (vale também pra distribuidora nova que entrar depois)
+        ed.distribuidoras = novas.length === dists.length ? null : novas;
+        desenhar();
+        return;
+      }
+      const exDel = e.target.closest('[data-exc-del]');
+      if (exDel) {
+        const i = Number(exDel.dataset.excDel);
+        ed.excecoes = (ed.excecoes || []).filter((_, j) => j !== i);
+        desenhar();
+        return;
+      }
       const vis = e.target.closest('[data-visual]');
       if (vis) { ed.visual = vis.dataset.visual; desenhar(); return; }
       const cor = e.target.closest('[data-cor]');
@@ -896,6 +1105,14 @@
     });
     cont.addEventListener('input', (e) => {
       if (!ed) return;
+      if (e.target.matches('[data-campo-pct]')) {
+        const t = String(e.target.value || '').trim();
+        const v = lerNum(t);
+        ed.desconto_pct = !t ? null : Number.isFinite(v) ? v : ed.desconto_pct;
+        const ex = cont.querySelector('[data-desc-ex]');
+        if (ex) ex.textContent = exemploTexto(ed);
+        return;
+      }
       const campo = e.target.dataset.campo;
       if (!campo || e.target.type === 'datetime-local') return;
       let v = e.target.value;

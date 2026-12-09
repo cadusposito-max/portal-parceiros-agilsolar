@@ -1570,6 +1570,8 @@ async function copyProposalLink(kit, event) {
       source_product_id: kit._cotacaoId ? null : (kit.id || null), // a engenharia acha os equipamentos do kit por aqui
       distribuidora_id: kit._cotacaoId ? null : (kit.distribuidora_id || null),
       ...(kit._cotacaoId ? { cotacao_id: kit._cotacaoId, proposal_mode: 'PROMOCIONAL' } : {}),
+      // campanha por desconto (kit do catálogo ou cotação ao vivo): o banco confere e põe o desconto
+      ...(kit._campanhaId ? { campanha_id: kit._campanhaId } : {}),
       // kit híbrido: aparelhos e horas de backup pro PDF (hibrido.js)
       ...(kit._hibridoDados ? { hibrido: kit._hibridoDados } : {}),
       // telhado escolhido no catálogo completo: o banco recalcula o preço com essa estrutura

@@ -108,9 +108,13 @@ function pbIntegracaoTelhadoOpcoesHTML(provedor) {
 function pbIntegracaoAtual() {
   const id = typeof _pbFornecimento !== 'undefined' ? _pbFornecimento.distribuidora : '';
   if (!id || !_integracoesAtivas) return null;
-  // Cotação ao vivo só no catálogo completo. Na campanha (preço tabelado) a
-  // distribuidora escolhida só filtra a lista de kits.
-  if (typeof pbLinhaAtual === 'function' && pbLinhaAtual() !== 'catalogo') return null;
+  // Cotação ao vivo no catálogo completo e na campanha por DESCONTO que inclui a
+  // distribuidora (o desconto entra em cima do valor cotado: pbCotacaoKits). Na campanha
+  // de cópias (preço tabelado) a distribuidora escolhida só filtra a lista de kits.
+  if (typeof pbLinhaAtual === 'function' && pbLinhaAtual() !== 'catalogo') {
+    const camp = typeof pbCampanhaDesconto === 'function' ? pbCampanhaDesconto() : null;
+    if (!camp || state.isParceiro || !Campanhas.distOk(camp, id)) return null;
+  }
   return _integracoesAtivas.get(String(id)) || null;
 }
 
@@ -229,14 +233,18 @@ function pbIntegracaoInvalidar() {
 }
 
 function pbCotacaoKits() {
+  // Campanha por desconto: "De" = valor cotado; "Por" = com o desconto geral (o banco confere igual).
+  const camp = typeof pbCampanhaDesconto === 'function' ? pbCampanhaDesconto() : null;
+  const naCamp = Boolean(camp && Campanhas.distOk(camp, _pbFornecimento.distribuidora));
   return (_pbCot.kits || []).filter((k) => !k.erro).map((k) => ({
     id: 'cot:' + k.cotacao_id,
     _cotacaoId: k.cotacao_id,
+    ...(naCamp ? { linha: camp.linha, _campanhaId: camp.id, _precoNormal: Number(k.preco) } : {}),
     name: k.titulo,
     brand: k.marca,
     power: k.kwp,
-    price: k.preco,
-    list_price: k.preco_de,
+    price: naCamp ? Campanhas.preco(camp, k.preco) : k.preco,
+    list_price: naCamp ? Number(k.preco) : k.preco_de,
     categoria: k.categoria,
     ativo: true,
     distribuidora_id: _pbFornecimento.distribuidora,
@@ -321,7 +329,7 @@ function pbIntegracaoLadoHTML(kit) {
       const temDe = Number(k.list_price) > Number(k.price);
       const det = `${String(k.power).replace('.', ',')} kWp · frete incluso${cotadoAs ? ` · cotado às ${cotadoAs}` : ''}`;
       return `<button type="button" class="hb-op${on ? ' is-on' : ''}" data-kit="${escapeHTML(k.id)}" onclick="orcamentoSelecionarKit(this.dataset.kit)" aria-pressed="${on}">
-        <span class="hb-op-n">${escapeHTML(k.name)}${i === 0 ? '<i class="hb-tag">Menor preço</i>' : ''}</span>
+        <span class="hb-op-n">${escapeHTML(k.name)}${i === 0 ? '<i class="hb-tag">Menor preço</i>' : ''}${k._campanhaId && window.Campanhas && Campanhas.daLinha(k.linha) ? Campanhas.tagHTML(Campanhas.daLinha(k.linha)) : ''}</span>
         <span class="hb-op-d">${escapeHTML(det)}</span>
         ${_pbCotNotas(k, info).map((n) => `<span class="hb-op-d">${escapeHTML(n)}</span>`).join('')}
         <span class="hb-op-p">${temDe ? `<s>${formatCurrency(k.list_price)}</s>` : ''}<b>${formatCurrency(k.price)}</b></span>

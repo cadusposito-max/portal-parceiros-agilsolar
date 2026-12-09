@@ -165,6 +165,30 @@ function pbKitDaLinha(kit) {
   return (kit?.linha || 'catalogo') === pbLinhaAtual();
 }
 
+// Campanha por desconto (09/12) aberta no orçamento: a aba dela mostra os kits do
+// CATÁLOGO com o desconto (pbKitsOrcamento) e a cotação ao vivo entra com o desconto.
+function pbCampanhaDesconto() {
+  const camp = pbCampanhaNoAr();
+  return camp && window.Campanhas && Campanhas.ehDesconto(camp) && pbLinhaAtual() === camp.linha ? camp : null;
+}
+
+// Linha que precisa estar carregada inteira: na campanha por desconto, o catálogo.
+function pbLinhaDados() {
+  return pbCampanhaDesconto() ? 'catalogo' : pbLinhaAtual();
+}
+
+// Distribuidoras com cotação ao vivo que entram na campanha por desconto (o parceiro não cota ao vivo).
+function pbCampanhaDistVivo(camp) {
+  if (!camp || state.isParceiro || typeof _integracoesAtivas === 'undefined' || !_integracoesAtivas) return [];
+  return (_catalogoDistrib.distribuidoras || []).filter((d) => d.ativo !== false && _integracoesAtivas.get(String(d.id)) && Campanhas.distOk(camp, d.id));
+}
+
+// Kits pros filtros e avisos do painel: na campanha por desconto, os kits já com o desconto
+// (os do catálogo viram da campanha); fora dela, state.data como sempre.
+function pbKitsBase() {
+  return pbCampanhaDesconto() ? pbKitsOrcamento() : (state.data || []);
+}
+
 // Aba Promocionais sem nenhum kit no ar (27/11: os promocionais saíram com o 620 W e estão
 // sendo refeitos): a lista e o "Pelo consumo" mostram o aviso no lugar de "nenhum kit".
 const PB_AVISO_PROMOCIONAIS = 'Estamos preparando novos kits promocionais. Em breve eles aparecem aqui.';
@@ -270,6 +294,7 @@ async function pbEstruturaCarregarOpcoes() {
 }
 
 async function pbEstruturaCarregarPrecos(forcar = false) {
+  if (pbLinhaAtual() !== 'catalogo') return; // campanha (Belenus): o telhado só vale pra cotação; volta ao catálogo e carrega
   if (pbEstruturaPadrao()) return;
   const chave = pbEstruturaChave();
   if (_pbEstrutura.precosChave === chave || _pbEstrutura.carregandoChave === chave) return;
@@ -345,12 +370,26 @@ function pbEstruturaLinhas(telhado) {
 // kit sem estrutura compatível sai (_semEstrutura). Promocional nunca muda.
 function pbKitsOrcamento() {
   const data = state.data || [];
-  const ativa = !pbEstruturaPadrao();
+  const camp = pbCampanhaDesconto();
+  const ativa = !camp && !pbEstruturaPadrao();
   const pronta = ativa && _pbEstrutura.precos && _pbEstrutura.precosChave === pbEstruturaChave();
-  const chave = !ativa ? 'padrao' : `${pbEstruturaChave()}:${pronta ? 'ok' : 'carregando'}`;
+  const chave = camp ? `camp:${camp.id}:${camp.updated_at || ''}` : !ativa ? 'padrao' : `${pbEstruturaChave()}:${pronta ? 'ok' : 'carregando'}`;
   if (_pbKitsOrcCache.data === data && _pbKitsOrcCache.chave === chave) return _pbKitsOrcCache.lista;
   let lista = data;
-  if (ativa) {
+  if (camp) {
+    // Kit do catálogo que entra na campanha vira "kit da campanha" só aqui (state.data não muda):
+    // linha da campanha (aba, etiqueta), "Por" com o desconto e "De" = preço normal da unidade.
+    // Cópias antigas da campanha (modo cópias) ficam de fora.
+    lista = [];
+    data.forEach((k) => {
+      const l = k.linha || 'catalogo';
+      if (l === camp.linha) return;
+      if (l === 'catalogo' && k.ativo !== false && Number(k.price) > 0 && Campanhas.kitOk(camp, k)) {
+        const normal = Number(k.price);
+        lista.push({ ...k, linha: camp.linha, price: Campanhas.preco(camp, normal, k.id), list_price: Math.max(normal, Campanhas.preco(camp, normal, k.id)), _campanhaId: camp.id, _precoNormal: normal });
+      } else lista.push(k);
+    });
+  } else if (ativa) {
     lista = data.map((k) => {
       if ((k.linha || 'catalogo') !== 'catalogo') return k;
       const p = pronta ? _pbEstrutura.precos.get(String(k.id)) : null;
@@ -395,7 +434,7 @@ function pbEstruturaOpcoesTelhado() {
 function pbEstruturaRender() {
   const sel = document.getElementById('pb-filtro-telhado');
   if (!sel) return;
-  if (state.pbProposalMode !== 'PROMOCIONAL' || pbLinhaAtual() !== 'catalogo') return;
+  if (state.pbProposalMode !== 'PROMOCIONAL' || !(pbLinhaAtual() === 'catalogo' || (pbCampanhaDesconto() && typeof pbIntegracaoAtual === 'function' && pbIntegracaoAtual()))) return;
   if (!_pbEstrutura.opcoes) pbEstruturaCarregarOpcoes();
   const integrada = typeof pbIntegracaoAtual === 'function' && pbIntegracaoAtual();
   const atual = `${_pbEstrutura.telhado}|${_pbEstrutura.linha}`;
@@ -455,7 +494,7 @@ function pbMotivoSemKit(categoria, serve = () => true) {
     const semFiltroEstrutura = (state.data || []).some((k) => k.categoria === categoria && k.ativo !== false && Number(k.price) > 0 && pbKitCompativel(k) && serve(k));
     if (!comEstrutura && semFiltroEstrutura) return 'A distribuidora não tem estrutura desse telhado para os kits desta seleção. Troque o telhado ou o módulo.';
   }
-  const base = (state.data || []).filter((k) => k.categoria === categoria && k.ativo !== false && Number(k.price) > 0);
+  const base = pbKitsBase().filter((k) => k.categoria === categoria && k.ativo !== false && Number(k.price) > 0);
   const haveriaSem = (campo) => {
     const salvo = f[campo];
     f[campo] = '';
@@ -502,7 +541,7 @@ function pbFornecimentoMount() {
     if (state.pbActiveClient) pbFornecimentoSync();
   });
   if (typeof carregarIntegracoesAtivas === 'function') carregarIntegracoesAtivas().then(() => {
-    if (state.pbActiveClient && _pbFornecimento.distribuidora) pbFornecimentoSync();
+    if (state.pbActiveClient && (_pbFornecimento.distribuidora || pbCampanhaDesconto())) pbFornecimentoSync();
   });
 }
 
@@ -510,10 +549,10 @@ function pbFornecimentoMount() {
 // catálogo ou campanha) é buscada inteira na primeira vez e a lista se refaz.
 function pbGarantirLinhaCompleta() {
   if (typeof linhaCompletaEstado !== 'function' || state.pbProposalMode !== 'PROMOCIONAL') return;
-  const linha = pbLinhaAtual();
+  const linha = pbLinhaDados();
   if (linhaCompletaEstado(linha) !== 'falta') return;
   carregarLinhaCompleta(linha).then(() => {
-    if (state.pbProposalMode === 'PROMOCIONAL' && pbLinhaAtual() === linha
+    if (state.pbProposalMode === 'PROMOCIONAL' && pbLinhaDados() === linha
       && (typeof orcamentoAberto !== 'function' || orcamentoAberto())) pbFornecimentoSync();
   });
 }
@@ -523,7 +562,7 @@ function pbGarantirLinhaCompleta() {
 function pbBuscandoKits() {
   if (typeof linhaCompletaCarregando !== 'function' || state.pbProposalMode !== 'PROMOCIONAL') return false;
   pbGarantirLinhaCompleta();
-  return linhaCompletaCarregando(pbLinhaAtual());
+  return linhaCompletaCarregando(pbLinhaDados());
 }
 
 // O "Ordenar por" da lista vai pro espaço livre da grade de filtros quando ela
@@ -563,7 +602,10 @@ function _pbFornecimentoRender() {
   const ehCampanha = state.pbProposalMode === 'PROMOCIONAL' && Boolean(campLinha) && pbLinhaAtual() === campLinha.linha;
   panel.classList.toggle('hidden', state.pbProposalMode !== 'PROMOCIONAL' || !(pbLinhaAtual() === 'catalogo' || ehCampanha));
   const catalogo = state.pbProposalMode === 'PROMOCIONAL' && pbLinhaAtual() === 'catalogo';
-  document.getElementById('pb-forn-telhado')?.classList.toggle('hidden', !catalogo);
+  // Campanha por desconto com a distribuidora integrada (Belenus): a cotação depende do telhado.
+  const campDesc = ehCampanha ? pbCampanhaDesconto() : null;
+  const integradaCamp = Boolean(campDesc && typeof pbIntegracaoAtual === 'function' && pbIntegracaoAtual());
+  document.getElementById('pb-forn-telhado')?.classList.toggle('hidden', !(catalogo || integradaCamp));
   // Numeração dos cartões visíveis (telhado é o 1º quando aparece; na campanha não tem telhado).
   let nCap = 0;
   document.querySelectorAll('#pb-forn-simples > .pbd-forn-campo').forEach((c) => {
@@ -575,7 +617,7 @@ function _pbFornecimentoRender() {
   if (typeof hibridoRenderPainel === 'function' && hibridoRenderPainel(panel)) return;
   if (typeof kitMontadoRenderPainel === 'function' && kitMontadoRenderPainel(panel)) return;
   document.getElementById('pb-fornecimento-hint').textContent = ehCampanha
-    ? `Filtre os kits da ${campLinha.nome || 'campanha'} pela distribuidora, pelo módulo e pela marca do inversor.`
+    ? `Filtre os kits da ${campLinha.nome || 'campanha'} pela distribuidora, pelo módulo e pela marca do inversor.${campDesc && pbCampanhaDistVivo(campDesc).length ? ` Na ${pbCampanhaDistVivo(campDesc).map((d) => d.nome).join(' e na ')}, cote ao vivo: o desconto da campanha entra em cima do valor cotado.` : ''}`
     : 'Filtre os kits pela distribuidora, pelo módulo, pela marca do inversor e pelo telhado.';
   const disponiveis = catalogoEquipamentosDaDistribuidora(_pbFornecimento.distribuidora);
   const integrada = typeof pbIntegracaoAtual === 'function' ? pbIntegracaoAtual() : null;
@@ -584,7 +626,7 @@ function _pbFornecimentoRender() {
   // Com distribuidora escolhida, só os kits dela contam: o mesmo inversor pode
   // estar em kit de outra distribuidora (HYXIPOWER é kit na AVT, não na Helte).
   const distEscolhida = _pbFornecimento.distribuidora;
-  const kitsTipo = (state.data || []).filter((k) => k.categoria === state.pbCategory && k.ativo !== false && Number(k.price) > 0 && pbKitDaLinha(k)
+  const kitsTipo = pbKitsBase().filter((k) => k.categoria === state.pbCategory && k.ativo !== false && Number(k.price) > 0 && pbKitDaLinha(k)
     && (!distEscolhida || !k.distribuidora_id || String(k.distribuidora_id) === distEscolhida));
   const emKits = new Set(kitsTipo.flatMap((k) => [String(k.modulo_id), String(k.inversor_id)]));
   const usados = kitsTipo.length ? disponiveis.filter((e) => emKits.has(String(e.id))) : disponiveis;
@@ -602,9 +644,11 @@ function _pbFornecimentoRender() {
   });
   const dist = document.getElementById('pb-filtro-distribuidora');
   // campanha: só as distribuidoras que têm kit nela (do tipo escolhido)
-  const distDaCampanha = ehCampanha ? new Set((state.data || []).filter((k) => k.categoria === state.pbCategory && k.ativo !== false
+  const distDaCampanha = ehCampanha ? new Set(pbKitsBase().filter((k) => k.categoria === state.pbCategory && k.ativo !== false
     && Number(k.price) > 0 && pbKitDaLinha(k) && k.distribuidora_id).map((k) => String(k.distribuidora_id))) : null;
   if (distDaCampanha && _pbFornecimento.distribuidora) distDaCampanha.add(_pbFornecimento.distribuidora);
+  // campanha por desconto: a distribuidora que cota ao vivo (Belenus) também aparece, mesmo sem kit pronto
+  if (distDaCampanha && campDesc) pbCampanhaDistVivo(campDesc).forEach((d) => distDaCampanha.add(String(d.id)));
   dist.innerHTML = '<option value="">Todas as distribuidoras</option>' + _catalogoDistrib.distribuidoras.filter((d) => d.ativo !== false && (!distDaCampanha || distDaCampanha.has(String(d.id))))
     .map((d) => `<option value="${escapeHTML(d.id)}">${escapeHTML(d.nome)}</option>`).join('');
   dist.value = _pbFornecimento.distribuidora;
