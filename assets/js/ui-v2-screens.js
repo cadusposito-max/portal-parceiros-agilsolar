@@ -465,17 +465,26 @@
   function searchBox(placeholder) {
     return `<label class="v2-sbox">${ic('search')}<input id="v2-cli-search" type="text" value="${esc(searchValue())}" oninput="handleFunilSearchInput(this.value)" placeholder="${placeholder}" autocomplete="off"></label>`;
   }
+  // "TRÁFEGO PAGO" → "Tráfego pago" (o rótulo do cadastro vem em caixa alta)
+  const ORIGEM_NOME = { whatsapp: 'WhatsApp', om: 'O&M', meta: 'Meta Ads' };
+  const origemNome = (v, l) => ORIGEM_NOME[v] || cap(String(l || '').toLowerCase());
+  // Linha de filtros da aba Clientes. Todo perfil tem mês, cidade, origem e
+  // cadastro; vendedor só para quem enxerga a unidade (admin, gestor/franqueado
+  // em "Minha unidade"); franquia só para o admin na visão geral.
   function adminFiltersRow(source) {
-    if (!state.isAdmin) return '';
     ensureAdminClientesFiltersState();
     const f = state.adminClientesFilters;
     const o = getAdminClienteFilterOptions(source);
+    const podeVend = state.isAdmin || canUseDashVendedorFilter();
+    if (podeVend && f.vendedor_email && f.vendedor_email !== 'all' && !o.vendedores.some((v) => v.email === f.vendedor_email)) o.vendedores.unshift({ email: f.vendedor_email, nome: vendNome(f.vendedor_email) });
+    if (f.origem && f.origem !== 'all' && !o.origens.some((x) => x.v === f.origem)) o.origens.unshift({ v: f.origem, l: clientOrigemLabel(f.origem), n: 0 });
     const sel = (key, allLabel, opts, cur) => `<select class="v2-select ${cur && cur !== 'all' ? 'on' : ''}" onchange="setAdminClientesFilter('${key}', this.value)"><option value="all">${allLabel}</option>${opts}</select>`;
-    const ativos = [f.vendedor_email, state.adminViewAll ? f.franquia_id : 'all', f.mes, f.cidade].filter((v) => v && v !== 'all').length + (f.preset && f.preset !== 'all' ? 1 : 0);
+    const ativos = [podeVend ? f.vendedor_email : 'all', state.isAdmin && state.adminViewAll ? f.franquia_id : 'all', f.mes, f.cidade, f.origem].filter((v) => v && v !== 'all').length + (f.preset && f.preset !== 'all' ? 1 : 0);
     return `<button class="v2-pill v2-filtbtn ${ativos ? 'on' : ''}" onclick="uiV2Screens.toggleFiltros()">${ic('sliders-horizontal')}Filtros${ativos ? ' · ' + ativos : ''}</button>
     <div class="v2-filters v2-admfilters ${uiV2Screens.filtrosAbertos ? 'open' : ''}">
-      ${sel('vendedor_email', 'Todos os vendedores', o.vendedores.map((v) => `<option value="${esc(v.email)}" ${f.vendedor_email === v.email ? 'selected' : ''}>${esc(v.nome)}</option>`).join(''), f.vendedor_email)}
-      ${state.adminViewAll ? sel('franquia_id', 'Todas as franquias', o.franquias.map((x) => `<option value="${esc(x.id)}" ${String(f.franquia_id) === String(x.id) ? 'selected' : ''}>${esc(x.nome)}</option>`).join(''), f.franquia_id) : ''}
+      ${podeVend ? sel('vendedor_email', 'Todos os vendedores', o.vendedores.map((v) => `<option value="${esc(v.email)}" ${f.vendedor_email === v.email ? 'selected' : ''}>${esc(v.nome)}</option>`).join(''), f.vendedor_email) : ''}
+      ${sel('origem', 'Todas as origens', o.origens.map((x) => `<option value="${esc(x.v)}" ${f.origem === x.v ? 'selected' : ''}>${esc(origemNome(x.v, x.l))} (${x.n})</option>`).join(''), f.origem)}
+      ${state.isAdmin && state.adminViewAll ? sel('franquia_id', 'Todas as franquias', o.franquias.map((x) => `<option value="${esc(x.id)}" ${String(f.franquia_id) === String(x.id) ? 'selected' : ''}>${esc(x.nome)}</option>`).join(''), f.franquia_id) : ''}
       ${sel('mes', 'Qualquer mês', o.meses.map((m) => `<option value="${m}" ${f.mes === m ? 'selected' : ''}>${cap(formatMonthLabel(m))}</option>`).join(''), f.mes)}
       ${sel('cidade', 'Todas as cidades', o.cidades.map((c) => `<option value="${esc(c)}" ${f.cidade === c ? 'selected' : ''}>${esc(c)}</option>`).join(''), f.cidade)}
       <div class="v2-seg v2-fx" data-titulo="Cadastro">${ADMIN_CLIENT_PRESETS.map((p) => `<button class="${String(f.preset || 'all') === p.v ? 'on' : ''}" onclick="setAdminClientesPreset('${p.v}')">${esc(p.l)}</button>`).join('')}</div>
@@ -635,7 +644,7 @@
     const filtrosAtivos = has('funilActiveFilterCount') ? funilActiveFilterCount() : 0;
 
     let vendSelect = '';
-    if (state.isAdmin) {
+    if (state.isAdmin || canUseDashVendedorFilter()) {
       const vendSel = String(state.adminClientesFilters?.vendedor_email || 'all');
       const opts = getAdminClienteFilterOptions(source).vendedores;
       if (vendSel !== 'all' && !opts.some((v) => v.email === vendSel)) opts.unshift({ email: vendSel, nome: vendNome(vendSel) });
@@ -860,12 +869,22 @@
       const meses = [...new Set(source.map((v) => toMonthKey(v.created_at)).filter(Boolean))].sort().reverse();
       if (!meses.includes(currMonth)) meses.unshift(currMonth);
       periodoLbl = state.vendasPeriod === 'all' ? 'Geral' : cap(formatMonthLabel(state.vendasPeriod));
-      filtros = `<div class="v2-toolbar"><div class="v2-pills">
+      // gestor/franqueado vendo a unidade: escolhe o vendedor
+      let vendSel = '';
+      if (canUseDashVendedorFilter()) {
+        ensureAdminVendasFiltersState();
+        const cur = String(state.adminVendasFilters.vendedor_email || 'all');
+        const emails = getDashboardVendedorOptions([source]);
+        if (cur !== 'all' && !emails.includes(cur)) emails.unshift(cur);
+        const opts = emails.map((e) => ({ e, n: vendNome(e) })).sort((a, b) => a.n.localeCompare(b.n, 'pt-BR'));
+        vendSel = `<select class="v2-select ${cur !== 'all' ? 'on' : ''}" onchange="setAdminVendasFilter('vendedor_email', this.value)"><option value="all">Todos os vendedores</option>${opts.map((o) => `<option value="${esc(o.e)}" ${cur === o.e ? 'selected' : ''}>${esc(o.n)}</option>`).join('')}</select>`;
+      }
+      filtros = `<div class="v2-toolbar">${vendSel}<div class="v2-pills">
           <button class="${state.vendasPeriod === 'all' ? 'on' : ''}" onclick="setVendasPeriod('all')">Geral</button>
           ${meses.map((m) => `<button class="${state.vendasPeriod === m ? 'on' : ''}" onclick="setVendasPeriod('${m}')">${cap(formatMonthLabel(m))}${m === currMonth ? ' ·' : ''}</button>`).join('')}
         </div><div class="v2-grow"></div><button class="v2-btn2 hide-m" onclick="exportVendasXLSX()">${ic('download')}XLSX</button></div>`;
     }
-    setPageMeta('comercial:vendas', state.isAdmin ? 'Vendas' : 'Minhas vendas', `${sum.qtd} venda${sum.qtd === 1 ? '' : 's'} · ${periodoLbl}`);
+    setPageMeta('comercial:vendas', state.isAdmin || canUseDashVendedorFilter() ? 'Vendas' : 'Minhas vendas', `${sum.qtd} venda${sum.qtd === 1 ? '' : 's'} · ${periodoLbl}`);
 
     const kpi = (label, value, icon, color, sub, hero) => `<div class="v2-card v2-kpi ${hero ? 'hero' : ''}" style="cursor:default"><div class="h"><span>${label}</span><div class="ic" style="background:${color}1F;color:${color}">${ic(icon)}</div></div><div class="v">${value}</div><div class="foot"><span>${sub}</span></div></div>`;
     const kwpTotal = vendas.reduce((a, v) => a + (Number(v.kit_power) || 0), 0);

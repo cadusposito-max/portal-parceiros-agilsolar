@@ -350,9 +350,16 @@ function applyRegularVendasFilters(rows) {
   const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   if (!state.vendasPeriod) state.vendasPeriod = currentMonth;
 
-  const filtered = state.vendasPeriod === 'all'
+  let filtered = state.vendasPeriod === 'all'
     ? allRows
     : allRows.filter((item) => toMonthKey(item?.created_at) === state.vendasPeriod);
+
+  // gestor/franqueado na visão "Minha unidade": filtro por vendedor
+  // (mesmo campo do admin, state.adminVendasFilters.vendedor_email)
+  const vend = String(state.adminVendasFilters?.vendedor_email || 'all').toLowerCase();
+  if (vend !== 'all' && typeof canUseDashVendedorFilter === 'function' && canUseDashVendedorFilter()) {
+    filtered = filtered.filter((item) => String(item?.vendedor_email || '').toLowerCase() === vend);
+  }
 
   return sortSalesRows(filtered, 'recent');
 }

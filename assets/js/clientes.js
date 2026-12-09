@@ -69,7 +69,16 @@ function getDefaultAdminClientesFilters() {
     cidade: 'all',
     mes: 'all',
     preset: 'all',
+    origem: 'all',
   };
+}
+
+// Origem do cliente agrupada para o filtro: os tokens legados que significam
+// "não informado" (comercial, crm, proposta, vazio) caem todos na mesma chave.
+function clienteOrigemChave(client) {
+  const v = String(client?.origem || '').trim().toLowerCase();
+  if (!v) return CLIENT_ORIGEM_VAZIA;
+  return clientOrigemLabel(v) === 'NÃO INFORMADO' ? CLIENT_ORIGEM_VAZIA : v;
 }
 
 function ensureAdminClientesFiltersState() {
@@ -150,7 +159,14 @@ function getAdminClienteFilterOptions(rows) {
 
   const franquias = getAdminScopeFranquiaOptions(list);
 
-  return { vendedores, meses, cidades, franquias };
+  // origens presentes na base, com a contagem; "não informado" vai por último
+  const contOrigem = {};
+  list.forEach((item) => { const k = clienteOrigemChave(item); contOrigem[k] = (contOrigem[k] || 0) + 1; });
+  const origens = Object.keys(contOrigem)
+    .map((v) => ({ v, l: clientOrigemLabel(v), n: contOrigem[v] }))
+    .sort((a, b) => (a.v === CLIENT_ORIGEM_VAZIA) - (b.v === CLIENT_ORIGEM_VAZIA) || a.l.localeCompare(b.l, 'pt-BR'));
+
+  return { vendedores, meses, cidades, franquias, origens };
 }
 
 function getScopedSalesForAdminClientes() {
@@ -232,8 +248,30 @@ function applyAdminClientesFilters(rows) {
     filtered = filtered.filter((item) => toMonthKey(item?.created_at) === filters.mes);
   }
 
+  if (filters.origem && filters.origem !== 'all') {
+    filtered = filtered.filter((item) => clienteOrigemChave(item) === filters.origem);
+  }
+
   filtered = applyAdminClientePreset(filtered, filters.preset, getScopedSalesForAdminClientes());
   return filtered;
+}
+
+// Filtros extras (vendedor, mês, cidade, origem, cadastro) para quem não é
+// admin: gestor/franqueado, vendedor e parceiro. Usam o mesmo objeto do admin
+// (state.adminClientesFilters); busca e etapa continuam em state.searchTerm e
+// state.clienteFilter. Vendedor só vale para quem enxerga a unidade.
+function applyClientesFiltrosExtras(rows) {
+  ensureAdminClientesFiltersState();
+  const f = state.adminClientesFilters;
+  let filtered = rows;
+  if (f.vendedor_email && f.vendedor_email !== 'all' && typeof canUseDashVendedorFilter === 'function' && canUseDashVendedorFilter()) {
+    const seller = String(f.vendedor_email).toLowerCase();
+    filtered = filtered.filter((item) => String(item?.vendedor_email || '').toLowerCase() === seller);
+  }
+  if (f.cidade && f.cidade !== 'all') filtered = filtered.filter((item) => String(item?.cidade || '').trim() === String(f.cidade));
+  if (f.mes && f.mes !== 'all') filtered = filtered.filter((item) => toMonthKey(item?.created_at) === f.mes);
+  if (f.origem && f.origem !== 'all') filtered = filtered.filter((item) => clienteOrigemChave(item) === f.origem);
+  return applyAdminClientePreset(filtered, f.preset, getScopedSalesForAdminClientes());
 }
 
 function applyRegularClientesFilters(rows) {
@@ -252,6 +290,8 @@ function applyRegularClientesFilters(rows) {
   if (state.clienteFilter && state.clienteFilter !== 'TODOS') {
     filtered = filtered.filter((item) => normalizeClientStatus(item?.status) === state.clienteFilter);
   }
+
+  filtered = applyClientesFiltrosExtras(filtered);
 
   if (state.clienteSort === 'alpha') {
     filtered.sort((a, b) => String(a?.nome || '').localeCompare(String(b?.nome || '')));
@@ -819,9 +859,13 @@ function funilActiveFilterCount() {
     if (f.cidade && f.cidade !== 'all') n++;
     if (f.mes && f.mes !== 'all') n++;
     if (f.preset && f.preset !== 'all') n++;
+    if (f.origem && f.origem !== 'all') n++;
     return n;
   }
-  return (state.clienteFilter && state.clienteFilter !== 'TODOS') ? 1 : 0;
+  ensureAdminClientesFiltersState();
+  const f = state.adminClientesFilters;
+  return ['cidade', 'mes', 'preset', 'origem'].filter((k) => f[k] && f[k] !== 'all').length
+    + ((state.clienteFilter && state.clienteFilter !== 'TODOS') ? 1 : 0);
 }
 
 const _funilRegularSearchDebounced = debounce((value) => {
@@ -848,6 +892,9 @@ function funilLimparFiltros() {
     renderContent();
     return;
   }
+  // vendedor fica (tem campo visível no funil)
+  ensureAdminClientesFiltersState();
+  state.adminClientesFilters = { ...getDefaultAdminClientesFilters(), vendedor_email: state.adminClientesFilters.vendedor_email };
   state.clienteFilter = 'TODOS';
   state.searchTerm = '';
   renderContent();
@@ -965,6 +1012,7 @@ function setAdminClientesViewMode(mode) {
 function resetAdminClientesFilters() {
   state.adminClientesFilters = getDefaultAdminClientesFilters();
   state.searchTerm = '';
+  if (!state.isAdmin) state.clienteFilter = 'TODOS';
   persistAdminPreferences();
   renderContent();
 }
@@ -1020,6 +1068,7 @@ function exportClientesXLSX() {
     { key: 'status', header: 'Status' },
     { key: 'franquia', header: 'Franquia' },
     { key: 'vendedor_email', header: 'Vendedor' },
+    { key: 'origem', header: 'Origem' },
     { key: 'created_at', header: 'Cadastrado em' },
   ];
 
@@ -1030,6 +1079,7 @@ function exportClientesXLSX() {
     status: normalizeClientStatus(item?.status),
     franquia: getFranquiaNameById(item?.franquia_id),
     vendedor_email: item?.vendedor_email || '',
+    origem: clientOrigemLabel(item?.origem),
     created_at: formatDate(item?.created_at),
   }));
 
