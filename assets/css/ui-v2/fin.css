@@ -353,3 +353,71 @@ html[data-ui="v2"] .v2s .vfin-om-n small { font-size: 11.5px; color: var(--v2-gr
   html[data-ui="v2"] .v2s .vfin-om-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   html[data-ui="v2"] .v2s #vfin-rec-origem { order: 5; width: 100%; }
 }
+
+/* ==========================================================================
+   Extrato do título + cartões de A receber no celular — 10/12/2026
+   ========================================================================== */
+html[data-ui="v2"] .vfin-ex { border: 1px solid var(--v2-line); border-radius: 14px; overflow: hidden; }
+html[data-ui="v2"] .vfin-ex-l { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--v2-line); font-size: 13px; font-weight: 600; color: var(--v2-ink); }
+html[data-ui="v2"] .vfin-ex-l:first-child { border-top: 0; }
+html[data-ui="v2"] .vfin-ex-l.cab { background: var(--v2-soft); }
+html[data-ui="v2"] .vfin-ex-l .d { font-size: 12px; color: var(--v2-gray); font-variant-numeric: tabular-nums; }
+html[data-ui="v2"] .vfin-ex-l .o { min-width: 0; overflow-wrap: anywhere; }
+html[data-ui="v2"] .vfin-ex-l .o small { display: block; font-size: 11.5px; font-weight: 600; color: var(--v2-gray); margin-top: 1px; }
+html[data-ui="v2"] .vfin-ex-l > b { font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+html[data-ui="v2"] .vfin-ex-l > b.g { color: #12764E; }
+html[data-ui="v2"][data-theme="dark"] .vfin-ex-l > b.g { color: #4FD49A; }
+html[data-ui="v2"] .vfin-ex-l.des > b { color: var(--v2-orange-text); }
+html[data-ui="v2"] .vfin-ex-l.vz { grid-template-columns: 1fr; color: var(--v2-gray); }
+html[data-ui="v2"] .vfin-ex-mais { width: 100%; border: 0; border-top: 1px solid var(--v2-line); background: none; padding: 8px 14px; font: inherit; font-size: 12.5px; font-weight: 700; color: var(--v2-blue-text); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; }
+html[data-ui="v2"] .vfin-ex-mais svg { width: 15px; height: 15px; }
+/* no Receber: botão que mostra/esconde */
+html[data-ui="v2"] #vfin-dlg .vfin-rx-ext { display: flex; flex-direction: column; gap: 8px; margin-top: -6px; flex: 0 1 auto; min-height: 0; }
+html[data-ui="v2"] #vfin-dlg .vfin-rx-ext .vfin-ex { max-height: 28dvh; overflow-y: auto; overscroll-behavior: contain; }
+html[data-ui="v2"] #vfin-dlg .vfin-rx:has(.vfin-rx-ext) .vfin-rx-corpo { min-height: 150px; }
+html[data-ui="v2"] #vfin-dlg .vfin-ex-tg { display: flex; align-items: center; gap: 8px; border: 0; background: none; padding: 2px 2px; font: inherit; font-size: 13px; font-weight: 700; color: var(--v2-ink-2); cursor: pointer; }
+html[data-ui="v2"] #vfin-dlg .vfin-ex-tg svg { width: 16px; height: 16px; }
+html[data-ui="v2"] #vfin-dlg .vfin-ex-tg span { flex: 1; text-align: left; }
+html[data-ui="v2"] #vfin-dlg .vfin-ex-tg em { font-style: normal; font-size: 12px; color: var(--v2-gray); display: inline-flex; align-items: center; gap: 3px; }
+/* janela do extrato */
+html[data-ui="v2"] #vfin-dlg .card.vfin-exw { width: min(520px, 100%); max-height: calc(100dvh - 32px); display: flex; flex-direction: column; gap: 14px; }
+html[data-ui="v2"] #vfin-dlg .vfin-ex-rola { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+html[data-ui="v2"] #vfin-dlg .vfin-ex-nums { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+html[data-ui="v2"] #vfin-dlg .vfin-ex-nums > div { background: var(--v2-soft); border-radius: 12px; padding: 10px 14px; }
+html[data-ui="v2"] #vfin-dlg .vfin-ex-nums span { display: block; font-size: 12px; font-weight: 700; color: var(--v2-gray); }
+html[data-ui="v2"] #vfin-dlg .vfin-ex-nums b { font-size: 18px; font-weight: 800; color: var(--v2-ink); }
+html[data-ui="v2"] #vfin-dlg .vfin-ex-nums b.g { color: #12764E; }
+html[data-ui="v2"][data-theme="dark"] #vfin-dlg .vfin-ex-nums b.g { color: #4FD49A; }
+html[data-ui="v2"] #vfin-dlg .vfin-exw .vfin-dlg-acts .v2-btnp, html[data-ui="v2"] #vfin-dlg .vfin-exw .vfin-dlg-acts .v2-btn2 { width: auto; }
+
+@media (max-width: 760px) {
+  html[data-ui="v2"] #vfin-dlg:has(.vfin-exw) { place-items: end center; padding: 0; }
+  html[data-ui="v2"] #vfin-dlg .card.vfin-exw { width: 100%; max-height: calc(100dvh - 24px); border-radius: 24px 24px 0 0; padding: 20px 16px calc(16px + env(safe-area-inset-bottom)); }
+  html[data-ui="v2"] #vfin-dlg .vfin-exw .vfin-dlg-acts > * { flex: 1; justify-content: center; }
+  html[data-ui="v2"] .vfin-ex-l { grid-template-columns: 62px minmax(0, 1fr) auto; padding: 10px 12px; gap: 8px; }
+
+  /* A receber: um cartão por título. Nome inteiro, valor em aberto, o que entrou, situação e botões embaixo */
+  html[data-ui="v2"] .v2s .vfin-rec-tab td:last-child { display: none; }
+  html[data-ui="v2"] .v2s .vfin-rec-tab td:first-child { padding: 14px 4px; vertical-align: top; }
+  html[data-ui="v2"] .v2s .vfin-rec-tab .v2-who { align-items: flex-start; }
+  html[data-ui="v2"] .v2s .vfin-rec-tab .v2-nmrow { align-items: flex-start; }
+  html[data-ui="v2"] .v2s .v2-lista .vfin-rec-tab .v2-nm { white-space: normal; line-height: 1.3; overflow: visible; text-overflow: clip; }
+  html[data-ui="v2"] .v2s .vfin-rec-tab .v2-mval { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
+  html[data-ui="v2"] .v2s .vfin-rec-tab .v2-mval small { font-size: 11px; font-weight: 600; color: var(--v2-gray); }
+  html[data-ui="v2"] .v2s .vfin-rec-tab .vfin-kit { max-width: none; margin-top: 2px; }
+  html[data-ui="v2"] .v2s .vfin-mc { margin-top: 10px; }
+  html[data-ui="v2"] .v2s .vfin-mc .vfin-prog { min-width: 0; }
+  html[data-ui="v2"] .v2s .vfin-mc .vfin-prog .t { height: 6px; background: var(--v2-soft); }
+  html[data-ui="v2"] .v2s .vfin-mc-rec-txt { margin-top: 6px; font-size: 12.5px; font-weight: 600; color: var(--v2-ink-2); }
+  html[data-ui="v2"] .v2s .vfin-mc-rec-txt b { color: #12764E; font-weight: 800; }
+  html[data-ui="v2"][data-theme="dark"] .v2s .vfin-mc-rec-txt b { color: #4FD49A; }
+  html[data-ui="v2"] .v2s .vfin-mc .vfin-formas { max-width: none; }
+  html[data-ui="v2"] .v2s .vfin-mc .vfin-formas em:not(.des) { background: var(--v2-soft); }
+  html[data-ui="v2"] .v2s .vfin-mc-st { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  html[data-ui="v2"] .v2s .vfin-mc-acts { display: flex; gap: 6px; margin-top: 10px; }
+  html[data-ui="v2"] .v2s .vfin-mc-acts .vfin-mc-rec { flex: 1; justify-content: center; height: 40px; }
+  html[data-ui="v2"] .v2s .vfin-mc-acts .vfin-mc-ext { height: 40px; padding: 0 12px; width: auto; flex: none; }
+  html[data-ui="v2"] .v2s .vfin-mc-acts .v2-sq { width: 40px; height: 40px; flex: none; }
+  html[data-ui="v2"] .v2s .vfin-mc-acts:not(:has(.vfin-mc-rec)) .vfin-mc-ext { flex: 1; justify-content: center; }
+  html[data-ui="v2"] .v2s .vfin-mc-ext em { font-style: normal; font-size: 11px; font-weight: 800; background: var(--v2-soft); border-radius: 99px; padding: 1px 7px; margin-left: 2px; }
+}

@@ -63,6 +63,8 @@
     if (d <= 7) return `<small class="vfin-q o">em ${plural(d, 'dia', 'dias')}</small>`;
     return `<small class="vfin-q">em ${d} dias</small>`;
   }
+  // "há 171 dias" pro selo de vencido do cartão do celular
+  const quandoTxt = (t) => { const d = diasAte(t.venc_iso); return d != null && d < 0 ? `há ${plural(-d, 'dia', 'dias')}` : ''; };
   // "Venda · KIT ..." → "KIT ..."; o documento só aparece se não for o mesmo texto
   // como o cliente pagou: um selinho por recebimento (+ desconto, se teve)
   function formasRec(t) {
@@ -80,6 +82,64 @@
     const d = String(t.desc_raw || '').replace(/^(Venda|O&M) · /, '').trim();
     const doc = String(t.doc_raw || '').trim();
     return [d || '—', doc && doc !== d ? doc : ''].filter(Boolean).join(' · ');
+  }
+
+  // ---- extrato do título (10/12/2026): valor, cada recebimento com o saldo que ficou, desconto e saldo final ----
+  // o desconto abate fin_titulos.valor, então o valor original = valor + desconto
+  const dataCurta = (iso) => { const [a, m, d] = String(iso || '').split('-'); return d && m ? `${d}/${m}/${a.slice(2)}` : '—'; };
+  function extratoLinhas(t, limite) {
+    const bx = Array.isArray(t.baixas) ? t.baixas : [];
+    const des = Number(t.desconto) || 0;
+    const original = r2((Number(t.valor) || 0) + des);
+    let saldo = original;
+    const itens = bx.map((b) => {
+      saldo = r2(saldo - (Number(b.valor) || 0));
+      const sub = `<small>saldo ${brl(Math.max(0, saldo))}</small>${b.por ? `<small>lançado por ${esc(b.por)}</small>` : ''}`;
+      return `<div class="vfin-ex-l"><span class="d">${dataCurta(b.data)}</span><span class="o">${esc(b.meio || 'Sem forma')}${sub}</span><b class="g">− ${brl(b.valor)}</b></div>`;
+    });
+    if (des) {
+      saldo = r2(saldo - des);
+      itens.push(`<div class="vfin-ex-l des"><span class="d">—</span><span class="o">Desconto${t.desconto_motivo ? `<small>${esc(t.desconto_motivo)}</small>` : ''}<small>saldo ${brl(Math.max(0, saldo))}</small></span><b>− ${brl(des)}</b></div>`);
+    }
+    // com limite, mostra só os últimos e um botão pra ver o resto
+    const escondidos = limite && itens.length > limite ? itens.length - limite : 0;
+    const vis = escondidos ? itens.slice(-limite) : itens;
+    const topo = `<div class="vfin-ex-l cab"><span class="d">${t.emi_iso ? dataCurta(t.emi_iso) : '—'}</span><span class="o">Valor do título</span><b>${brl(original)}</b></div>`;
+    const mais = escondidos ? `<button class="vfin-ex-mais" onclick="uiV2Fin.rxExtratoTudo()">${ic('chevrons-up')}${escondidos === 1 ? 'Ver o recebimento anterior' : `Ver os ${escondidos} recebimentos anteriores`}</button>` : '';
+    const vazio = itens.length ? '' : '<div class="vfin-ex-l vz">Nenhum recebimento ainda.</div>';
+    const fim = `<div class="vfin-ex-l cab"><span class="d"></span><span class="o"><b>${t.st === 'pago' ? 'Quitado' : 'Saldo em aberto'}</b></span><b>${brl(Math.max(0, Number(t.saldo) || 0))}</b></div>`;
+    return `<div class="vfin-ex">${topo}${mais}${vis.join('')}${vazio}${fim}</div>`;
+  }
+  const qtdRec = (t) => (Array.isArray(t.baixas) ? t.baixas.length : 0);
+  // o que o botão Receber faz: título parcelado recebe a próxima parcela
+  function acaoReceber(t) {
+    const plano = t.st !== 'pago' ? planoDoTitulo(t.id, t.cli) : null;
+    const prox = plano && plano.prox;
+    return { prox, js: prox ? `uiV2Fin.parcReceber('${esc(prox.id)}')` : `finTitBaixar('${esc(t.id)}')` };
+  }
+  // janela só de leitura: o extrato inteiro + Receber (em aberto) ou Editar (quitado)
+  function extratoTitulo(id) {
+    const t = REC.rows.find((x) => x.id === id); if (!t) return;
+    fecharMenu();
+    const pago = Number(t.pago) || 0, aberto = Math.max(0, Number(t.saldo) || 0);
+    const a = acaoReceber(t);
+    const acts = t.st === 'pago'
+      ? `<button class="v2-btn2" onclick="uiV2Fin.fecharDlg(); finTitEdit('${esc(t.id)}')">${ic('pencil')}Editar título</button>`
+      : `<button class="v2-btnp vfin-receber" onclick="uiV2Fin.fecharDlg(); ${a.js}">${ic('check')}${a.prox ? `Receber a ${ordinal(a.prox.numero)} parcela` : `Receber ${brl(aberto)}`}</button>`;
+    abrirDlg(`
+      <header><div><small>Extrato</small><h3>${esc(t.cli)}</h3><span>${ehOM(t) ? chipOM() : ''}${esc(descricao(t))}</span></div><button class="v2-sq" title="Fechar" onclick="uiV2Fin.fecharDlg()">${ic('x')}</button></header>
+      <div class="vfin-ex-nums"><div><span>Recebido</span><b class="g">${brl(pago)}</b></div><div><span>${t.st === 'pago' ? 'Situação' : 'Em aberto'}</span><b>${t.st === 'pago' ? 'Quitado' : brl(aberto)}</b></div></div>
+      <div class="vfin-ex-rola">${extratoLinhas(t)}</div>
+      <div class="vfin-dlg-acts">${acts}</div>`);
+    const card = document.querySelector('#vfin-dlg .card'); if (card) card.classList.add('vfin-exw');
+  }
+  // linha da lista: no celular o toque abre o extrato; no computador, título em aberto abre o Receber
+  const ehCelular = () => window.matchMedia('(max-width: 760px)').matches;
+  function recLinha(id) {
+    const t = REC.rows.find((x) => x.id === id); if (!t) return;
+    if (t.st === 'pago' || ehCelular()) { extratoTitulo(id); return; }
+    const a = acaoReceber(t);
+    if (a.prox) parcReceber(a.prox.id); else window.finTitBaixar(t.id);
   }
 
   async function renderReceber(container) {
@@ -175,15 +235,28 @@
       // título parcelado: receber = receber a próxima parcela (a baixa no título sai junto)
       const plano = t.st !== 'pago' ? planoDoTitulo(t.id, t.cli) : null;
       const prox = plano && plano.prox;
-      const receber = prox ? `uiV2Fin.parcReceber('${esc(prox.id)}')` : `finTitBaixar('${id}')`;
+      const receber = acaoReceber(t).js;
+      const nRec = qtdRec(t) + (Number(t.desconto) ? 1 : 0);
+      const btExt = `<button class="v2-btn2 vfin-mc-ext" onclick="event.stopPropagation(); uiV2Fin.extratoTitulo('${id}')">${ic('receipt')}Extrato${nRec ? `<em>${nRec}</em>` : ''}</button>`;
+      // celular: cartão com o que já entrou, a situação e os botões embaixo (a coluna de ações some)
+      const mAcoes = t.st === 'pago'
+        ? `${btExt}<button class="v2-sq" title="Editar título" onclick="event.stopPropagation(); finTitEdit('${id}')">${ic('pencil')}</button><button class="v2-sq vfin-apagar" title="Apagar título (duplicado)" onclick="event.stopPropagation(); finTitExcluir('${id}')">${ic('trash-2')}</button>`
+        : `<button class="v2-btnp vfin-receber vfin-mc-rec" onclick="event.stopPropagation(); ${receber}">${ic('check')}${prox ? `Receber ${ordinal(prox.numero)} parcela` : 'Receber'}</button>${btExt}<button class="v2-sq" title="Mais ações" onclick="event.stopPropagation(); uiV2Fin.menu(this, '${id}')">${ic('ellipsis')}</button>`;
+      const mCard = `<div class="show-m vfin-mc">
+          <div class="vfin-prog"><div class="t"><i style="width:${pct}%"></i></div></div>
+          <div class="vfin-mc-rec-txt">${pago ? `<b>${brl(pago)}</b> de ${brl(valor)} recebido` : `Nada recebido de ${brl(valor)}`}</div>
+          ${formasRec(t)}
+          <div class="vfin-mc-st"><span class="v2-chip dot ${s[1]}">${g === 'vencido' ? `Vencido ${quandoTxt(t)}` : s[0]}</span><span class="v2-minfo" style="color:var(--v2-gray)">${ic('calendar')}${dataBR(t.venc_iso)}</span></div>
+          <div class="vfin-mc-acts">${mAcoes}</div>
+        </div>`;
       const acts = t.st === 'pago'
         ? `<button class="v2-sq" title="Editar título" onclick="event.stopPropagation(); finTitEdit('${id}')">${ic('pencil')}</button>
            <button class="v2-sq vfin-apagar" title="Apagar título (duplicado)" onclick="event.stopPropagation(); finTitExcluir('${id}')">${ic('trash-2')}</button>`
         : `<button class="v2-btnp vfin-receber" title="${prox ? `Receber a ${ordinal(prox.numero)} parcela` : 'Receber'}" onclick="event.stopPropagation(); ${receber}">${ic('check')}<span class="hide-m">Receber</span></button>
            <button class="v2-sq" title="Mais ações" onclick="event.stopPropagation(); uiV2Fin.menu(this, '${id}')">${ic('ellipsis')}</button>`;
       const parcChip = plano ? `<small class="vfin-parc-chip" title="Parcelado em ${plano.n}×">${ic('calendar-range')}Parcelado · ${plano.pagas} de ${plano.n} pagas${prox ? ` · próxima ${dataBR(prox.venc)}` : ''}</small>` : '';
-      return `<tr onclick="${t.st === 'pago' ? `finTitEdit('${id}')` : receber}">
-        <td><div class="v2-who">${avatar(t.cli)}<div style="min-width:0"><span class="v2-nmrow"><span class="v2-nm">${esc(t.cli)}</span><b class="v2-mval">${curto(t.st === 'pago' ? valor : t.saldo)}</b></span><small class="vfin-kit">${ehOM(t) ? chipOM() : ''}${esc(descricao(t))}</small>${parcChip}<span class="show-m v2-mline"><span class="v2-chip dot ${s[1]}">${s[0]}</span><span class="v2-minfo" style="color:var(--v2-gray)">${ic('calendar')}${dataBR(t.venc_iso)}</span></span></div></div></td>
+      return `<tr onclick="uiV2Fin.recLinha('${id}')">
+        <td><div class="v2-who">${avatar(t.cli)}<div style="min-width:0"><span class="v2-nmrow"><span class="v2-nm">${esc(t.cli)}</span><b class="v2-mval">${brl(t.st === 'pago' ? valor : t.saldo)}<small>${t.st === 'pago' ? 'recebido' : 'em aberto'}</small></b></span><small class="vfin-kit">${ehOM(t) ? chipOM() : ''}${esc(descricao(t))}</small>${parcChip}${mCard}</div></div></td>
         <td class="hide-m"><b class="vfin-d">${dataBR(t.venc_iso)}</b>${quando(t)}</td>
         <td class="hide-m" style="font-weight:800">${brl(valor)}</td>
         <td class="hide-m"><div class="vfin-prog"><div class="t"><i style="width:${pct}%"></i></div><small>${pago ? brl(pago) + ' recebido' : 'nada recebido'}</small>${formasRec(t)}</div></td>
@@ -196,7 +269,7 @@
       : 'Nenhum título ainda. Eles aparecem sozinhos quando uma venda é registrada.';
     body.innerHTML = `
       <div class="v2-pills">${pill('Todos', 'todos')}${pill('Vencidos', 'vencido')}${pill('Vencem esta semana', 'semana')}${pill('A vencer', 'avencer')}${pill('Recebidos', 'pago')}</div>
-      ${lista.length ? `<div class="v2-card v2-lista" style="padding:14px 16px"><div class="v2-tscroll"><table class="v2-table">
+      ${lista.length ? `<div class="v2-card v2-lista" style="padding:14px 16px"><div class="v2-tscroll"><table class="v2-table vfin-rec-tab">
         <thead><tr><th>Cliente e kit</th><th class="hide-m">Vencimento</th><th class="hide-m">Valor</th><th class="hide-m">Recebido</th><th class="hide-m">Situação</th><th></th></tr></thead>
         <tbody>${linhas}</tbody></table></div></div>
         <div class="v2-fim"><div class="m"><span>${ic('circle-check')}Fim da lista · <b>${plural(lista.length, 'título', 'títulos')}</b> · ${brl(lista.reduce((s, t) => s + (t.st === 'pago' ? 0 : Number(t.saldo) || 0), 0))} em aberto</span></div></div>`
@@ -220,7 +293,7 @@
     const parcelado = !!planoDoTitulo(id);
     // parcelamento é amarrado à venda: título de O&M recebe direto (parcial/bipartido no Receber)
     const om = ehOM(REC.rows.find((t) => t.id === id));
-    m.innerHTML = (parcelado ? op('calendar-range', 'Ver parcelas', 'uiV2Fin.parcVerDoTitulo') : om ? '' : op('calendar-range', 'Parcelar o saldo', 'uiV2Fin.parcNovoDoTitulo'))
+    m.innerHTML = op('receipt', 'Ver extrato', 'uiV2Fin.extratoTitulo') + (parcelado ? op('calendar-range', 'Ver parcelas', 'uiV2Fin.parcVerDoTitulo') : om ? '' : op('calendar-range', 'Parcelar o saldo', 'uiV2Fin.parcNovoDoTitulo'))
       + op('calendar-clock', 'Mudar vencimento', 'finTitReneg') + op('pencil', 'Editar título', 'finTitEdit') + op('x', 'Cancelar título', 'finTitCancelar', 'r') + op('trash-2', 'Apagar título', 'finTitExcluir', 'r');
     document.body.appendChild(m);
     icons();
@@ -469,11 +542,22 @@
     card.innerHTML = `
       <header><div><small>Receber</small><h3>${esc(t.cli)}</h3><span>${esc(descricao(t))}</span></div><button class="v2-sq" title="Fechar" onclick="uiV2Fin.fecharDlg()">${ic('x')}</button></header>
       <div class="vfin-rx-saldo"><span>Saldo em aberto</span><b>${brl2(s)}</b></div>
+      ${rxExtratoHtml()}
       <div class="vfin-rx-modos" role="tablist">${Object.entries(MODOS_REC).map(([k, [i, n]]) => `<button role="tab" aria-selected="${k === m}" class="${k === m ? 'on' : ''}" onclick="uiV2Fin.rxModo('${k}')">${ic(i)}${n}</button>`).join('')}</div>
       <div class="vfin-rx-corpo"><div class="vfin-rx-expl">${MODOS_REC[m][2]}</div>${corpo}<div id="vfin-rx-st"></div></div>
       <div class="vfin-dlg-acts"><button class="v2-btn2" onclick="uiV2Fin.fecharDlg()">Cancelar</button><button class="v2-btnp vfin-receber" id="vfin-rx-ok" onclick="uiV2Fin.rxOk()">${ic('check')}<span>Confirmar recebimento</span></button></div>`;
     icons();
     pintarRxSt();
+  }
+  // extrato no Receber: aberto quando o título já tem recebimento; mostra os 3 últimos
+  function rxExtratoHtml() {
+    const t = RX.t, n = qtdRec(t) + (Number(t.desconto) ? 1 : 0);
+    if (!n) return '';
+    if (RX.ext == null) RX.ext = true;
+    return `<div class="vfin-rx-ext">
+        <button class="vfin-ex-tg" onclick="uiV2Fin.rxExtrato()" aria-expanded="${RX.ext}">${ic('receipt')}<span>Extrato · ${plural(n, 'lançamento', 'lançamentos')}</span><em>${RX.ext ? 'esconder' : 'mostrar'}${ic(RX.ext ? 'chevron-up' : 'chevron-down')}</em></button>
+        ${RX.ext ? extratoLinhas(t, RX.tudo ? 0 : 3) : ''}
+      </div>`;
   }
   // faixa de situação + botão (sem redesenhar os campos, pra não perder o foco)
   function rxConta() {
@@ -1427,6 +1511,10 @@
     // receber título (integral, bipartido, parcial, com desconto)
     receberTitulo: (t) => (v2on() ? (receberTitulo(t), true) : false),
     rxModo, rxParte, rxCampo, rxAdd, rxTirar, rxOk, rxFmt: (s) => fmt2(num2(s)),
+    extratoTitulo, recLinha,
+    rxExtrato() { if (!RX) return; RX.ext = !RX.ext; pintarRx(); },
+    // "ver os anteriores": no Receber redesenha com tudo; na janela do extrato já está tudo
+    rxExtratoTudo() { if (RX) { RX.tudo = true; pintarRx(); } },
     focoLimpar() { state.finFoco = null; renderContent(); },
     menu,
     fecharMenu,
