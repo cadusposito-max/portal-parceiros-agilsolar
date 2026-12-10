@@ -3,7 +3,7 @@
 // ------------------------------------------
 // Mesmo molde do Desempenho do O&M (om-crm.js): período (só Personalizado) +
 // vendedor no topo, números, tabela por vendedor (clique filtra) e cartões.
-// Feita para o chefe avaliar a equipe: leads, contatos, propostas, vistas,
+// Feita para o chefe avaliar a equipe: leads, propostas, clientes com proposta, vistas,
 // vendas, valor, kWp, conversão, ticket, tempo até a 1ª proposta, ciclo de
 // venda, perdas e motivo, meta do mês, carteira aberta, retornos e tarefas
 // atrasadas, última atividade, origem dos leads.
@@ -124,7 +124,7 @@
       return n ? s / n : null;
     };
     const T = {
-      leads: soma('leads'), conv: soma('leads_convertidos'), contatos: soma('contatos'), propostas: soma('propostas'), cliProp: soma('clientes_proposta'), vistas: soma('vistas'),
+      leads: soma('leads'), conv: soma('leads_convertidos'), propostas: soma('propostas'), cliProp: soma('clientes_proposta'), vistas: soma('vistas'),
       vendas: soma('vendas'), valor: soma('valor'), kwp: soma('kwp'), perdidos: soma('perdidos'), abertos: soma('abertos'),
       ret: soma('retornos_atrasados'), semProx: soma('sem_proximo'), tarefas: soma('tarefas_atrasadas'),
       ciclo: media('ciclo_dias', 'vendas'), p1: media('primeira_prop_dias', 'leads'),
@@ -141,7 +141,7 @@
       ${kpi('Leads recebidos', T.leads, 'user-plus', '#808284', T.leads ? `${T.conv} já viraram venda (${pct(T.conv, T.leads)})` : 'nenhum lead no período')}
     </div>`;
     const kpis2 = `<div class="v2-kpis">
-      ${kpi('Contatos registrados', T.contatos, 'message-square-text', '#008FD4', 'só o registrado na ficha · conversa fora da plataforma não conta')}
+      ${kpi('Clientes com proposta', T.cliProp, 'users', '#008FD4', 'clientes diferentes que receberam proposta no período')}
       ${kpi('Até a 1ª proposta', dias(T.p1), 'timer', '#808284', 'do cadastro do lead à 1ª proposta')}
       ${kpi('Ciclo de venda', dias(T.ciclo), 'hourglass', '#808284', 'do cadastro do lead até a venda')}
       ${kpi('Perdidos', T.perdidos, 'archive-x', '#D14343', 'clientes marcados como perdidos')}
@@ -165,7 +165,6 @@
     const linhas = (sel ? [sel] : V).map((l) => `<tr class="${r === l.email ? 'omc-sel' : ''}" onclick="crmDesempenho.resp('${r === l.email ? '' : esc(l.email)}')">
         <td><div class="v2-who"><i class="v2-ini round">${esc(ini(l.nome))}</i><div class="crd-nm">${esc(l.nome)}${unid(l)}</div></div></td>
         <td class="num">${l.leads}</td>
-        <td class="num">${l.contatos}</td>
         <td class="num">${l.propostas}</td>
         <td class="num hide-m">${l.vistas}</td>
         <td class="num">${l.vendas}</td>
@@ -189,7 +188,6 @@
       ${V.length ? `<div class="v2-tscroll"><table class="v2-table omc-tab crd-tab"><thead><tr>
         <th>Vendedor</th>
         ${th('Leads', 'Clientes cadastrados no período')}
-        ${th('Contatos', 'WhatsApp, ligação e visita registrados na ficha')}
         ${th('Propostas', 'Propostas feitas no período')}
         ${th('Vistas', 'Propostas do período que o cliente abriu', 'num hide-m')}
         ${th('Vendas', 'Vendas registradas no período')}
