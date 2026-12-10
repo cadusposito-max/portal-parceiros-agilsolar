@@ -574,7 +574,7 @@ function docFontesDoCliente(client) {
   }));
   const propostas = (state.propostas || []).filter(doCliente).sort(recente).map((p) => ({
     id: 'proposta:' + p.id,
-    label: `Proposta ${data(p.created_at)} · ${p.kit_nome || 'personalizada'}${valor(p.custom_total_price || p.kit_price)}`,
+    label: `Proposta ${data(p.created_at)} · ${p.kit_nome || 'personalizada'}${valor((Number(p.custom_total_price || p.kit_price) || 0) + (Number(p.adicionais_total) || 0))}`,
     venda: null,
     proposta: p,
   }));

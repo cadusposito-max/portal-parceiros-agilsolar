@@ -296,6 +296,7 @@ async function checkAuth() {
       if (typeof omRefreshAccess === 'function') await omRefreshAccess();
       if (typeof finRefreshAccess === 'function') await finRefreshAccess();
       if (typeof conteudoRefreshAccess === 'function') await conteudoRefreshAccess();
+      if (typeof mobRefreshAccess === 'function') await mobRefreshAccess();
       if (typeof visRefreshAccess === 'function') await visRefreshAccess();
       if (typeof engRefreshAccess === 'function') await engRefreshAccess();
       if (typeof franqRefreshAccess === 'function') await franqRefreshAccess();
@@ -690,6 +691,7 @@ async function _finishLogin(user, email) {
   // Financeiro so aparecia apos um refresh.
   if (typeof finRefreshAccess === 'function') await finRefreshAccess();
   if (typeof conteudoRefreshAccess === 'function') await conteudoRefreshAccess();
+  if (typeof mobRefreshAccess === 'function') await mobRefreshAccess();
   if (typeof visRefreshAccess === 'function') await visRefreshAccess();
   if (typeof engRefreshAccess === 'function') await engRefreshAccess();
   if (typeof franqRefreshAccess === 'function') await franqRefreshAccess();

@@ -815,6 +815,18 @@ async function conteudoRefreshAccess() {
   docsRefreshPendentes();
 }
 
+// Mobilidade elétrica (carregador veicular e scooter/bike como adicionais da proposta solar):
+// chave user_accounts.mob_enabled no cadastro (Admin → editar usuário). Admin sempre.
+async function mobRefreshAccess() {
+  if (state.isAdmin) { state.canMob = true; return; }
+  try {
+    const { data, error } = await supabaseClient.rpc('mobilidade_pode');
+    state.canMob = !error && data === true;
+  } catch (_) {
+    state.canMob = false;
+  }
+}
+
 // Documentação (docs.js): mora no ambiente Arquivos desde 13/11 (antes era o ícone de livro no topo).
 // Vê quem tem docs_enabled no cadastro; admin sempre; técnico não.
 function podeDocs() {
@@ -1620,7 +1632,8 @@ function propostaStatus(p) {
 function propostaPreco(p) {
   const isPersonalizada = p.proposal_mode === 'PERSONALIZADA' || p.proposal_mode === 'EQUIPAMENTOS';
   const valor = isPersonalizada ? (p.custom_total_price || p.kit_price) : p.kit_price;
-  return Number(valor || 0);
+  // + adicionais de mobilidade elétrica (carregador, scooter): o valor é o da proposta inteira
+  return Number(valor || 0) + (Number(p.adicionais_total) || 0);
 }
 
 function propostaPotencia(p) {

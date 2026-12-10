@@ -243,6 +243,7 @@ function pbEmbedSetup(client) {
   if (!client) return;
   const mesmoCliente = state.pbActiveClient && state.pbActiveClient.id === client.id;
   state.pbActiveClient = client;
+  if (typeof mobClienteSetup === 'function') mobClienteSetup(client); // adicionais de mobilidade zeram por cliente
   if (mesmoCliente) return;
 
   state.pbCategory     = 'kitsInversor';
@@ -763,6 +764,7 @@ async function _pbCarregarEquipamentos() {
     .from('componentes')
     .select('id, tipo, nome, marca, unidade, potencia_wp, preco_unitario')
     .eq('ativo', true)
+    .in('tipo', ['modulo', 'inversor', 'bateria']) // carregador/veículo entram como adicionais (mobilidade.js)
     .order('tipo').order('nome');
   if (error) { _pbCatEquipErro = true; console.error('[proposta-builder] catálogo de equipamentos', error); return []; }
   _pbCatEquipErro = false;
@@ -1550,6 +1552,8 @@ async function copyProposalLink(kit, event) {
       }
     }
     const seller = await resolveEffectiveSellerForClient(client);
+    // Adicionais de mobilidade elétrica: o banco recalcula o preço (tg_propostas_adicionais).
+    const adicionais = typeof mobPayloadProposta === 'function' ? mobPayloadProposta() : null;
 
     const { data, error } = await supabaseClient.from('propostas').insert([{
       vendedor_email:    seller.vendedor_email,
@@ -1576,6 +1580,7 @@ async function copyProposalLink(kit, event) {
       ...(kit._hibridoDados ? { hibrido: kit._hibridoDados } : {}),
       // telhado escolhido no catálogo completo: o banco recalcula o preço com essa estrutura
       ...(kit._estrutura_id && !kit._cotacaoId ? { estrutura_id: kit._estrutura_id } : {}),
+      ...(adicionais ? { adicionais } : {}),
       franquia_id:       _pbFranquiaDoCliente(client)
     }]).select();
 
@@ -1610,7 +1615,8 @@ async function copyProposalLink(kit, event) {
 
   } catch (err) {
     console.error('Erro na geração da proposta personalizada:', err);
-    showToast('Erro ao gerar a proposta. Tente novamente.');
+    // recusa dos adicionais (sem a chave, item que saiu do catálogo): mostra o motivo do banco
+    showToast(err && /adicional|mobilidade/i.test(err.message || '') ? err.message : 'Erro ao gerar a proposta. Tente novamente.');
     btnCopiar.innerHTML = originalText;
     lucide.createIcons();
   }
@@ -1808,7 +1814,8 @@ function openFechaVenda(clientId) {
     const st = typeof propostaStatus === 'function' ? propostaStatus(p) : '';
     return {
       id: 'p:' + p.id, curto: _fvNomeCurto(nome),
-      kit: { nome: p.kit_nome, preco: personalizada ? (p.custom_total_price || p.kit_price) : p.kit_price, power: p.kit_power || p.custom_system_power_kwp, brand: p.kit_brand, proposta_id: p.id },
+      // valor da venda = proposta inteira (kit + adicionais de mobilidade elétrica)
+      kit: { nome: p.kit_nome, preco: (Number(personalizada ? (p.custom_total_price || p.kit_price) : p.kit_price) || 0) + (Number(p.adicionais_total) || 0), power: p.kit_power || p.custom_system_power_kwp, brand: p.kit_brand, proposta_id: p.id },
       data: p.created_at, st, vistas: Number(p.vista_count) || 0,
     };
   });

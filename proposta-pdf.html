@@ -26,7 +26,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="assets/js/config.js?v=20260714-catalogo"></script>
 <script src="assets/js/geracao-chart.js?v=20261111-black-tema"></script>
-<script src="assets/js/proposta-calc.js?v=20261126-tarifa"></script>
+<script src="assets/js/proposta-calc.js?v=20261210-mobilidade"></script>
 <style>
 /* ============================================================
    PROPOSTA ÁGIL SOLAR — PDF PARA IMPRIMIR (A4 DEITADO, 10 FOLHAS)
@@ -217,6 +217,17 @@ p{margin:0}
 .itens4 .bola .ic{width:5.5mm;height:5.5mm}
 .itens4 b{display:block;color:var(--tinta)}
 .base-eq .marcas{height:30mm;width:auto;max-width:100%;display:block}
+/* ---------- Mobilidade elétrica (adicionais: só "Incluso", sem valor por item) ---------- */
+.mob-pdf{display:grid;grid-template-columns:repeat(2,1fr);gap:5mm;margin-top:2mm}
+.mob-pdf .it{display:flex;align-items:center;gap:5mm;border:1px solid var(--linha);border-radius:5mm;padding:5mm 6mm;background:#fff}
+.mob-pdf .bola{width:16mm;height:16mm;border-radius:50%;background:var(--laranja-claro,#FFF3DC);color:var(--laranja-txt,#B86E00);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.mob-pdf .bola .ic{width:8mm;height:8mm}
+.mob-pdf .tx{flex:1;min-width:0}
+.mob-pdf .tx b{display:block;color:var(--tinta);font-size:11pt;line-height:1.25}
+.mob-pdf .tx span{display:block;font-size:8.6pt;color:var(--suave,#5b6472);margin-top:1mm;line-height:1.4}
+.mob-pdf .inc{background:var(--azul-claro);color:var(--azul-txt,#006a9e);font-weight:800;font-size:7.5pt;letter-spacing:.12em;text-transform:uppercase;border-radius:99px;padding:1.3mm 3.2mm;flex-shrink:0}
+.mob-sol{display:flex;align-items:center;gap:4mm;margin-top:7mm;background:var(--azul);color:#fff;border-radius:5mm;padding:6mm 8mm;font-size:11pt;font-weight:700;line-height:1.4}
+.mob-sol .ic{width:9mm;height:9mm;color:var(--laranja);flex-shrink:0}
 
 /* ---------- 7. Retorno ---------- */
 .graf7{position:relative;width:100%;margin:auto 0}
@@ -648,8 +659,10 @@ body.is-capturing *{box-shadow:none!important}
       garantiaPlacas: Number(p.franquia_garantia_paineis_anos) || 25,
       garantiaInversor: Number(p.franquia_garantia_inversor_anos) || 10,
       kwp: num.potencia,
-      preco: num.preco,
-      precoDe: precoDe,
+      preco: num.preco,           // só o sistema solar: retorno, TIR e gráfico de 25 anos
+      precoTotal: num.precoTotal, // investimento da proposta (kit + adicionais de mobilidade)
+      precoDe: precoDe ? precoDe + num.adicionais : null,
+      adicionais: Array.isArray(p.adicionais) ? p.adicionais.filter(function (i) { return Number(i.qtd) > 0; }) : [],
       temGeracao: temGeracao,
       fonteCidade: mensal.fonte === 'cidade',
       geracao: num.geracao,
@@ -711,6 +724,9 @@ body.is-capturing *{box-shadow:none!important}
     ventilador: '<circle cx="12" cy="12" r="2"/><path d="M12 10c0-4 1-7 4-7 2 0 2.5 3 0 5M14 12c4 0 7 1 7 4 0 2-3 2.5-5 0M12 14c0 4-1 7-4 7-2 0-2.5-3 0-5M10 12c-4 0-7-1-7-4 0-2 3-2.5 5 0"/>',
     lua: '<path d="M21 13A9 9 0 1111 3a7 7 0 0010 10z"/>',
     insta: '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".6"/>',
+    plug: '<path d="M9 2v6M15 2v6M6 8h12v3a6 6 0 01-12 0V8zM12 17v5"/>',
+    scooter: '<circle cx="5.5" cy="17.5" r="2.5"/><circle cx="18.5" cy="17.5" r="2.5"/><path d="M8 17.5h7l3-10h2.5M15.5 7.5H13"/>',
+    bike: '<circle cx="5.5" cy="16.5" r="3.5"/><circle cx="18.5" cy="16.5" r="3.5"/><path d="M5.5 16.5l4-7h6l3 7M9.5 9.5l3 7M14 6h2.5"/>',
     ar: '<rect x="2" y="5" width="20" height="8" rx="2"/><path d="M6 10h12M8 16v3M12 16v4M16 16v3"/>',
   };
   function ic(k) {
@@ -816,7 +832,7 @@ body.is-capturing *{box-shadow:none!important}
   function montarPaginas() {
     var nomeCli = esc(D.cliente), primeiro = esc(D.primeiro), cidade = esc(D.cidade);
     var mod = D.modulo, inv = D.inversor, H = D.hib;
-    var parcelas = propostaParcelasCartao(D.preco, D.cartaoTaxas);
+    var parcelas = propostaParcelasCartao(D.precoTotal, D.cartaoTaxas);
     var parcela = function (n) { return parcelas[n - 1].parcela; };
     var paginas = [];
 
@@ -849,7 +865,7 @@ body.is-capturing *{box-shadow:none!important}
       + (!H ? '' : H.bat ? '<div><span class="num">' + brl(H.nominal, 1) + '<small>kWh</small></span><span class="k">bateria</span></div>' : '<div><span class="num">Pronto<small></small></span><span class="k">para bateria</span></div>');
     var faixaRes = '<div class="faixa-res"><div><div class="rot">Seu sistema</div><div class="mini4">' + mini + '</div></div>'
       + '<div><div class="rot">Investimento' + (D.precoDe ? '<span class="de">De R$ ' + brl(D.precoDe) + '</span>' : '') + '</div>'
-      + '<div class="preco">' + din(D.preco) + '</div>'
+      + '<div class="preco">' + din(D.precoTotal) + '</div>'
       + '<div class="ou">ou <b>18× de R$ ' + brl(parcela(18)) + '</b> · financiamento em 84 meses</div></div>'
       + '<div><div class="qr-p"><div class="box" data-qr="' + esc(D.linkProposta) + '"></div><div><b>Proposta online</b>aponte a câmera do celular</div></div></div></div>';
     if (D.temGeracao) {
@@ -949,6 +965,29 @@ body.is-capturing *{box-shadow:none!important}
       + '<div><div class="bola">' + ic('celular') + '</div><b>Aplicativo</b>da geração no celular</div>'
       + '</div></div><div><div class="sub-tit">Trabalhamos com as melhores marcas</div><img class="marcas" src="' + IMG + 'marcas.png" alt="Astronergy, Znshine Solar, Jinko Solar, Hoymiles, Chint, Solis, Sofar, Ronma, Huawei"></div></div>');
 
+    // Mobilidade elétrica: adicionais da proposta (carregador, scooter/bike), cada um
+    // "Incluso" e sem valor: o investimento da proposta já é o total.
+    if (D.adicionais.length) {
+      var cartaoMob = function (icone, titulo, sub) {
+        return '<div class="it"><div class="bola">' + ic(icone) + '</div><div class="tx"><b>' + esc(titulo) + '</b>' + (sub ? '<span>' + esc(sub) + '</span>' : '') + '</div><span class="inc">Incluso</span></div>';
+      };
+      var mobHtml = '';
+      D.adicionais.forEach(function (i) {
+        var q = Number(i.qtd) || 1;
+        var icone = i.tipo === 'carregador' ? 'plug' : /bicicleta/i.test(i.nome || '') ? 'bike' : 'scooter';
+        mobHtml += cartaoMob(icone, q + '× ' + (i.nome || ''), i.descricao || '');
+        if (i.instalacao) mobHtml += cartaoMob('ferramenta', q + '× Instalação do carregador', 'Circuito dedicado do quadro ao carregador, com proteção e testes, pela nossa equipe técnica');
+      });
+      var temCar = D.adicionais.some(function (i) { return i.tipo === 'carregador'; });
+      var temVei = D.adicionais.some(function (i) { return i.tipo === 'veiculo'; });
+      var fraseSol = temCar && temVei ? 'Carro e veículos elétricos rodando com a energia do seu próprio telhado.'
+        : temCar ? 'Recarregue o carro em casa com a energia do seu próprio telhado.'
+        : 'Seu veículo elétrico anda com a energia do sol.';
+      folha(cab('Mobilidade elétrica', 'Incluído na sua proposta', 'Itens que acompanham o seu sistema solar. O investimento desta proposta já inclui todos eles.')
+        + '<div class="mob-pdf">' + mobHtml + '</div>'
+        + '<div class="mob-sol">' + ic('sol') + '<span>' + fraseSol + '</span></div>');
+    }
+
     // Avisa o que normalmente fica fora do backup, sem citar o que o vendedor pôs nele.
     function foraBackup(cargas) {
       var tem = function (re) { return cargas.some(function (c) { return re.test(c.nome); }); };
@@ -1026,12 +1065,12 @@ body.is-capturing *{box-shadow:none!important}
       D.notaComercial ? '<b>Observação:</b> ' + esc(D.notaComercial) : '',
     ].filter(Boolean);
     // quanto o à vista sai mais barato que o cartão em 18× (taxas da própria proposta)
-    var economiaCartao = parcela(18) * 18 - D.preco;
+    var economiaCartao = parcela(18) * 18 - D.precoTotal;
     folha(cab('Investimento', 'Escolha como prefere pagar', 'Todas as condições valem para o mesmo sistema e o mesmo serviço completo.')
       + '<div class="pagto"><div class="vista' + (D.precoDe ? ' com-desc' : '') + '"><span class="tag">Melhor condição</span><h3>À vista</h3><div class="como">no Pix ou transferência bancária</div>'
       + (D.precoDe ? '<div class="de">De R$ ' + brl(D.precoDe) + '</div>' : '')
-      + '<div class="preco">' + din(D.preco) + '</div>'
-      + (D.precoDe ? '<span class="desc">Você economiza R$ ' + brl(D.precoDe - D.preco) + '</span>' : '')
+      + '<div class="preco">' + din(D.precoTotal) + '</div>'
+      + (D.precoDe ? '<span class="desc">Você economiza R$ ' + brl(D.precoDe - D.precoTotal) + '</span>' : '')
       + (D.temGeracao ? '<ul><li>' + ic('relogio') + '<span>Investimento pago em <b>' + esc(D.payback) + '</b></span></li><li>' + ic('moeda') + '<span><b>R$ ' + brl(D.economiaMensal) + '</b> a menos na conta todo mês</span></li><li>' + ic('grafico') + '<span><b>R$ ' + int(D.economia25) + '</b> de economia em 25 anos</span></li></ul>' : '')
       + (economiaCartao > 0 ? '<div class="vs-cartao">' + ic('cartao') + '<div><span class="num">R$ ' + brl(economiaCartao) + '</span><p>a menos do que pagando no cartão em 18×</p></div></div>' : '')
       + '</div>'

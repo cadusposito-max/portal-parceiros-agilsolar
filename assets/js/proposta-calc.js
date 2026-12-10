@@ -72,7 +72,10 @@ function calcularNumerosProposta(p) {
 
   return {
     personalizada:  custom,
-    preco:          preco,
+    preco:          preco,          // sistema solar: payback, economia e retorno usam só ele
+    // adicionais de mobilidade elétrica (carregador, scooter): somam no investimento, não no retorno
+    adicionais:     Number(p.adicionais_total) || 0,
+    precoTotal:     preco + (Number(p.adicionais_total) || 0),
     potencia:       potencia,
     nome:           custom ? (p.kit_nome || 'Proposta Personalizada') : (p.kit_nome || ''),
     marca:          custom ? '' : (p.kit_brand || ''),

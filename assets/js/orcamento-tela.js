@@ -340,7 +340,8 @@ function orcamentoAtualizarResumo() {
     texto = pendencia || `${String(draft.descricao || '').trim() || _pbNomeSugerido(_pbPotenciaEfetiva(draft, tot))} · ${formatCurrency(tot.total)}`;
   } else if (kit) {
     const dist = typeof pbKitDistribuidoraNome === 'function' ? pbKitDistribuidoraNome(kit) : '';
-    texto = `${kit.name}${dist ? ' · ' + dist : ''} · ${formatCurrency(kit.price)}`;
+    const adic = typeof mobTotalOrcamento === 'function' ? mobTotalOrcamento() : 0;
+    texto = `${kit.name}${dist ? ' · ' + dist : ''} · ${formatCurrency(kit.price)}${adic > 0 ? ` + adicionais ${formatCurrency(adic)}` : ''}`;
   }
   const label = document.getElementById('orcamento-selecao-label');
   const resumo = document.getElementById('orcamento-selecao');
@@ -474,8 +475,11 @@ function _orcamentoLadoHTML(r, kit) {
     if (camp) html += `<div class="orc-camp-val"><i data-lucide="calendar-clock"></i><span>${escapeHTML(Campanhas.validadeTexto(camp))}</span></div>`;
   }
 
+  // Adicionais de mobilidade elétrica (mobilidade.js): só com kit escolhido e com a chave.
+  if (kit && typeof mobLadoHTML === 'function') html += mobLadoHTML();
+  const adic = kit && typeof mobTotalOrcamento === 'function' ? mobTotalOrcamento() : 0;
   html += `<button type="button" id="orcamento-lado-gerar" class="btn btn-primary orc-gerar" onclick="orcamentoGerar(event)" ${kit && !_orcamentoGerando ? '' : 'disabled'}>
-    ${_orcamentoGerando ? '<i data-lucide="loader-2" class="animate-spin"></i> Gerando...' : `<i data-lucide="file-text"></i> Gerar proposta${kit ? ' · ' + formatCurrency(kit.price) : ''}`}</button>`;
+    ${_orcamentoGerando ? '<i data-lucide="loader-2" class="animate-spin"></i> Gerando...' : `<i data-lucide="file-text"></i> Gerar proposta${kit ? ' · ' + formatCurrency((Number(kit.price) || 0) + adic) : ''}`}</button>`;
   if (kit) html += _orcamentoAjusteHTML(kit, r);
   return html;
 }

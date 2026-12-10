@@ -1166,7 +1166,7 @@ function crmPropostaCampanha(propostaId) {
 
 function crmPropostaCartaoHTML(p, client) {
   const isPersonalizada = p.proposal_mode === 'PERSONALIZADA' || p.proposal_mode === 'EQUIPAMENTOS';
-  const preco = isPersonalizada ? (p.custom_total_price || p.kit_price) : p.kit_price;
+  const preco = (Number(isPersonalizada ? (p.custom_total_price || p.kit_price) : p.kit_price) || 0) + (Number(p.adicionais_total) || 0);
   // Ciclo de vida (GERADA→ENVIADA→VISTA→ACEITA) — helpers do app.js.
   const st = (typeof propostaStatus === 'function') ? propostaStatus(p) : 'GERADA';
   const tipo = crmPropostaTipo(p);

@@ -732,7 +732,7 @@ async function fetchAdminUsuarios() {
     supabaseClient.rpc('admin_list_users_chat'),
     supabaseClient.from('user_accounts').select('user_id').eq('franqueado', true),
     // chaves do Marketing e da Documentação (ver admin_set_user_conteudo_access)
-    supabaseClient.from('user_accounts').select('user_id, mkt_enabled, docs_enabled'),
+    supabaseClient.from('user_accounts').select('user_id, mkt_enabled, docs_enabled, mob_enabled'),
   ]);
   if (error) throw error;
   // franqueado = gestor com a marca user_accounts.franqueado
@@ -743,6 +743,7 @@ async function fetchAdminUsuarios() {
     franqueado: franqueados.has(u.user_id),
     mkt_enabled: chaves.get(u.user_id)?.mkt_enabled === true,
     docs_enabled: chaves.get(u.user_id)?.docs_enabled === true,
+    mob_enabled: chaves.get(u.user_id)?.mob_enabled === true,
   }));
 }
 
@@ -1014,6 +1015,7 @@ async function openAdminUsuarioForm(userId) {
   const defaultFinEnabled = current?.fin_enabled === true;
   const defaultMktEnabled = current?.mkt_enabled === true;
   const defaultDocsEnabled = current?.docs_enabled === true;
+  const defaultMobEnabled = current?.mob_enabled === true;
   const defaultGestorId = current?.gestor_user_id || '';
 
   // Visual próprio (aum-*, em ui-v2/admin.css). As chaves são div role="switch" com o
@@ -1092,6 +1094,7 @@ async function openAdminUsuarioForm(userId) {
           ${_aumSw('au-fin-enabled', 'wallet', 'Financeiro', 'Vê o ambiente Financeiro.', defaultFinEnabled, ' aum-parc')}
           ${_aumSw('au-mkt-enabled', 'megaphone', 'Marketing', 'Artes e campanhas.', defaultMktEnabled)}
           ${_aumSw('au-docs-enabled', 'folder-open', 'Arquivos', 'Documentações e treinamentos.', defaultDocsEnabled)}
+          ${_aumSw('au-mob-enabled', 'plug-zap', 'Mobilidade elétrica', 'Carregador veicular e scooter/bike como adicionais da proposta solar.', defaultMobEnabled)}
         </div>
         <p class="aum-note"><i data-lucide="shield-check"></i><span>Admin vê todos os ambientes, com ou sem essas chaves.</span></p>
       </section>
@@ -1111,6 +1114,8 @@ async function openAdminUsuarioForm(userId) {
     const mktEnabled = document.getElementById('au-mkt-enabled').checked;
     const docsEnabled = document.getElementById('au-docs-enabled').checked;
     const setConteudo = (uid) => supabaseClient.rpc('admin_set_user_conteudo_access', { p_user_id: uid, p_mkt: mktEnabled, p_docs: docsEnabled });
+    const mobEnabled = document.getElementById('au-mob-enabled').checked;
+    const setMob = (uid) => supabaseClient.rpc('admin_set_user_mobilidade', { p_user_id: uid, p_enabled: mobEnabled });
     const gestorUserId = roleValue === 'vendedor'
       ? (document.getElementById('au-gestor-user-id')?.value || null)
       : null;
@@ -1155,6 +1160,9 @@ async function openAdminUsuarioForm(userId) {
 
       const { error: ctError } = await setConteudo(userId);
       if (ctError) { showToast('ERRO MARKETING/DOCUMENTACAO: ' + ctError.message); return; }
+
+      const { error: mobError } = await setMob(userId);
+      if (mobError) { showToast('ERRO MOBILIDADE ELETRICA: ' + mobError.message); return; }
 
       closeAdminModal();
       showToast('USUARIO ATUALIZADO');
@@ -1216,6 +1224,7 @@ async function openAdminUsuarioForm(userId) {
           p_enabled: finEnabled,
         });
         const { error: ctError } = await setConteudo(newUserId);
+        const { error: mobError } = await setMob(newUserId);
         closeAdminModal();
         if (ctError) {
           showToast('USUARIO CRIADO, MAS MARKETING/DOCUMENTACAO NAO FOI CONFIGURADO: ' + ctError.message);
@@ -1223,6 +1232,8 @@ async function openAdminUsuarioForm(userId) {
           showToast('USUARIO CRIADO, MAS O&M NAO FOI CONFIGURADO: ' + omError.message);
         } else if (finError) {
           showToast('USUARIO CRIADO, MAS FINANCEIRO NAO FOI CONFIGURADO: ' + finError.message);
+        } else if (mobError) {
+          showToast('USUARIO CRIADO, MAS MOBILIDADE ELETRICA NAO FOI CONFIGURADA: ' + mobError.message);
         } else {
           showToast('USUARIO CRIADO COM SUCESSO');
         }

@@ -97,12 +97,32 @@
       fixaAntiga: !!(linhas.eletrica_fixa && num(linhas.eletrica_fixa.v) > 0),
     };
     if (state.isAdmin && !cc.custos) carregarCustos();
+    carregarMob(alvo);
     // Potência dos inversores vem do cadastro de equipamentos (catálogo das distribuidoras).
     if (typeof carregarCatalogoDistribuidoras === 'function' && !(typeof _catalogoDistrib !== 'undefined' && _catalogoDistrib && _catalogoDistrib.carregado)) {
       carregarCatalogoDistribuidoras().then(() => { if (!cc) return; if (cc.sim.kitId) aplicarKit(cc.sim.kitId); pintar(); }).catch(() => {});
     }
     if (!simAnterior) escolherKitPadrao();
     pintar();
+  }
+
+  // Mobilidade elétrica (10/12): instalação do carregador veicular, valor fixo por unidade.
+  // Cartão próprio, salvo à parte (set_mobilidade_config). Só quem tem a chave Mobilidade.
+  const podeMob = () => Boolean(state.isAdmin || state.canMob);
+  async function carregarMob(fid) {
+    if (!podeMob()) return;
+    const { data, error } = await supabaseClient.rpc('get_mobilidade_config', { p_franquia: fid });
+    if (error || !cc || cc.fid !== fid) return;
+    cc.mob = { instalacao: num(data && data.instalacao_carregador) };
+    pintar();
+  }
+  function mobHTML() {
+    if (!podeMob() || !cc.mob) return '';
+    return `<section class="cc-card">
+      <div class="cc-tt"><span><i data-lucide="plug-zap"></i>Mobilidade elétrica</span></div>
+      <div class="cc-linha"><div class="cc-l1"><span class="cc-rot">Instalação do carregador veicular</span></div><div class="cc-l2"><label class="cc-val"><span>R$</span><input id="cc-mob-inst" type="number" min="0" step="0.01" value="${cc.mob.instalacao}" aria-label="Instalação do carregador veicular"></label><span class="cc-hint">por carregador · soma no adicional quando marcado "Com instalação"</span></div></div>
+      <button type="button" class="cc-btn2" onclick="CentroCustoTela.salvarMob()">Salvar instalação</button>
+    </section>`;
   }
 
   // Custos dos kits: só o admin lê (produtos_custo).
@@ -253,6 +273,7 @@
             <div class="cc-linha"><div class="cc-l1"><span class="cc-rot">Margem alvo</span></div><div class="cc-l2"><label class="cc-val"><span>%</span><input type="number" min="0" max="99" step="0.5" value="${cc.malvo}" aria-label="Margem alvo" oninput="CentroCustoTela.margem('malvo', this.value)"></label><span class="cc-hint">da venda · é a margem do preço por custos</span></div></div>
             <div class="cc-linha"><div class="cc-l1"><span class="cc-rot">Margem mínima</span></div><div class="cc-l2"><label class="cc-val"><span>%</span><input type="number" min="0" max="99" step="0.5" value="${cc.mmin}" aria-label="Margem mínima" oninput="CentroCustoTela.margem('mmin', this.value)"></label><span class="cc-hint">da venda · abaixo disso a proposta avisa</span></div></div>
           </section>
+          ${mobHTML()}
         </div>
         <aside class="cc-card cc-sim">
           <div class="cc-tt"><span><i data-lucide="receipt"></i>Simulação</span></div>
@@ -395,6 +416,14 @@
       trocar('eletrica', calc().linha('brl', r.eletricaModulo, 'modulo', { ate: r.eletricaAte, ate_valor: r.eletricaAteValor }));
       marcarSujo(true); pintar();
       toast('Estimativa preenchida. Confira a simulação e salve.');
+    },
+    async salvarMob() {
+      const inp = document.getElementById('cc-mob-inst'); if (!inp || !cc) return;
+      const v = Math.max(0, parseFloat(inp.value) || 0);
+      const { error } = await supabaseClient.rpc('set_mobilidade_config', { p_franquia: cc.fid, p_instalacao: v });
+      if (error) { console.error('[centro de custo] mobilidade', error); toast('Erro ao salvar: ' + (error.message || 'tente novamente')); return; }
+      cc.mob = { instalacao: v };
+      toast('Instalação do carregador salva: ' + v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
     },
     margem(campo, v) { cc[campo] = Math.max(0, parseFloat(v) || 0); mudou(); },
     kit(id) { if (id) aplicarKit(id); else cc.sim.kitId = ''; pintar(); },

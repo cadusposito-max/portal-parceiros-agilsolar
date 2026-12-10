@@ -380,6 +380,20 @@
         </div>
     </div>
 
+    <!-- MOBILIDADE ELÉTRICA: adicionais da proposta (carregador, scooter). Sem valor por item:
+         o investimento acima já é o total. proposta.js renderAdicionais. -->
+    <div id="adicionais-section" class="hidden card overflow-hidden">
+        <div class="h-2 bg-azul"></div>
+        <div class="p-6 md:p-8">
+            <div class="inline-block bg-azul-claro text-azul-txt px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-widest mb-3">Incluído na sua proposta</div>
+            <h3 class="text-xl md:text-2xl font-extrabold text-tinta mb-2">Mobilidade elétrica</h3>
+            <div id="adicionais-lista"></div>
+            <div id="adicionais-sol" class="hidden mt-4 bg-laranja-claro text-laranja-txt rounded-2xl p-4 flex items-start gap-3 text-sm font-bold">
+                <i data-lucide="sun" class="w-5 h-5 shrink-0"></i><span id="adicionais-sol-txt"></span>
+            </div>
+        </div>
+    </div>
+
     <!-- GERAÇÃO MÊS A MÊS -->
     <div id="generation-section" class="hidden card p-6">
         <div class="flex items-center gap-3 mb-2">
@@ -584,8 +598,8 @@
 <script src="/assets/js/analytics.js?v=20260713-auditoria"></script>
 <script src="/assets/js/utils.js?v=20261013-link"></script>
 <script src="/assets/js/geracao-chart.js?v=20261111-black-tema"></script>
-<script src="/assets/js/proposta-calc.js?v=20261126-tarifa"></script>
-<script src="/assets/js/proposta.js?v=20261201-feirao"></script>
+<script src="/assets/js/proposta-calc.js?v=20261210-mobilidade"></script>
+<script src="/assets/js/proposta.js?v=20261210-mobilidade"></script>
 <script>
 // Claro/escuro: fica salvo na aba (como no link atual).
 function iconeTema() {

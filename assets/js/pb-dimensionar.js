@@ -77,6 +77,7 @@ function pbDimMount() {
         ${PBD_MESES.map((m, i) => `<label class="pbd-mes"><span>${m}</span><input class="pbd-input" type="number" inputmode="numeric" min="0" step="1" placeholder="kWh" data-pbd-mes="${i}"></label>`).join('')}
       </div>
     </div>
+    <div id="pbd-veic" class="mob-veic-box"></div>
     <p id="pbd-regra" class="pbd-hint"></p>
   `;
 
@@ -131,12 +132,14 @@ function pbDimSync() {
 
 // ---------- cálculo ----------
 
+// Veículo elétrico (mobilidade.js): os kWh da recarga somam à média da conta.
 function _pbdConsumo() {
-  if (_pbd.modo === 'media') return { media: Math.max(0, _pbdNum(_pbd.media)), meses: null, preenchidos: 0 };
+  const veiculos = typeof mobVeiculosKwh === 'function' ? mobVeiculosKwh() : 0;
+  if (_pbd.modo === 'media') return { media: Math.max(0, _pbdNum(_pbd.media)) + veiculos, meses: null, preenchidos: 0, veiculos };
   const meses = _pbd.meses.map((v) => (String(v).trim() === '' ? null : Math.max(0, _pbdNum(v))));
   const validos = meses.filter((v) => v != null && v > 0);
-  const media = validos.length ? validos.reduce((a, b) => a + b, 0) / validos.length : 0;
-  return { media, meses, preenchidos: validos.length };
+  const media = (validos.length ? validos.reduce((a, b) => a + b, 0) / validos.length : 0) + veiculos;
+  return { media, meses, preenchidos: validos.length, veiculos };
 }
 
 // Consumo médio (kWh/mês) do cliente em atendimento, para gravar na proposta
@@ -201,6 +204,7 @@ function pbDimRender() {
   });
   const mediaEl = document.getElementById('pbd-media');
   if (mediaEl && mediaEl.value !== String(_pbd.media)) mediaEl.value = _pbd.media;
+  if (typeof mobVeicRender === 'function') mobVeicRender();
   _pbdRegraTexto();
 }
 
@@ -208,9 +212,9 @@ function pbDimRender() {
 function _pbdRegraTexto() {
   const el = document.getElementById('pbd-regra');
   if (!el || !_pbd) return;
-  const media = _pbdConsumo().media;
+  const { media, veiculos } = _pbdConsumo();
   el.textContent = media > 0
-    ? `O sistema é dimensionado pra gerar a média de ${_pbdInt(media)} kWh/mês.`
+    ? `O sistema é dimensionado pra gerar a média de ${_pbdInt(media)} kWh/mês${veiculos > 0 ? ` (conta + ${_pbdInt(veiculos)} kWh da recarga)` : ''}.`
     : 'Opcional. Sem consumo, a lista mostra todos os kits; com consumo, aparece o recomendado e os kits perto dele.';
 }
 

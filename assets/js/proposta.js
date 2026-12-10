@@ -409,7 +409,7 @@ async function carregarProposta() {
     if (typeof captureEvent === 'function') {
       captureEvent('public_proposal_viewed', { source: 'public_page' });
     }
-    gerarOpcoesParcelamento(calcularNumerosProposta(data).preco, data.cartao_taxas);
+    gerarOpcoesParcelamento(calcularNumerosProposta(data).precoTotal, data.cartao_taxas);
   } catch (err) {
     showError();
   }
@@ -430,13 +430,47 @@ function renderGeracaoWeb() {
   el.innerHTML = renderGeracaoChartSVG(_geracaoMensalValores, { tema: black ? 'black' : isLight ? 'marca' : 'marca-escuro', compacto });
 }
 
+// Adicionais de mobilidade elétrica (carregador veicular, scooter/bike): cada item com
+// o selo "Incluso", SEM valor (pedido do dono: proposta não mostra preço por item).
+function renderAdicionais(data) {
+  const box = document.getElementById('adicionais-section');
+  const itens = Array.isArray(data.adicionais) ? data.adicionais.filter((i) => Number(i.qtd) > 0) : [];
+  if (!box || !itens.length) return;
+  const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const linha = (icone, titulo, sub) => `<div class="flex items-center gap-3 py-3 border-t border-linha">
+      <div class="ico" style="background:rgb(var(--laranja-claro));color:rgb(var(--laranja-txt))"><i data-lucide="${icone}" class="w-5 h-5"></i></div>
+      <div class="flex-1 min-w-0"><p class="text-tinta font-bold text-sm">${esc(titulo)}</p>${sub ? `<p class="text-suave text-xs mt-0.5">${esc(sub)}</p>` : ''}</div>
+      <span class="bg-azul-claro text-azul-txt px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-widest shrink-0">Incluso</span>
+    </div>`;
+  let html = '';
+  itens.forEach((i) => {
+    const q = Number(i.qtd) || 1;
+    html += linha(i.tipo === 'carregador' ? 'plug-zap' : 'bike', `${q}× ${i.nome || ''}`, i.descricao || '');
+    if (i.instalacao) html += linha('wrench', `${q}× Instalação do carregador`, 'Circuito dedicado do quadro ao carregador, com proteção e testes, pela nossa equipe técnica');
+  });
+  document.getElementById('adicionais-lista').innerHTML = html;
+  const temCarregador = itens.some((i) => i.tipo === 'carregador');
+  const veiculos = itens.filter((i) => i.tipo === 'veiculo');
+  const frases = [];
+  if (temCarregador) frases.push('Recarregue o carro em casa com a energia do seu próprio telhado.');
+  if (veiculos.length) frases.push(veiculos.length === 1 && Number(veiculos[0].qtd) === 1
+    ? 'Sua ' + (/bicicleta/i.test(veiculos[0].nome || '') ? 'bicicleta' : 'scooter') + ' elétrica anda com a energia do sol.'
+    : 'Seus veículos elétricos andam com a energia do sol.');
+  if (frases.length) {
+    document.getElementById('adicionais-sol-txt').textContent = frases.join(' ');
+    document.getElementById('adicionais-sol').classList.remove('hidden');
+  }
+  box.classList.remove('hidden');
+}
+
 function renderData(data) {
   const formatter    = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
   // Todos os números vêm do proposta-calc.js (o PDF usa o mesmo cálculo).
   const num              = calcularNumerosProposta(data);
   const isCustomMode     = num.personalizada;
-  const displayPrice     = num.preco;
+  // Investimento = proposta inteira (kit + adicionais); o retorno continua só sobre o kit.
+  const displayPrice     = num.precoTotal;
   const displayPower     = num.potencia;
   const displayName      = num.nome;
   const displayBrand     = num.marca;
@@ -483,14 +517,16 @@ function renderData(data) {
   if (isCustomMode) {
     if (listPriceEl) listPriceEl.classList.add('hidden');
   } else {
-    if (listPriceEl) listPriceEl.innerText = 'De: ' + formatter.format(data.kit_list_price || displayPrice);
+    if (listPriceEl) listPriceEl.innerText = 'De: ' + formatter.format(data.kit_list_price ? Number(data.kit_list_price) + num.adicionais : displayPrice);
   }
 
   const badgeDiscountEl = document.getElementById('badge-discount');
   if (badgeDiscountEl) {
-    const hasDiscount = !isCustomMode && data.kit_list_price && data.kit_list_price > displayPrice;
+    const hasDiscount = !isCustomMode && data.kit_list_price && Number(data.kit_list_price) > num.preco;
     if (hasDiscount) badgeDiscountEl.classList.remove('hidden');
   }
+
+  renderAdicionais(data);
 
   const priceParts = formatter.format(displayPrice).split(',');
   document.getElementById('kit-price').innerHTML = `
