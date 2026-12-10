@@ -81,7 +81,10 @@
     const noP = propRows.filter((p) => noPer(p.created_at)).length;
     setPageMeta('om:propostas', 'Propostas', perFiltra() ? `${plural(noP, 'proposta', 'propostas')} ${perRot()} · ${propRows.length} no total` : plural(propRows.length, 'proposta', 'propostas'));
     const f = state.omPropFilters;
-    const resp = [...new Set(propRows.map((p) => p.responsavel).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    // vendedor: o mesmo da Central, Funil e Desempenho (state.omResp)
+    const respSel = window.omCrm && window.omCrm.respSelectHTML
+      ? window.omCrm.respSelectHTML(propRows.map((p) => ({ id: p.responsavel_id, nome: p.responsavel })))
+      : '';
     const tipos = typeof OM_PROP_TIPOS_FILTRO !== 'undefined' ? OM_PROP_TIPOS_FILTRO : (typeof OM_PROP_TIPOS !== 'undefined' ? OM_PROP_TIPOS : []);
     const novo = `<button class="v2-btno hide-m" style="width:auto;height:44px" onclick="omOpenCreateProposta()">${ic('plus')}Nova proposta O&amp;M</button>`;
     if (!propRows.length) {
@@ -90,11 +93,11 @@
       return;
     }
     container.innerHTML = `
-      ${perBar(perFiltra() ? 'Escolha "Tudo" para ver todas as propostas' : '')}
+      ${perBar(perFiltra() ? 'Pela data em que a proposta foi feita' : '')}
       <div class="v2-toolbar">
         <label class="v2-sbox">${ic('search')}<input id="om-prop-search" type="text" value="${esc(f.search)}" oninput="uiV2Om.propSet('search', this.value)" placeholder="Buscar por nº, cliente ou serviço" autocomplete="off"></label>
         <select class="v2-select ${f.tipo !== 'Todos' ? 'on' : ''}" onchange="uiV2Om.propSet('tipo', this.value)" data-titulo="Serviço"><option value="Todos">Todos os serviços</option>${tipos.map((t) => `<option value="${esc(t)}" ${t === f.tipo ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
-        <select class="v2-select ${f.responsavel !== 'Todos' ? 'on' : ''}" onchange="uiV2Om.propSet('responsavel', this.value)" data-titulo="Responsável"><option value="Todos">Todos os responsáveis</option>${resp.map((r) => `<option value="${esc(r)}" ${r === f.responsavel ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>
+        ${respSel}
         <span class="v2om-limpar"></span>
         <div class="v2-grow"></div>
         ${novo}
@@ -111,7 +114,7 @@
     const f = state.omPropFilters;
     // contagem das etapas respeita busca/serviço/responsável (não o próprio status)
     const base = propRows.filter((p) => noPer(p.created_at) && (has('omPropTipoBate') ? omPropTipoBate(p.tipo_servico, f.tipo) : (f.tipo === 'Todos' || p.tipo_servico === f.tipo))
-      && (f.responsavel === 'Todos' || p.responsavel === f.responsavel)
+      && (!state.omResp || p.responsavel_id === state.omResp)
       && (!has('omPropMatchesSearch') || omPropMatchesSearch(p, f.search)));
     const lista = base.filter((p) => f.status === 'Todos' || p.statusLabel === f.status);
     const cnt = {};
@@ -119,7 +122,7 @@
     // as 4 etapas do caminho normal sempre; as outras só quando existem
     const etapas = Object.keys(PST).filter((s) => ['rascunho', 'enviada', 'visualizada', 'aprovada'].includes(s) || cnt[s] || f.status === PST[s][0]);
     const pill = (lbl, val, n) => `<button class="${f.status === val ? 'on' : ''}" onclick="uiV2Om.propSet('status','${val}')">${lbl}<em>${n}</em></button>`;
-    const ativos = [f.tipo !== 'Todos', f.responsavel !== 'Todos', f.status !== 'Todos', !!String(f.search || '').trim()].filter(Boolean).length;
+    const ativos = [f.tipo !== 'Todos', !!state.omResp, f.status !== 'Todos', !!String(f.search || '').trim()].filter(Boolean).length;
     const lim = container.querySelector('.v2om-limpar');
     if (lim) lim.innerHTML = ativos ? `<button class="v2-pill v2-fclear" onclick="uiV2Om.propLimpar()">${ic('filter-x')}Limpar · ${lista.length} de ${propRows.length}</button>` : '';
 
@@ -598,9 +601,17 @@
     },
     propLimpar() {
       state.omPropFilters = { status: 'Todos', tipo: 'Todos', responsavel: 'Todos', search: '' };
+      state.omResp = '';
       const box = document.getElementById('main-container');
       if (box && box.querySelector('.v2om-prop-body')) pintarPropostas(box);
       else if (has('renderContent')) renderContent();
+    },
+    // vendedor trocado (omRespSet): repinta a lista já carregada; false = não está na lista
+    propRepintar() {
+      const box = document.getElementById('main-container');
+      if (!box || !box.querySelector('.v2om-prop-body')) return false;
+      pintarPropostas(box);
+      return true;
     },
     busca,
     cliBusca,

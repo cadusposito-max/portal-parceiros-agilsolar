@@ -53,10 +53,11 @@
     const d = v instanceof Date ? v : new Date(v);
     return !isNaN(d) && d >= a && d < b;
   }
-  function barraHTML(nota) {
+  function barraHTML(nota, extra) {
     return `<div class="omc-per">
       <div class="v2-seg omc-perseg" role="group" aria-label="Período"><button class="${per.k === 'custom' ? 'on' : ''}" onclick="omPeriodo.set('${per.k === 'custom' ? 'tudo' : 'custom'}')" title="${per.k === 'custom' ? 'Tirar o filtro de datas' : 'Filtrar por datas'}">${ic('calendar-range')}<span>Personalizado</span></button></div>
       ${per.k === 'custom' ? `<div class="omc-datas"><input type="date" value="${esc(per.de)}" onchange="omPeriodo.data('de', this.value)" aria-label="De"><span>até</span><input type="date" value="${esc(per.ate)}" onchange="omPeriodo.data('ate', this.value)" aria-label="Até"><button class="omc-perlimpa" onclick="omPeriodo.set('tudo')" title="Tirar o filtro de datas" aria-label="Tirar o filtro de datas">${ic('x')}</button></div>` : ''}
+      ${extra || ''}
       ${nota ? `<span class="omc-pernota">${nota}</span>` : ''}
     </div>`;
   }
@@ -78,7 +79,15 @@
 
   // ==================== RESPONSÁVEL (filtro comum do Funil, Central e Desempenho) ====================
   const respAtual = () => state.omResp || '';
-  window.omRespSet = (v) => { state.omResp = v || ''; redesenhar(); };
+  // vendedor escolhido vale para Central, Propostas, Funil e Desempenho (fica até trocar)
+  window.omRespSet = (v) => {
+    state.omResp = v || '';
+    const box = document.getElementById('main-container');
+    // repinta com o que já tem na tela, sem buscar de novo
+    if (box && state.omActiveTab === 'desempenho' && desProps && box.querySelector('.omc-desemp')) return pintarDesempenho(box, desCont);
+    if (box && state.omActiveTab === 'propostas' && window.uiV2Om && window.uiV2Om.propRepintar && window.uiV2Om.propRepintar()) return;
+    redesenhar();
+  };
   function respSelectHTML(lista) {
     const cur = respAtual();
     if (lista.length < 2 && !cur) return ''; // vendedor só vê o dele: filtro não serve
@@ -118,10 +127,12 @@
     return supabaseClient.rpc('om_crm_responsaveis').then(({ data }) => (resps = data || []), () => (resps = []));
   }
   // lista do filtro: quem é responsável por algum cliente + quem a gestão pode escolher
-  function respsDoFunil() {
+  // extra: [{id, nome}] de quem aparece na tela (ex.: responsáveis das propostas)
+  function respsDoFunil(extra) {
     const m = new Map();
     (resps || []).forEach((r) => m.set(r.id, r.nome));
     (funil || []).forEach((c) => { if (c.responsavel_id && !m.has(c.responsavel_id)) m.set(c.responsavel_id, c.responsavel || '—'); });
+    (extra || []).forEach((r) => { if (r && r.id && !m.has(r.id)) m.set(r.id, r.nome || '—'); });
     return [...m].map(([id, nome]) => ({ id, nome })).sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
   }
   const aberto = (c) => c.etapa === 'contato' || c.etapa === 'negociacao';
@@ -416,6 +427,7 @@
 
   // ==================== ABA DESEMPENHO ====================
   let desProps = null;
+  let desCont = [];
   async function renderDesempenho(container) {
     container.className = 'v2s';
     document.body.dataset.v2screen = 'om-desempenho';
@@ -440,6 +452,7 @@
       return;
     }
     if (state.environment !== 'om' || state.omActiveTab !== 'desempenho' || !document.body.contains(container)) return;
+    desCont = cont;
     pintarDesempenho(container, cont);
   }
   function pintarDesempenho(container, cont) {
@@ -468,8 +481,13 @@
       .sort((a, b) => new Date(a.visualizada_em) - new Date(b.visualizada_em));
     const fun = (k) => (funil || []).filter((c) => c.etapa === k && (!respAtual() || c.responsavel_id === respAtual())).length;
 
+    const respSel = respSelectHTML(respsDoFunil([
+      ...(desProps || []).map((p) => ({ id: p.responsavel_id, nome: p.responsavel })),
+      ...(cont || []).map((c) => ({ id: c.usuario_id, nome: c.nome })),
+    ]));
     container.innerHTML = `
-      ${barraHTML()}
+      ${barraHTML('', respSel)}
+      <i class="omc-desemp" hidden></i>
       <div class="v2-kpis">
         ${kpi(sel ? 'Contatos de ' + esc(primeiro(sel.nome)) : 'Contatos registrados', foco.ct, 'message-square-text', '#008FD4', 'WhatsApp, ligação, visita e e-mail')}
         ${kpi('Propostas feitas', foco.n, 'file-signature', '#808284', esc(rot))}
@@ -527,7 +545,7 @@
     // Central (ui-v2-om.js)
     retornosCardHTML, retornosHoje,
     buscarFunil: () => Promise.all([buscarFunil(true), buscarResps()]).then(() => funil, () => funil || []),
-    respSelectHTML: () => respSelectHTML(respsDoFunil()),
+    respSelectHTML: (extra) => respSelectHTML(respsDoFunil(extra)),
     temFunil: () => !!funil,
     invalidar() { funil = null; },
   };
