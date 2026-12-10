@@ -65,7 +65,7 @@
   <link rel="stylesheet" href="assets/css/ui-v2/dimensionar.css?v=20261117-limpeza" data-ui-v2 media="not all">
   <link rel="stylesheet" href="assets/css/ui-v2/etiquetas.css?v=20261006-etq" data-ui-v2 media="not all">
   <link rel="stylesheet" href="assets/css/ui-v2/orcamento.css?v=20261210-mobilidade" data-ui-v2 media="not all">
-  <link rel="stylesheet" href="assets/css/ui-v2/personalizada.css?v=20261118-hibrido" data-ui-v2 media="not all">
+  <link rel="stylesheet" href="assets/css/ui-v2/personalizada.css?v=20261210-nome-auto" data-ui-v2 media="not all">
   <link rel="stylesheet" href="assets/css/ui-v2/catalogo-distribuidoras.css?v=20261125-ordenar2" data-ui-v2 media="not all">
   <link rel="stylesheet" href="assets/css/ui-v2/hibrido.css?v=20261023-hibrido" data-ui-v2 media="not all">
   <link rel="stylesheet" href="assets/css/ui-v2/campanhas.css?v=20261209-camp-desconto" data-ui-v2 media="not all">
@@ -731,8 +731,14 @@
               </div>
 
               <label class="pbp-lb" for="pb-equip-descricao">Nome na proposta</label>
+              <div id="pb-equip-nome-auto" class="pbp-nome-auto hidden">
+                <i data-lucide="sparkles"></i>
+                <span id="pb-equip-nome-auto-txt" class="pbp-nome-auto-txt"></span>
+                <span class="pbp-tag is-sug">automático</span>
+                <button type="button" id="pb-equip-nome-editar" class="pbp-btn pbp-btn-xs"><i data-lucide="pencil"></i> <span>Editar</span></button>
+              </div>
               <input type="text" id="pb-equip-descricao" class="pbp-input" placeholder="Proposta personalizada">
-              <p class="pbp-hint">Em branco, usa o nome sugerido.</p>
+              <p id="pb-equip-nome-hint" class="pbp-hint">Em branco, usa o nome sugerido.</p>
 
               <p class="pbp-sec">Itens <span id="pb-equip-preview-qtd" class="pbp-sec-n"></span></p>
               <div class="pbp-add">
@@ -1262,7 +1268,7 @@
   local('kit-montado.js',     '20261203-faixa-dist');
   local('produtos.js',         '20261118-bateria');
   local('pb-dimensionar.js',   '20261210-mobilidade');
-  local('proposta-builder.js', '20261210-mobilidade');
+  local('proposta-builder.js', '20261210-nome-auto');
   local('centro-custo-calc.js', '20261125-micro');
   local('centro-custo-tela.js', '20261210-mobilidade');
   local('orcamento-dre.js',    '20261125-micro');
@@ -1301,7 +1307,7 @@
   local('ui-v2-ficha.js',      '20261210-veio-om');
   local('ui-v2-modais.js',     '20261006-fluxo');
   local('ui-v2-admin.js',      '20261118-tarefas-auto');
-  local('orcamento-tela.js',   '20261210-mobilidade');
+  local('orcamento-tela.js',   '20261210-nome-auto');
   local('mobilidade.js',       '20261210-mobilidade');
   local('hibrido.js',         '20261117-limpeza');
   local('update-notice.js',    '20260929-rel3');

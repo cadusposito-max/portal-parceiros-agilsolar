@@ -209,6 +209,7 @@ function getPBDefaultEquipDraft() {
     paymentNote:    '',
     commercialNote: '',
     sistema:        'ongrid', // 'ongrid' | 'hibrido' (abre sempre em On-grid)
+    nomeEditando:   false,    // admin (teste): campo do nome aberto pelo "Editar"
     hibCargas:      null,     // aparelhos do backup (híbrido); null = lista padrão
   };
 }
@@ -471,6 +472,101 @@ function _pbNomeSugerido(potencia) {
   return potencia > 0 ? `Proposta personalizada ${_pbKwp(potencia)} kWp` : 'Proposta personalizada';
 }
 
+// ---- Em teste (só admin): nome automático + preço sugerido por equipamento ----
+// Preço sugerido = menor custo ativo entre as distribuidoras × a margem dos kits
+// (1,7717; micro 1,7498). Só módulo e inversor; o resto segue digitado.
+const PB_TESTE_MARGEM = { padrao: 1.7717, micro: 1.7498 };
+const _pbTeste = () => Boolean(state.isAdmin);
+const _pbTitulo = (s) => String(s || '').trim().toLowerCase().replace(/(^|[\s\-/])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+
+// Nome curto do equipamento pro nome da proposta ("Hanersun 620 W", "Sofar 5 kW").
+function _pbNomeCurtoComponente(e) {
+  if (!e || !e.marca) return '';
+  const w = _pbNum(e.potencia_wp);
+  if (e.tipo === 'modulo' && w > 0) return `${_pbTitulo(e.marca)} ${Math.round(w)} W`;
+  if (e.tipo === 'inversor' && w > 0) return `${/micro/i.test(e.nome || '') ? 'Micro ' : ''}${_pbTitulo(e.marca)} ${_pbKwp(w / 1000)} kW`;
+  return '';
+}
+
+// Nome montado pelos itens: "6,2 kWp · 10× Hanersun 620 W + Sofar 5 kW".
+function _pbNomeAuto(itens, potencia) {
+  const ativos = (itens || []).filter((i) => _pbNum(i.qtd) > 0 && String(i.descricao || '').trim());
+  const partes = [];
+  const curto = (i) => i.nome_curto || String(i.descricao || '').split(' · ')[0].trim();
+  const qtd = (i) => Math.round(_pbNum(i.qtd));
+  ativos.filter((i) => i.tipo === 'kit').forEach((i) => partes.push((qtd(i) > 1 ? `${qtd(i)}× ` : '') + curto(i)));
+  ativos.filter((i) => i.tipo === 'modulo').forEach((i) => partes.push(`${qtd(i)}× ${curto(i)}`));
+  ativos.filter((i) => i.tipo === 'inversor').forEach((i) => partes.push((qtd(i) > 1 ? `${qtd(i)}× ` : '') + curto(i)));
+  const bat = _pbBateria(ativos);
+  if (bat.qtd) partes.push(`${bat.qtd > 1 ? `${bat.qtd}× ` : ''}bateria${bat.nominal > 0 ? ` ${_pbKwh(bat.nominal / bat.qtd)} kWh` : ''}`);
+  if (!partes.length) return _pbNomeSugerido(potencia);
+  const lista = partes.length > 4 ? `${partes.slice(0, 4).join(' + ')} + outros` : partes.join(' + ');
+  return (potencia > 0 ? `${_pbKwp(potencia)} kWp · ` : '') + lista;
+}
+
+// Nome que vai pra proposta quando o campo fica em branco.
+function _pbNomeProposta(draft, tot) {
+  const digitado = String(draft.descricao || '').trim();
+  if (digitado) return digitado;
+  const potencia = _pbPotenciaEfetiva(draft, tot);
+  return _pbTeste() ? _pbNomeAuto(tot.itens, potencia) : _pbNomeSugerido(potencia);
+}
+
+// Caixa do nome (admin): mostra o automático com "Editar"; editando, volta o campo.
+function _pbSyncNome(draft, tot) {
+  const input = document.getElementById('pb-equip-descricao');
+  const box = document.getElementById('pb-equip-nome-auto');
+  const hint = document.getElementById('pb-equip-nome-hint');
+  if (!input) return;
+  const auto = _pbNomeProposta(Object.assign({}, draft, { descricao: '' }), tot);
+  input.placeholder = auto;
+  if (!_pbTeste()) {
+    box?.classList.add('hidden');
+    input.classList.remove('hidden');
+    if (hint && hint.dataset.modo !== 'padrao') { hint.dataset.modo = 'padrao'; hint.textContent = 'Em branco, usa o nome sugerido.'; }
+    return;
+  }
+  const manual = Boolean(String(draft.descricao || '').trim()) || Boolean(draft.nomeEditando);
+  box?.classList.toggle('hidden', manual);
+  input.classList.toggle('hidden', !manual);
+  const txt = document.getElementById('pb-equip-nome-auto-txt');
+  if (txt) { txt.textContent = auto; txt.title = auto; }
+  const modo = manual ? 'manual' : 'auto';
+  if (hint && hint.dataset.modo !== modo) {
+    hint.dataset.modo = modo;
+    hint.innerHTML = manual
+      ? 'Nome digitado. <button type="button" class="pbp-link" data-pb-nome="auto">Voltar ao automático</button>'
+      : 'Muda sozinho conforme os itens.';
+  }
+}
+
+// Custos das distribuidoras → preço sugerido em cada módulo/inversor do catálogo.
+async function _pbAnexarPrecoSugerido(lista) {
+  const { data, error } = await supabaseClient
+    .from('distribuidora_componentes')
+    .select('componente_id, preco_unitario, distribuidoras(nome, ativo)')
+    .eq('ativo', true)
+    .gt('preco_unitario', 0);
+  if (error) { console.warn('[proposta-builder] custos das distribuidoras (preço sugerido)', error); return; }
+  const menor = new Map();
+  (data || []).forEach((r) => {
+    if (r.distribuidoras && r.distribuidoras.ativo === false) return;
+    const custo = _pbNum(r.preco_unitario);
+    const atual = menor.get(r.componente_id);
+    if (custo > 0 && (!atual || custo < atual.custo)) menor.set(r.componente_id, { custo, fonte: r.distribuidoras?.nome || 'distribuidora' });
+  });
+  lista.forEach((e) => {
+    const m = menor.get(e.id);
+    if (!m || (e.tipo !== 'modulo' && e.tipo !== 'inversor')) return;
+    const micro = e.tipo === 'inversor' && /micro/i.test(e.nome || '');
+    const margem = micro ? PB_TESTE_MARGEM.micro : PB_TESTE_MARGEM.padrao;
+    e.sugestao = {
+      preco: _pbR2(m.custo * margem),
+      info: `Custo ${m.fonte} ${formatCurrency(m.custo)} × ${String(margem).replace('.', ',')}`,
+    };
+  });
+}
+
 // O que falta para gerar (texto do rodapé); '' quando está tudo certo.
 function pbPersonalizadaPendencia(draft, tot) {
   if (!tot.itens.length) return 'Adicione os itens da proposta';
@@ -687,6 +783,15 @@ function _pbToggleObs(abrir) {
 }
 
 // ---- Lista de itens ---------------------------------------------------
+// Etiqueta do preço sugerido (teste, só admin): "sugerido" ou "à mão ↺" (volta ao sugerido).
+function _pbTagSugerido(it) {
+  if (!_pbTeste() || !(_pbNum(it.preco_sug) > 0)) return '';
+  const info = escapeHTML(it.preco_sug_info || '');
+  return _pbR2(it.preco) === _pbR2(it.preco_sug)
+    ? `<span class="pbp-tag is-sug" data-pb-sug title="Preço sugerido · ${info}">sugerido</span>`
+    : `<button type="button" class="pbp-tag is-mao" data-pb-sug data-pb-acao="sugerido" title="Voltar ao preço sugerido (${escapeHTML(formatCurrency(it.preco_sug))}) · ${info}">à mão ↺</button>`;
+}
+
 function renderPBItens() {
   const host = document.getElementById('pb-itens-lista');
   if (!host) return;
@@ -721,6 +826,7 @@ function renderPBItens() {
             class="pbp-input pbp-it-desc${doCatalogo ? ' is-cat' : ''}">
           ${doCatalogo ? `<span class="pbp-tag${it.tipo === 'bateria' ? ' is-hib' : ''}">${escapeHTML(_pbTipo(it.tipo).label)}</span>` : ''}
           ${hib && it.tipo === 'inversor' ? '<span class="pbp-tag is-hib">híbrido · aceita bateria</span>' : ''}
+          ${_pbTagSugerido(it)}
         </div>
         <button type="button" data-pb-acao="remover" class="pbp-icon-btn is-danger" title="Remover item" aria-label="Remover item"><i data-lucide="trash-2"></i></button>
         <div class="pbp-it-val">
@@ -768,7 +874,9 @@ async function _pbCarregarEquipamentos() {
     .order('tipo').order('nome');
   if (error) { _pbCatEquipErro = true; console.error('[proposta-builder] catálogo de equipamentos', error); return []; }
   _pbCatEquipErro = false;
-  _pbCatEquip = data || [];
+  const lista = data || [];
+  if (_pbTeste()) await _pbAnexarPrecoSugerido(lista);
+  _pbCatEquip = lista;
   return _pbCatEquip;
 }
 
@@ -840,7 +948,8 @@ async function renderPBCatalogo() {
         sub: [_pbTipo(e.tipo).label, e.marca,
           e.potencia_wp ? (e.tipo === 'bateria' ? `${_pbKwh(e.potencia_wp / 1000)} kWh` : `${e.potencia_wp} Wp`) : '',
           e.unidade ? `/${e.unidade}` : ''].filter(Boolean).join(' · '),
-        preco: _pbNum(e.preco_unitario),
+        preco: _pbNum(e.preco_unitario) || (e.sugestao ? e.sugestao.preco : 0),
+        sugestao: !_pbNum(e.preco_unitario) && e.sugestao ? e.sugestao : null,
       }));
   }
 
@@ -853,7 +962,7 @@ async function renderPBCatalogo() {
             <span class="pbp-res-t block">${escapeHTML(l.titulo || '')}</span>
             <span class="pbp-res-s block">${escapeHTML(l.sub)}</span>
           </span>
-          <span class="pbp-res-p${l.preco > 0 ? '' : ' is-vazio'}">${l.preco > 0 ? formatCurrency(l.preco) : 'sem preço'}</span>
+          <span class="pbp-res-p${l.preco > 0 ? '' : ' is-vazio'}${l.sugestao ? ' is-sug' : ''}"${l.sugestao ? ` title="Preço sugerido · ${escapeHTML(l.sugestao.info)}"` : ''}>${l.preco > 0 ? formatCurrency(l.preco) : 'sem preço'}</span>
           <i data-lucide="circle-plus"></i>
         </button>`).join('')
     : `<p class="pbp-cat-msg">Nada encontrado. Use "Item avulso" para criar um item.</p>`;
@@ -873,10 +982,13 @@ function adicionarDoCatalogo(chave) {
   } else if (fonte === 'eq') {
     const e = (_pbCatEquip || []).find((x) => String(x.id) === id);
     if (!e) return;
+    const sug = !_pbNum(e.preco_unitario) && e.sugestao ? e.sugestao : null;
     addPBItem({
       origem: 'componente', ref_id: e.id, tipo: e.tipo || 'outro',
       descricao: [e.nome, e.marca].filter(Boolean).join(' · '),
-      qtd: 1, preco: _pbNum(e.preco_unitario) || '',
+      qtd: 1, preco: _pbNum(e.preco_unitario) || (sug ? sug.preco : ''),
+      nome_curto: _pbNomeCurtoComponente(e),
+      ...(sug ? { preco_sug: sug.preco, preco_sug_info: sug.info } : {}),
       potencia_kwp_un: e.tipo === 'modulo' ? _pbNum(e.potencia_wp) / 1000 : 0,
       // bateria: no catálogo a capacidade fica em Wh (potencia_wp)
       ...(e.tipo === 'bateria' ? { kwh_un: _pbNum(e.potencia_wp) > 0 ? _pbNum(e.potencia_wp) / 1000 : '', marca: e.marca || '' } : {}),
@@ -928,8 +1040,7 @@ function updateEquipamentosPreview() {
   setTxt('pb-equip-preview-total', tot.total > 0 ? formatCurrency(tot.total) : '—');
   document.getElementById('pb-equip-linha-desconto')?.classList.toggle('hidden', !(tot.desconto > 0));
   document.getElementById('pb-equip-linha-frete')?.classList.toggle('hidden', !(tot.frete > 0));
-  const nomeInput = document.getElementById('pb-equip-descricao');
-  if (nomeInput) nomeInput.placeholder = _pbNomeSugerido(potencia);
+  _pbSyncNome(draft, tot);
 
   // Híbrido: bateria e backup no resumo; a caixa de aparelhos troca quando entra/sai bateria.
   const hib = _pbHibrido(draft);
@@ -989,6 +1100,33 @@ function bindEquipUIEvents() {
   });
   _pbBindBackup();
   onClick('pb-catalogo-fechar', fecharPBCatalogo);
+  // Nome automático (teste, só admin): Editar abre o campo já com o nome; "Voltar ao automático" limpa.
+  onClick('pb-equip-nome-editar', () => {
+    const d = _pbDraft();
+    const input = document.getElementById('pb-equip-descricao');
+    d.nomeEditando = true;
+    d.descricao = _pbNomeProposta(Object.assign({}, d, { descricao: '' }), calcularTotaisPersonalizada(d));
+    if (input) input.value = d.descricao;
+    updateEquipamentosPreview();
+    if (input) { input.focus(); input.select(); }
+  });
+  onClick('pb-equip-nome-hint', (e) => {
+    if (!e.target.closest('[data-pb-nome="auto"]')) return;
+    const d = _pbDraft();
+    d.descricao = '';
+    d.nomeEditando = false;
+    const input = document.getElementById('pb-equip-descricao');
+    if (input) input.value = '';
+    updateEquipamentosPreview();
+  });
+  const nomeInput = document.getElementById('pb-equip-descricao');
+  if (nomeInput && !nomeInput.dataset.boundBlur) {
+    nomeInput.addEventListener('blur', () => {
+      const d = _pbDraft();
+      if (d.nomeEditando && !String(d.descricao || '').trim()) { d.nomeEditando = false; updateEquipamentosPreview(); }
+    });
+    nomeInput.dataset.boundBlur = '1';
+  }
   onClick('pb-equip-obs-toggle', () => _pbToggleObs());
   onClick('pb-equip-potencia-editar', () => {
     const d = _pbDraft();
@@ -1067,6 +1205,11 @@ function bindEquipUIEvents() {
       it[campo] = e.target.value;
       if (campo === 'descricao') e.target.title = e.target.value;
       if (campo === 'qtd' || campo === 'preco') _pbAtualizarSubtotalLinha(uid);
+      if (campo === 'preco') {
+        const tag = row.querySelector('[data-pb-sug]');
+        const nova = _pbTagSugerido(it);
+        if (tag && nova && tag.outerHTML !== nova) tag.outerHTML = nova;
+      }
       if (campo === 'tipo' && e.type === 'change') { renderPBItens(); }
       updateEquipamentosPreview();
     };
@@ -1083,6 +1226,11 @@ function bindEquipUIEvents() {
       const d = _pbDraft();
       if (acao === 'remover') {
         d.itens = d.itens.filter((x) => x.uid !== uid);
+        renderPBItens();
+      } else if (acao === 'sugerido') {
+        const it = d.itens.find((x) => x.uid === uid);
+        if (!it) return;
+        it.preco = it.preco_sug;
         renderPBItens();
       } else if (acao === 'mais' || acao === 'menos') {
         const it = d.itens.find((x) => x.uid === uid);
@@ -1182,7 +1330,7 @@ async function handleEquipamentosProposalSubmit(event) {
 
   try {
     const seller    = await resolveEffectiveSellerForClient(client);
-    const descricao = (draft.descricao || '').trim() || _pbNomeSugerido(potencia);
+    const descricao = _pbNomeProposta(draft, tot);
     const descontoValor = _pbR2(Math.max(0, _pbNum(draft.descontoValor)));
 
     const { data, error } = await supabaseClient.from('propostas').insert([{

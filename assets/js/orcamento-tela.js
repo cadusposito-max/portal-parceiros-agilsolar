@@ -337,7 +337,7 @@ function orcamentoAtualizarResumo() {
     const tot = calcularTotaisPersonalizada(draft);
     const pendencia = pbPersonalizadaPendencia(draft, tot);
     valido = canUsePersonalizada() && !pendencia;
-    texto = pendencia || `${String(draft.descricao || '').trim() || _pbNomeSugerido(_pbPotenciaEfetiva(draft, tot))} · ${formatCurrency(tot.total)}`;
+    texto = pendencia || `${_pbNomeProposta(draft, tot)} · ${formatCurrency(tot.total)}`;
   } else if (kit) {
     const dist = typeof pbKitDistribuidoraNome === 'function' ? pbKitDistribuidoraNome(kit) : '';
     const adic = typeof mobTotalOrcamento === 'function' ? mobTotalOrcamento() : 0;

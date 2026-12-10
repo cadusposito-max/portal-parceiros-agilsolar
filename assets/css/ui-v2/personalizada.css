@@ -243,3 +243,15 @@ html[data-ui="v2"] body #pb-embedded-panel .pbp-bk-w .pbp-input { padding-right:
 /* bateria e inversor híbrido: nome na linha de cima, valores embaixo (o nome não some) */
 #pb-embedded-panel .pbp-it.is-largo { grid-template-columns: 36px minmax(0, 1fr) 32px; grid-template-areas: "ic nome rm" "ic val val"; }
 #pb-embedded-panel .pbp-it.is-largo > .pbp-ic { align-self: start; }
+
+/* Em teste (só admin): nome automático + preço sugerido */
+#pb-embedded-panel .pbp-nome-auto { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 6px 8px 6px 12px; border: 1px solid var(--v2-line); border-radius: 12px; background: var(--v2-soft); }
+#pb-embedded-panel .pbp-nome-auto.hidden { display: none; }
+#pb-embedded-panel .pbp-nome-auto > svg { width: 16px; height: 16px; color: var(--v2-blue); flex-shrink: 0; }
+#pb-embedded-panel .pbp-nome-auto-txt { flex: 1; min-width: 0; font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#pb-embedded-panel .pbp-tag.is-sug { background: rgba(31,169,113,.14); color: var(--v2-green); }
+html[data-ui="v2"] body #pb-embedded-panel .pbp-tag.is-mao { border: 0; cursor: pointer; font-family: inherit; background: var(--v2-orange-50); color: var(--v2-orange-text); }
+html[data-ui="v2"] body #pb-embedded-panel .pbp-tag.is-mao:hover { filter: brightness(.96); }
+#pb-embedded-panel .pbp-res-p.is-sug { color: var(--v2-green); }
+html[data-ui="v2"] body #pb-embedded-panel .pbp-link { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--v2-blue-text); cursor: pointer; text-decoration: underline; }
+@media (max-width: 520px) { #pb-embedded-panel .pbp-nome-auto .pbp-tag { display: none; } }
