@@ -270,6 +270,7 @@ html[data-ui="v2"] .alm-kpi small { display: block; font-size: 12px; font-weight
 html[data-ui="v2"] .alm-kpi b { font-size: 24px; font-weight: 800; color: var(--v2-ink); }
 html[data-ui="v2"] .alm-kpi.warn b { color: var(--v2-orange-text); }
 html[data-ui="v2"] .alm-kpi.bad b { color: var(--v2-red); }
+html[data-ui="v2"] .alm-kpis-nota { display: block; margin-top: 6px; font-size: 12px; color: var(--v2-gray); }
 html[data-ui="v2"] .alm-card { background: var(--v2-soft); border-radius: 18px; padding: 16px 18px; }
 html[data-ui="v2"] .alm-card h3 { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 800; color: var(--v2-ink); margin: 0 0 4px; text-transform: none; letter-spacing: 0; }
 html[data-ui="v2"] .alm-card h3 > svg { width: 18px; height: 18px; color: var(--v2-blue); }

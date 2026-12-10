@@ -61,27 +61,48 @@
       ]);
     } catch (_) { semMigration = true; }
     usuarios.forEach((u) => { u.email = String(u.email || '').toLowerCase(); });
-    D = { franquias, paginas, rodizio, usuarios, eventos, regras, unidades, semMigration };
+    // resumo: só os clientes dos leads que chegaram neste mês, lidos direto do
+    // banco (o state pode estar filtrado por unidade e tem leads de outros meses)
+    const idsMes = [...new Set(eventosDoMes(eventos).map((e) => e.cliente_id).filter(Boolean))];
+    let mes = { clientes: [], comProposta: new Set(), comVenda: new Set() };
+    if (idsMes.length) {
+      const [cli, props, vendas] = await Promise.all([
+        q(supabaseClient.from('clientes').select('id, status, origem, created_at, proxima_acao_em, lead_meta').in('id', idsMes)),
+        q(supabaseClient.from('propostas').select('cliente_id').in('cliente_id', idsMes)),
+        q(supabaseClient.from('vendas').select('cliente_id').in('cliente_id', idsMes)),
+      ]);
+      mes = { clientes: cli, comProposta: new Set(props.map((p) => p.cliente_id)), comVenda: new Set(vendas.map((v) => v.cliente_id)) };
+    }
+    D = { franquias, paginas, rodizio, usuarios, eventos, regras, unidades, semMigration, mes };
     if (!unidadeSel || !franquias.some((f) => f.id === unidadeSel)) {
       unidadeSel = (paginas[0] && paginas[0].franquia_id) || (franquias.find((f) => f.tipo === 'propria') || franquias[0] || {}).id;
     }
   }
 
   // ---- resumo -------------------------------------------------------------
+  // todos os cartões do resumo contam a mesma base: leads que chegaram neste mês
+  const inicioMes = () => { const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return d; };
+  const eventosDoMes = (evs) => {
+    const ini = inicioMes();
+    return evs.filter((e) => ['criado', 'duplicado'].includes(e.status) && new Date(e.recebido_em) >= ini);
+  };
+
   function resumoHTML() {
-    const ini = new Date(); ini.setDate(1); ini.setHours(0, 0, 0, 0);
-    const doMes = D.eventos.filter((e) => ['criado', 'duplicado'].includes(e.status) && new Date(e.recebido_em) >= ini);
-    const metaCli = (state.clientes || []).filter((c) => c.origem === 'meta');
-    const semContato = window.uiV2LeadMeta ? metaCli.filter((c) => (window.uiV2LeadMeta.info(c) || {}).semContato).length : 0;
-    const comProposta = new Set((state.propostas || []).map((p) => p.cliente_id));
-    const parados = D.eventos.filter((e) => ['sem_vendedor', 'sem_pagina', 'erro'].includes(e.status)).length;
+    const ini = inicioMes();
+    const doMes = eventosDoMes(D.eventos);
+    const { clientes, comProposta, comVenda } = D.mes;
+    const semContato = window.uiV2LeadMeta ? clientes.filter((c) => (window.uiV2LeadMeta.info(c) || {}).semContato).length : 0;
+    const parados = D.eventos.filter((e) => ['sem_vendedor', 'sem_pagina', 'erro'].includes(e.status) && new Date(e.recebido_em) >= ini).length;
+    const nomeMes = ini.toLocaleDateString('pt-BR', { month: 'long' });
     const kpi = (l, v, cls = '') => `<div class="alm-kpi ${cls}"><small>${l}</small><b>${v}</b></div>`;
     return `<div class="alm-kpis">
         ${kpi('Leads este mês', doMes.length)}
-        ${kpi('Sem contato agora', semContato, semContato ? 'warn' : '')}
-        ${kpi('Com proposta', metaCli.filter((c) => comProposta.has(c.id)).length)}
+        ${kpi('Sem contato', semContato, semContato ? 'warn' : '')}
+        ${kpi('Com proposta', comProposta.size)}
+        ${kpi('Fechados', comVenda.size)}
         ${kpi('Parados', parados, parados ? 'bad' : '')}
-      </div>`;
+      </div>
+      <small class="alm-kpis-nota">Todos os números contam só os leads que chegaram em ${esc(nomeMes)}.</small>`;
   }
 
   // ---- roteamento ---------------------------------------------------------
