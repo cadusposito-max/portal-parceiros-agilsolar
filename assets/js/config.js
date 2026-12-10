@@ -260,13 +260,15 @@ const TABS = [
   { id: 'vendas',    label: 'VENDAS',      icon: 'trophy' },
   { id: 'obras',     label: 'OBRAS',       icon: 'hard-hat' },
   { id: 'analise',   label: 'ANÁLISE',     icon: 'bar-chart-3' },
+  { id: 'desempenho', label: 'DESEMPENHO', icon: 'gauge' },
   { id: 'produtos',  label: 'PRODUTOS',    icon: 'package' }
 ];
 
 // Abas do Comercial restritas a admin/gestor/franqueado (vendedor nem vê o botão).
 // PRODUTOS = gestão de catálogo; ANÁLISE = leitura do time inteiro;
+// DESEMPENHO = números de cada vendedor (crm-desempenho.js);
 // OBRAS = agenda das instalações, material e OS (obras.js).
-const TABS_GESTAO = ['produtos', 'analise', 'obras'];
+const TABS_GESTAO = ['produtos', 'analise', 'desempenho', 'obras'];
 
 // Perfil Parceiro: acesso bem limitado — só o Comercial, com estas abas. Na ficha
 // do cliente, só estas abas. O banco confere à parte (is_parceiro: só kits

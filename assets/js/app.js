@@ -2217,6 +2217,17 @@ function _renderContentImpl() {
     } else {
       container.innerHTML = '<div class="text-neutral-500 font-bold p-8">Módulo Obras não carregado.</div>';
     }
+  } else if (state.activeTab === 'desempenho') {
+    stopDashboardClock();
+    mainToolbar.classList.add('hidden');
+    toggleContainer.classList.add('hidden');
+    if (adminBar) adminBar.classList.add('hidden');
+    // a própria tela e o banco (crm_desempenho) barram quem não é gestão
+    if (typeof window.renderComercialDesempenho === 'function') {
+      window.renderComercialDesempenho(container);
+    } else {
+      container.innerHTML = '<div class="text-neutral-500 font-bold p-8">Módulo Desempenho não carregado.</div>';
+    }
   } else if (state.activeTab === 'analise') {
     stopDashboardClock();
     mainToolbar.classList.add('hidden');
