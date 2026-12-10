@@ -124,7 +124,7 @@
       return n ? s / n : null;
     };
     const T = {
-      leads: soma('leads'), conv: soma('leads_convertidos'), propostas: soma('propostas'), cliProp: soma('clientes_proposta'), vistas: soma('vistas'),
+      leads: soma('leads'), conv: soma('leads_convertidos'), contatos: soma('contatos'), propostas: soma('propostas'), cliProp: soma('clientes_proposta'), vistas: soma('vistas'),
       vendas: soma('vendas'), valor: soma('valor'), kwp: soma('kwp'), perdidos: soma('perdidos'), abertos: soma('abertos'),
       ret: soma('retornos_atrasados'), semProx: soma('sem_proximo'), tarefas: soma('tarefas_atrasadas'),
       ciclo: media('ciclo_dias', 'vendas'), p1: media('primeira_prop_dias', 'leads'),
@@ -141,7 +141,7 @@
       ${kpi('Leads recebidos', T.leads, 'user-plus', '#808284', T.leads ? `${T.conv} já viraram venda (${pct(T.conv, T.leads)})` : 'nenhum lead no período')}
     </div>`;
     const kpis2 = `<div class="v2-kpis">
-      ${kpi('Clientes com proposta', T.cliProp, 'users', '#008FD4', 'clientes diferentes que receberam proposta no período')}
+      ${kpi('Contatos registrados na plataforma', T.contatos, 'message-square-text', '#008FD4', 'WhatsApp, ligação e visita registrados na ficha do cliente')}
       ${kpi('Até a 1ª proposta', dias(T.p1), 'timer', '#808284', 'do cadastro do lead à 1ª proposta')}
       ${kpi('Ciclo de venda', dias(T.ciclo), 'hourglass', '#808284', 'do cadastro do lead até a venda')}
       ${kpi('Perdidos', T.perdidos, 'archive-x', '#D14343', 'clientes marcados como perdidos')}
