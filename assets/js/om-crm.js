@@ -178,7 +178,9 @@
   }
   function pintarFunil(container) {
     const base = funilFiltrado();
-    const vis = base.filter((c) => aberto(c) || (c.etapa === 'fechado' && noPer(c._em || c.criado_em)));
+    // período vale para todas as colunas: data em que o cliente entrou na etapa atual
+    // (Contato = cadastro, Em negociação = proposta, Fechado/Perdido = quando fechou/perdeu)
+    const vis = base.filter((c) => c.etapa !== 'perdido' && noPer(c._em || c.criado_em));
     const perd = base.filter((c) => c.etapa === 'perdido' && noPer(c._em || c.criado_em));
     const abertos = vis.filter(aberto);
     const atras = abertos.filter((c) => c._ret && diasAte(c._ret) < 0).length;
@@ -198,7 +200,7 @@
       : `<div class="v2-kanban">${col('contato', vis.filter((c) => c.etapa === 'contato').sort(ordem))}${col('negociacao', vis.filter((c) => c.etapa === 'negociacao').sort(ordem))}${col('fechado', vis.filter((c) => c.etapa === 'fechado').sort((a, b) => (b._em || 0) - (a._em || 0)), 'Fechados ' + esc(window.omPeriodo.rotulo()))}</div>`;
 
     container.innerHTML = `
-      ${barraHTML('No funil, o período vale para Fechado e Perdido; quem está em aberto aparece sempre')}
+      ${barraHTML('Cada coluna mostra quem entrou nela no período: Contato pelo cadastro, Em negociação pela proposta, Fechado e Perdido pelo dia em que fechou')}
       <div class="v2-toolbar">
         <label class="v2-sbox">${ic('search')}<input id="omc-busca" type="text" value="${esc(F.busca)}" oninput="omCrm.busca(this.value)" placeholder="Buscar por nome, cidade ou telefone" autocomplete="off"></label>
         ${respSelectHTML(respsDoFunil())}
