@@ -124,7 +124,7 @@
       return n ? s / n : null;
     };
     const T = {
-      leads: soma('leads'), conv: soma('leads_convertidos'), contatos: soma('contatos'), propostas: soma('propostas'), cliProp: soma('clientes_proposta'), vistas: soma('vistas'),
+      leads: soma('leads'), conv: soma('leads_convertidos'), propostas: soma('propostas'), cliProp: soma('clientes_proposta'), vistas: soma('vistas'),
       vendas: soma('vendas'), valor: soma('valor'), kwp: soma('kwp'), perdidos: soma('perdidos'), abertos: soma('abertos'),
       ret: soma('retornos_atrasados'), semProx: soma('sem_proximo'), tarefas: soma('tarefas_atrasadas'),
       ciclo: media('ciclo_dias', 'vendas'), p1: media('primeira_prop_dias', 'leads'),
@@ -138,12 +138,12 @@
       ${kpi('Valor vendido', brl(T.valor), 'wallet', '#FAA519', T.vendas ? `ticket médio ${brl(T.valor / T.vendas)}` : 'nenhuma venda')}
       ${kpi('Vendas', T.vendas, 'trophy', '#1FA971', `${num(T.kwp, 2)} kWp vendidos`)}
       ${kpi('Propostas feitas', T.propostas, 'file-signature', '#008FD4', `${T.vistas} vistas pelo cliente (${pct(T.vistas, T.propostas)})`)}
-      ${kpi('Leads recebidos', T.leads, 'user-plus', '#808284', T.leads ? `${T.conv} já viraram venda (${pct(T.conv, T.leads)})` : 'nenhum lead no período')}
+      ${kpi('Conversão em venda', pct(T.conv, T.leads), 'trending-up', '#808284', T.leads ? `${T.conv} de ${T.leads} contatos já viraram venda` : 'nenhum contato registrado no período')}
     </div>`;
     const kpis2 = `<div class="v2-kpis">
-      ${kpi('Contatos registrados na plataforma', T.contatos, 'message-square-text', '#008FD4', 'WhatsApp, ligação e visita registrados na ficha do cliente')}
-      ${kpi('Até a 1ª proposta', dias(T.p1), 'timer', '#808284', 'do cadastro do lead à 1ª proposta')}
-      ${kpi('Ciclo de venda', dias(T.ciclo), 'hourglass', '#808284', 'do cadastro do lead até a venda')}
+      ${kpi('Contatos registrados na plataforma', T.leads, 'user-plus', '#008FD4', 'clientes cadastrados no período')}
+      ${kpi('Até a 1ª proposta', dias(T.p1), 'timer', '#808284', 'do cadastro do contato à 1ª proposta')}
+      ${kpi('Ciclo de venda', dias(T.ciclo), 'hourglass', '#808284', 'do cadastro do contato até a venda')}
       ${kpi('Perdidos', T.perdidos, 'archive-x', '#D14343', 'clientes marcados como perdidos')}
     </div>`;
 
@@ -187,16 +187,16 @@
       <div class="v2-ch"><div><h3>${sel ? esc(sel.nome) : 'Por vendedor'}</h3><small>${sel ? 'Só os números dele · "Ver todos" volta para a equipe' : 'Clique numa pessoa para ver só os números dela · passe o mouse no título da coluna para ver o que ela conta'}</small></div>${r ? `<button class="v2-btn2" onclick="crmDesempenho.resp('')">${ic('x')}Ver todos</button>` : ''}</div>
       ${V.length ? `<div class="v2-tscroll"><table class="v2-table omc-tab crd-tab"><thead><tr>
         <th>Vendedor</th>
-        ${th('Leads', 'Clientes cadastrados no período')}
+        ${th('Contatos', 'Contatos registrados: clientes cadastrados no período')}
         ${th('Propostas', 'Propostas feitas no período')}
         ${th('Vistas', 'Propostas do período que o cliente abriu', 'num hide-m')}
         ${th('Vendas', 'Vendas registradas no período')}
-        ${th('Conversão', 'Dos leads cadastrados no período, quantos já viraram venda')}
+        ${th('Conversão', 'Dos contatos cadastrados no período, quantos já viraram venda')}
         <th>Valor vendido</th>
         ${th('Ticket', 'Valor vendido ÷ vendas', 'num hide-m')}
         ${th('kWp', 'Potência vendida', 'num hide-m')}
-        ${th('1ª proposta', 'Tempo médio do cadastro do lead até a 1ª proposta', 'num hide-m')}
-        ${th('Ciclo', 'Tempo médio do cadastro do lead até a venda', 'num hide-m')}
+        ${th('1ª proposta', 'Tempo médio do cadastro do contato até a 1ª proposta', 'num hide-m')}
+        ${th('Ciclo', 'Tempo médio do cadastro do contato até a venda', 'num hide-m')}
         ${th('Meta do mês', 'Vendido no mês ÷ meta própria do mês (— = sem meta própria)', 'num hide-m')}
         ${th('Perdidos', 'Clientes marcados como perdidos no período', 'num hide-m')}
         ${th('Carteira', 'Clientes em aberto agora (Novo, Proposta enviada, Em negociação)', 'num hide-m')}
@@ -235,10 +235,10 @@
       oriM.set(k, a);
     });
     const oris = [...oriM].sort((a, b) => b[1].conv - a[1].conv || b[1].leads - a[1].leads);
-    const origensCard = `<div class="v2-card"><div class="v2-ch"><div><h3>De onde vêm os leads</h3><small>Leads cadastrados no período e quantos deles já viraram venda</small></div></div>
-      ${oris.length ? `<div class="v2-tscroll"><table class="v2-table omc-tab"><thead><tr><th>Origem</th><th class="num">Leads</th><th class="num">Viraram venda</th><th class="num">Conversão</th></tr></thead><tbody>
+    const origensCard = `<div class="v2-card"><div class="v2-ch"><div><h3>De onde vêm os contatos</h3><small>Contatos cadastrados no período e quantos deles já viraram venda</small></div></div>
+      ${oris.length ? `<div class="v2-tscroll"><table class="v2-table omc-tab"><thead><tr><th>Origem</th><th class="num">Contatos</th><th class="num">Viraram venda</th><th class="num">Conversão</th></tr></thead><tbody>
         ${oris.map(([k, o]) => `<tr style="cursor:default"><td>${esc(cap(k))}</td><td class="num">${o.leads}</td><td class="num">${o.conv}</td><td class="num">${pct(o.conv, o.leads)}</td></tr>`).join('')}
-      </tbody></table></div>` : '<div class="v2-empty">Nenhum lead nesse período.</div>'}</div>`;
+      </tbody></table></div>` : '<div class="v2-empty">Nenhum contato registrado nesse período.</div>'}</div>`;
 
     // ---------- precisa de atenção ----------
     const alertas = [];
@@ -246,7 +246,7 @@
       const n = primeiro(l.nome);
       if (l.retornos_atrasados) alertas.push([l.retornos_atrasados * 3, 'alarm-clock', `${n}: ${plural(l.retornos_atrasados, 'retorno atrasado', 'retornos atrasados')}`, 'clientes esperando contato', l.email]);
       if (l.tarefas_atrasadas) alertas.push([l.tarefas_atrasadas * 3, 'list-checks', `${n}: ${plural(l.tarefas_atrasadas, 'tarefa atrasada', 'tarefas atrasadas')}`, 'prazo vencido', l.email]);
-      if (l.leads >= 3 && !l.propostas) alertas.push([l.leads * 2, 'file-x', `${n}: ${plural(l.leads, 'lead', 'leads')} e nenhuma proposta`, esc(rot), l.email]);
+      if (l.leads >= 3 && !l.propostas) alertas.push([l.leads * 2, 'file-x', `${n}: ${plural(l.leads, 'contato registrado', 'contatos registrados')} e nenhuma proposta`, esc(rot), l.email]);
       if (l.propostas >= 5 && !l.vendas) alertas.push([l.propostas, 'trending-down', `${n}: ${l.propostas} propostas e nenhuma venda`, esc(rot), l.email]);
       if (l.abertos >= 5 && l.sem_proximo >= l.abertos / 2) alertas.push([l.sem_proximo, 'circle-help', `${n}: ${l.sem_proximo} de ${l.abertos} clientes sem próximo passo`, 'carteira sem data de contato', l.email]);
       const semAtiv = l.ultima_atividade ? Math.floor((Date.now() - new Date(l.ultima_atividade)) / DIA) : null;
