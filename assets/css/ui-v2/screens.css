@@ -856,3 +856,53 @@ html[data-ui="v2"] .pva .pv-form { margin: 0; }
 /* "!" da etapa com atenção (bolinhas do trilho, do topo da ficha e da aba) */
 html[data-ui="v2"] .pv-ex { font-style: normal; font-weight: 900; font-size: 12px; line-height: 1; color: #fff; }
 html[data-ui="v2"] .v2f-step .pv-ex, html[data-ui="v2"] .pva-row .pv-ex { font-size: 14px; }
+
+/* ---- Clientes: lista de etapas com várias escolhas + período Personalizado (10/12) ---- */
+html[data-ui="v2"] .v2s .v2-msel { position: relative; flex-shrink: 0; }
+html[data-ui="v2"] .v2s .v2-msel > .v2-dd { max-width: 300px; }
+html[data-ui="v2"] .v2s .v2-msel .pop {
+  display: none; position: absolute; top: calc(100% + 6px); left: 0; z-index: 60; width: 290px; max-width: calc(100vw - 24px);
+  flex-direction: column; background: var(--v2-card); color: var(--v2-ink); border-radius: 18px; padding: 6px; box-shadow: var(--v2-shadow-pop);
+}
+html[data-ui="v2"] .v2s .v2-msel.open .pop { display: flex; animation: v2-ddin .14s ease-out; }
+html[data-ui="v2"] .v2s .v2-msel .g { font-size: 11.5px; font-weight: 700; color: var(--v2-gray); padding: 8px 10px 4px; }
+html[data-ui="v2"] .v2s .v2-msel .sep { height: 1px; background: var(--v2-line); margin: 6px 6px 2px; }
+html[data-ui="v2"] body .v2s .v2-msel .o {
+  display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; border-radius: 11px !important; padding: 8px 10px;
+  font-family: inherit; font-size: 13.5px !important; font-weight: 600; color: var(--v2-ink); cursor: pointer; text-align: left; white-space: nowrap;
+}
+html[data-ui="v2"] .v2s .v2-msel .o:hover { background: var(--v2-bg); }
+html[data-ui="v2"] .v2s .v2-msel .o span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+html[data-ui="v2"] .v2s .v2-msel .o em { font-style: normal; font-size: 11.5px; font-weight: 700; color: var(--v2-gray); background: var(--v2-bg); border-radius: 999px; padding: 1px 8px; }
+html[data-ui="v2"] .v2s .v2-msel .bx { width: 20px; height: 20px; flex: none; border-radius: 6px; border: 2px solid var(--v2-line-strong); display: grid; place-items: center; color: transparent; box-sizing: border-box; }
+html[data-ui="v2"] .v2s .v2-msel .bx svg { width: 13px !important; height: 13px !important; stroke-width: 3; }
+html[data-ui="v2"] .v2s .v2-msel .o.on .bx { background: var(--v2-blue); border-color: var(--v2-blue); color: #fff; }
+html[data-ui="v2"] .v2s .v2-msel .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+html[data-ui="v2"] .v2s .v2-msel .lic { display: grid; place-items: center; flex: none; }
+html[data-ui="v2"] .v2s .v2-msel .lic svg { width: 15px !important; height: 15px !important; }
+html[data-ui="v2"] .v2s .v2-msel .lic.meta { color: var(--v2-orange-text); }
+html[data-ui="v2"] .v2s .v2-msel .lic.om { color: #12764E; }
+html[data-ui="v2"][data-theme="dark"] .v2s .v2-msel .lic.om { color: #4FD19A; }
+html[data-ui="v2"] .v2s .v2-msel .ft { display: flex; justify-content: space-between; gap: 8px; padding: 8px 4px 2px; border-top: 1px solid var(--v2-line); margin-top: 6px; }
+html[data-ui="v2"] body .v2s .v2-msel .ft button { height: 36px; border: 0; border-radius: 999px !important; padding: 0 16px; font-family: inherit; font-size: 13px !important; font-weight: 700; cursor: pointer; background: var(--v2-bg); color: var(--v2-ink-2); }
+html[data-ui="v2"] body .v2s .v2-msel .ft .ok { background: var(--v2-blue); color: #fff; }
+html[data-ui="v2"] .v2s .v2-cliper { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+html[data-ui="v2"] .v2s .v2-cliper .v2-seg button svg { width: 15px !important; height: 15px !important; margin-right: 6px; }
+html[data-ui="v2"] .v2s .v2-clidatas { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--v2-ink-2); }
+html[data-ui="v2"] body .v2s .v2-clidatas input { height: 40px !important; border: 0 !important; border-radius: 999px !important; background: var(--v2-card) !important; box-shadow: var(--v2-shadow) !important; color: var(--v2-ink) !important; padding: 0 12px !important; font-family: inherit !important; font-size: 13px !important; font-weight: 700 !important; }
+html[data-ui="v2"] body .v2s .v2-clidatas .x { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border: 0; border-radius: 999px !important; background: var(--v2-card); box-shadow: var(--v2-shadow); color: var(--v2-gray); cursor: pointer; padding: 0; }
+html[data-ui="v2"] .v2s .v2-clidatas .x:hover { color: var(--v2-ink); }
+html[data-ui="v2"] .v2s .v2-clidatas .x svg { width: 16px !important; height: 16px !important; }
+/* celular: na gaveta de filtros a lista de etapas aparece aberta, sem o botão */
+@media (max-width: 760px) {
+  html[data-ui="v2"] body .v2-fsheet .v2-msel > .v2-dd { display: none !important; }
+  html[data-ui="v2"] body .v2-fsheet .v2-msel .pop { display: flex; position: static; width: auto; max-width: none; box-shadow: none; background: var(--v2-bg); padding: 4px; animation: none; }
+  html[data-ui="v2"] body .v2-fsheet .v2-msel .o { padding: 11px 10px; font-size: 14.5px !important; }
+  html[data-ui="v2"] body .v2-fsheet .v2-msel .o em { background: var(--v2-card); }
+  html[data-ui="v2"] body .v2-fsheet .v2-msel .ft .ok { display: none; }
+  html[data-ui="v2"] body .v2-fsheet .v2-msel .ft { border: 0; }
+  html[data-ui="v2"] body .v2-fsheet .v2-cliper .v2-seg { grid-template-columns: 1fr; }
+  html[data-ui="v2"] body .v2-fsheet .v2-clidatas { width: 100%; }
+  html[data-ui="v2"] body .v2-fsheet .v2-clidatas input { flex: 1; min-width: 0; background: var(--v2-bg) !important; box-shadow: none !important; border-radius: 12px !important; height: 44px !important; }
+  html[data-ui="v2"] body .v2-fsheet .v2-clidatas .x { background: var(--v2-bg); box-shadow: none; }
+}

@@ -82,6 +82,11 @@
       } else if (el.id === 'dash-period-picker-wrap') {
         const b = el.querySelector('.v2-pill.on');
         if (b) out.push({ txt: b.textContent.trim(), tirar: null });
+      } else if (el.dataset.chip) {
+        // controle próprio da tela (lista de etapas, período): ela diz o texto
+        // da etiqueta e qual botão tira o filtro ([data-tirar])
+        const x = el.querySelector('[data-tirar]');
+        out.push({ txt: el.dataset.chip, tirar: x ? () => x.click() : null });
       }
     });
     return out;

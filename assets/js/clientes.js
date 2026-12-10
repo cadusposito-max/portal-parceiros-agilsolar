@@ -70,7 +70,120 @@ function getDefaultAdminClientesFilters() {
     mes: 'all',
     preset: 'all',
     origem: 'all',
+    // 10/12: etapa vira lista com várias escolhas (vazia = todas); Leads Meta
+    // e Vindos do O&M entram por padrão e podem ser escondidos; cadastro por
+    // período Personalizado (De/Até), igual ao O&M.
+    etapas: [],
+    sem_meta: false,
+    sem_om: false,
+    per_on: false,
+    per_de: '',
+    per_ate: '',
   };
+}
+
+// ---------- etapas (várias) + incluir Meta/O&M + período personalizado ----------
+const _cliYmd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function clienteDataCadastroYmd(client) {
+  const d = new Date(client?.created_at);
+  return Number.isNaN(d.getTime()) ? '' : _cliYmd(d);
+}
+function clientesEtapasSel() {
+  const f = state.adminClientesFilters || {};
+  return Array.isArray(f.etapas) ? f.etapas.filter((s) => CLIENT_STATUS_ALL.includes(s)) : [];
+}
+function clientesPeriodoFaixa() {
+  const f = state.adminClientesFilters || {};
+  if (!f.per_on) return null;
+  const de = String(f.per_de || ''), ate = String(f.per_ate || '');
+  return de || ate ? { de, ate } : null;
+}
+function applyClientesEtapaOrigemPeriodo(rows) {
+  const f = state.adminClientesFilters || {};
+  let out = rows;
+  const etapas = clientesEtapasSel();
+  if (etapas.length) out = out.filter((item) => etapas.includes(normalizeClientStatus(item?.status)));
+  if (f.sem_meta) out = out.filter((item) => item?.origem !== 'meta');
+  if (f.sem_om) out = out.filter((item) => !item?.veio_do_om);
+  const per = clientesPeriodoFaixa();
+  if (per) {
+    out = out.filter((item) => {
+      const d = clienteDataCadastroYmd(item);
+      if (!d) return false;
+      return (!per.de || d >= per.de) && (!per.ate || d <= per.ate);
+    });
+  }
+  return out;
+}
+
+// Preferências antigas (etapa única e atalhos Hoje/Mês atual/30 dias/Sem venda)
+// viram o formato novo na primeira vez que a tela nova desenha.
+function clientesMigrarFiltrosAntigos() {
+  ensureAdminClientesFiltersState();
+  const f = state.adminClientesFilters;
+  let mudou = false;
+  const antigo = state.isAdmin ? f.status : state.clienteFilter;
+  if (antigo && antigo !== 'TODOS' && CLIENT_STATUS_ALL.includes(antigo)) {
+    if (!clientesEtapasSel().length) f.etapas = [antigo];
+    mudou = true;
+  }
+  if (f.status !== 'TODOS') { f.status = 'TODOS'; mudou = true; }
+  if (!state.isAdmin && state.clienteFilter && state.clienteFilter !== 'TODOS') { state.clienteFilter = 'TODOS'; mudou = true; }
+  if (f.preset && f.preset !== 'all') {
+    const hoje = new Date();
+    const ini = { today: hoje, month: new Date(hoje.getFullYear(), hoje.getMonth(), 1), '30d': new Date(+hoje - 29 * 864e5) }[f.preset];
+    if (ini && !f.per_on) { f.per_on = true; f.per_de = _cliYmd(ini); f.per_ate = _cliYmd(hoje); }
+    f.preset = 'all';
+    mudou = true;
+  }
+  if (mudou && state.isAdmin) persistAdminPreferences();
+}
+
+function _clientesFiltroMudou() {
+  if (typeof resetClientesRenderLimit === 'function') resetClientesRenderLimit();
+  persistAdminPreferences();
+  renderContent();
+}
+function toggleClientesEtapa(etapa) {
+  ensureAdminClientesFiltersState();
+  const atual = clientesEtapasSel();
+  state.adminClientesFilters.etapas = atual.includes(etapa) ? atual.filter((s) => s !== etapa) : CLIENT_STATUS_ALL.filter((s) => s === etapa || atual.includes(s));
+  _clientesFiltroMudou();
+}
+function soEtapaClientes(etapa) {
+  ensureAdminClientesFiltersState();
+  state.adminClientesFilters.etapas = CLIENT_STATUS_ALL.includes(etapa) ? [etapa] : [];
+  _clientesFiltroMudou();
+}
+// 'meta' | 'om': liga/desliga "incluir na lista"
+function toggleClientesIncluir(tipo) {
+  ensureAdminClientesFiltersState();
+  const k = tipo === 'om' ? 'sem_om' : 'sem_meta';
+  state.adminClientesFilters[k] = !state.adminClientesFilters[k];
+  _clientesFiltroMudou();
+}
+function limparClientesEtapas() {
+  ensureAdminClientesFiltersState();
+  Object.assign(state.adminClientesFilters, { etapas: [], sem_meta: false, sem_om: false });
+  _clientesFiltroMudou();
+}
+// Personalizado: ligar abre De/Até (começa no dia 1º do mês até hoje)
+function setClientesPeriodo(on) {
+  ensureAdminClientesFiltersState();
+  const f = state.adminClientesFilters;
+  f.per_on = !!on;
+  if (on && !f.per_de && !f.per_ate) {
+    const hoje = new Date();
+    f.per_de = _cliYmd(new Date(hoje.getFullYear(), hoje.getMonth(), 1));
+    f.per_ate = _cliYmd(hoje);
+  }
+  if (!on) { f.per_de = ''; f.per_ate = ''; }
+  _clientesFiltroMudou();
+}
+function setClientesPeriodoData(k, v) {
+  ensureAdminClientesFiltersState();
+  state.adminClientesFilters[k === 'ate' ? 'per_ate' : 'per_de'] = /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '';
+  _clientesFiltroMudou();
 }
 
 // Origem do cliente agrupada para o filtro: os tokens legados que significam
@@ -263,7 +376,7 @@ function applyAdminClientesFilters(rows) {
   }
 
   filtered = applyAdminClientePreset(filtered, filters.preset, getScopedSalesForAdminClientes());
-  return filtered;
+  return applyClientesEtapaOrigemPeriodo(filtered);
 }
 
 // Filtros extras (vendedor, mês, cidade, origem, cadastro) para quem não é
@@ -281,7 +394,8 @@ function applyClientesFiltrosExtras(rows) {
   if (f.cidade && f.cidade !== 'all') filtered = filtered.filter((item) => String(item?.cidade || '').trim() === String(f.cidade));
   if (f.mes && f.mes !== 'all') filtered = filtered.filter((item) => toMonthKey(item?.created_at) === f.mes);
   if (f.origem && f.origem !== 'all') filtered = filtered.filter((item) => clienteBateOrigem(item, f.origem));
-  return applyAdminClientePreset(filtered, f.preset, getScopedSalesForAdminClientes());
+  filtered = applyAdminClientePreset(filtered, f.preset, getScopedSalesForAdminClientes());
+  return applyClientesEtapaOrigemPeriodo(filtered);
 }
 
 function applyRegularClientesFilters(rows) {
@@ -870,12 +984,18 @@ function funilActiveFilterCount() {
     if (f.mes && f.mes !== 'all') n++;
     if (f.preset && f.preset !== 'all') n++;
     if (f.origem && f.origem !== 'all') n++;
-    return n;
+    return n + funilFiltrosNovosCount(f);
   }
   ensureAdminClientesFiltersState();
   const f = state.adminClientesFilters;
   return ['cidade', 'mes', 'preset', 'origem'].filter((k) => f[k] && f[k] !== 'all').length
-    + ((state.clienteFilter && state.clienteFilter !== 'TODOS') ? 1 : 0);
+    + ((state.clienteFilter && state.clienteFilter !== 'TODOS') ? 1 : 0)
+    + funilFiltrosNovosCount(f);
+}
+
+// etapas (várias), Meta/O&M escondidos e período personalizado
+function funilFiltrosNovosCount(f) {
+  return (clientesEtapasSel().length ? 1 : 0) + (f.sem_meta ? 1 : 0) + (f.sem_om ? 1 : 0) + (clientesPeriodoFaixa() ? 1 : 0);
 }
 
 const _funilRegularSearchDebounced = debounce((value) => {

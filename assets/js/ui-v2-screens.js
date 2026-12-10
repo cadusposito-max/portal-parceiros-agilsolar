@@ -449,33 +449,59 @@
   // mesma fonte e mesmos filtros de clientes.js (admin x regular)
   function clientesRows() {
     if (has('buildCrmAggregates')) buildCrmAggregates();
-    const source = state.isAdmin ? applyAdminGlobalScope(state.clientes || []) : (Array.isArray(state.clientes) ? state.clientes : []);
+    if (has('clientesMigrarFiltrosAntigos')) clientesMigrarFiltrosAntigos();
+    const source =state.isAdmin ? applyAdminGlobalScope(state.clientes || []) : (Array.isArray(state.clientes) ? state.clientes : []);
     const base = state.isAdmin ? applyAdminClientesFilters(source) : applyRegularClientesFilters(source);
     const filtered = has('etqAplicarFiltro') ? etqAplicarFiltro(base) : base;
     state.lastFilteredClientes = filtered;
     return { source, filtered, showSeller: (state.isAdmin && state.adminViewAll) || (state.isGestor && state.gestorViewAll), showFranquia: state.isAdmin && state.adminViewAll };
   }
   const searchValue = () => (state.isAdmin ? (state.adminClientesFilters?.search || '') : (state.searchTerm || ''));
-  const statusFilter = () => (state.isAdmin ? (state.adminClientesFilters?.status || 'TODOS') : (state.clienteFilter || 'TODOS'));
-  // etapa e "Leads Meta" são escolhas da mesma fileira: uma de cada vez
-  const setStatusJs = (s) => `uiV2Screens.soLeadMeta=false;uiV2Screens.soVeioOM=false;${state.isAdmin ? `setAdminClientesFilter('status','${s}')` : `setClienteFilter('${s}')`}`;
-  // semPerdidos: no Kanban os perdidos ficam fora do "Todos" (só aparecem pelo filtro Perdido)
-  function statusPills(source, current, extra = '', semPerdidos = false) {
-    const counts = { TODOS: 0 };
-    source.forEach((c) => { const s = normalizeClientStatus(c.status); counts[s] = (counts[s] || 0) + 1; if (!(semPerdidos && s === 'PERDIDO')) counts.TODOS += 1; });
-    return `<div class="v2-pills">${CLIENT_STATUS_OPTIONS.map((s) => `<button class="${current === s ? 'on' : ''}" onclick="${setStatusJs(s)}">${s === 'TODOS' ? 'Todos' : ST_CLI[s][0]}<em>${counts[s] || 0}</em></button>`).join('')}${extra}</div>`;
+  // 10/12: as pílulas Todos/Novo/…/Leads Meta/Vindos do O&M viraram uma lista
+  // só, com várias escolhas (clientes.js: etapas, sem_meta, sem_om).
+  // Nenhuma etapa marcada = todas; Meta e O&M entram marcados (desmarcar esconde).
+  function etapasSelect(source) {
+    const f = state.adminClientesFilters;
+    const sel = clientesEtapasSel();
+    const counts = {};
+    source.forEach((c) => { const s = normalizeClientStatus(c.status); counts[s] = (counts[s] || 0) + 1; });
+    const nMeta = source.filter((c) => c.origem === 'meta').length;
+    const nOm = source.filter((c) => c.veio_do_om).length;
+    let label = 'Todas as etapas';
+    if (sel.length === 1) label = ST_CLI[sel[0]][0];
+    else if (sel.length === 2) label = `${ST_CLI[sel[0]][0]} + ${ST_CLI[sel[1]][0]}`;
+    else if (sel.length > 2) label = `${sel.length} etapas`;
+    if (f.sem_meta && f.sem_om) label += ' · sem Meta e O&M';
+    else if (f.sem_meta) label += ' · sem Meta';
+    else if (f.sem_om) label += ' · sem O&M';
+    const ativo = sel.length || f.sem_meta || f.sem_om;
+    const aberto = window.uiV2Screens.etapasAberto;
+    const opt = (on, js, lead, txt, n) => `<button type="button" class="o ${on ? 'on' : ''}" role="menuitemcheckbox" aria-checked="${on ? 'true' : 'false'}" onclick="${js}"><i class="bx">${ic('check')}</i>${lead}<span>${txt}</span><em>${n}</em></button>`;
+    const extras = [
+      (nMeta || f.sem_meta) ? opt(!f.sem_meta, "toggleClientesIncluir('meta')", `<i class="lic meta">${ic('megaphone')}</i>`, 'Leads Meta', nMeta) : '',
+      (nOm || f.sem_om) ? opt(!f.sem_om, "toggleClientesIncluir('om')", `<i class="lic om">${ic('wrench')}</i>`, 'Vindos do O&amp;M', nOm) : '',
+    ].join('');
+    return `<div class="v2-msel v2-fx ${aberto ? 'open' : ''}" data-titulo="Etapa" ${ativo ? `data-chip="${esc(label)}"` : ''}>
+      <button type="button" class="v2-dd ${ativo ? 'on' : ''} ${aberto ? 'open' : ''}" aria-haspopup="true" aria-expanded="${aberto ? 'true' : 'false'}" onclick="uiV2Screens.toggleEtapas()"><span>${esc(label)}</span>${ic('chevron-down')}</button>
+      <div class="pop" role="menu" aria-label="Etapas">
+        <div class="g">Etapa · marque uma ou mais</div>
+        ${CLIENT_STATUS_ALL.map((s) => opt(sel.includes(s), `toggleClientesEtapa('${s}')`, `<i class="dot" style="background:${ST_CLI[s][2]}"></i>`, ST_CLI[s][0], counts[s] || 0)).join('')}
+        ${extras ? `<div class="sep"></div><div class="g">Incluir na lista · desmarque pra esconder</div>${extras}` : ''}
+        <div class="ft"><button type="button" data-tirar onclick="limparClientesEtapas()">Limpar</button><button type="button" class="ok" onclick="uiV2Screens.toggleEtapas(false)">Pronto</button></div>
+      </div>
+    </div>`;
   }
-  // "Leads Meta" liga/desliga por cima do filtro de status (só aparece se houver lead do Meta)
-  function leadMetaPill(source) {
-    const n = source.filter((c) => c.origem === 'meta').length;
-    if (!n && !window.uiV2Screens.soLeadMeta) return '';
-    return `<button class="v2-pmeta ${window.uiV2Screens.soLeadMeta ? 'on' : ''}" onclick="uiV2Screens.toggleLeadMeta()" title="Só os leads dos anúncios do Meta">${ic('megaphone')}Leads Meta<em>${n}</em></button>`;
-  }
-  // "Vindos do O&M": mesmo esquema, para os clientes cadastrados pelo O&M
-  function veioOmPill(source) {
-    const n = source.filter((c) => c.veio_do_om).length;
-    if (!n && !window.uiV2Screens.soVeioOM) return '';
-    return `<button class="v2-pmeta v2-pom ${window.uiV2Screens.soVeioOM ? 'on' : ''}" onclick="uiV2Screens.toggleVeioOM()" title="Só os clientes cadastrados pelo O&amp;M">${ic('wrench')}Vindos do O&amp;M<em>${n}</em></button>`;
+  // Cadastro: só o Personalizado (De/Até), como no O&M
+  function periodoCampo() {
+    const f = state.adminClientesFilters;
+    const on = !!f.per_on;
+    const faixa = clientesPeriodoFaixa();
+    const dm = (s) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}` : '…');
+    const chip = faixa ? `Cadastro: ${dm(faixa.de)} a ${dm(faixa.ate)}` : '';
+    return `<div class="v2-cliper v2-fx" data-titulo="Cadastro" ${chip ? `data-chip="${esc(chip)}"` : ''}>
+      <div class="v2-seg"><button type="button" class="${on ? 'on' : ''}" onclick="setClientesPeriodo(${on ? 'false' : 'true'})" title="${on ? 'Tirar o filtro de datas' : 'Filtrar pela data de cadastro'}">${ic('calendar-range')}Personalizado</button></div>
+      ${on ? `<div class="v2-clidatas"><input type="date" value="${esc(f.per_de || '')}" onchange="setClientesPeriodoData('de', this.value)" aria-label="Cadastro de"><span>até</span><input type="date" value="${esc(f.per_ate || '')}" onchange="setClientesPeriodoData('ate', this.value)" aria-label="Cadastro até"><button type="button" class="x" data-tirar onclick="setClientesPeriodo(false)" title="Tirar o filtro de datas" aria-label="Tirar o filtro de datas">${ic('x')}</button></div>` : ''}
+    </div>`;
   }
   function searchBox(placeholder) {
     return `<label class="v2-sbox">${ic('search')}<input id="v2-cli-search" type="text" value="${esc(searchValue())}" oninput="handleFunilSearchInput(this.value)" placeholder="${placeholder}" autocomplete="off"></label>`;
@@ -494,15 +520,16 @@
     if (podeVend && f.vendedor_email && f.vendedor_email !== 'all' && !o.vendedores.some((v) => v.email === f.vendedor_email)) o.vendedores.unshift({ email: f.vendedor_email, nome: vendNome(f.vendedor_email) });
     if (f.origem && f.origem !== 'all' && !o.origens.some((x) => x.v === f.origem)) o.origens.unshift({ v: f.origem, l: clientOrigemLabel(f.origem), n: 0 });
     const sel = (key, allLabel, opts, cur) => `<select class="v2-select ${cur && cur !== 'all' ? 'on' : ''}" onchange="setAdminClientesFilter('${key}', this.value)"><option value="all">${allLabel}</option>${opts}</select>`;
-    const ativos = [podeVend ? f.vendedor_email : 'all', state.isAdmin && state.adminViewAll ? f.franquia_id : 'all', f.mes, f.cidade, f.origem].filter((v) => v && v !== 'all').length + (f.preset && f.preset !== 'all' ? 1 : 0);
+    const ativos = [podeVend ? f.vendedor_email : 'all', state.isAdmin && state.adminViewAll ? f.franquia_id : 'all', f.mes, f.cidade, f.origem].filter((v) => v && v !== 'all').length + funilFiltrosNovosCount(f);
     return `<button class="v2-pill v2-filtbtn ${ativos ? 'on' : ''}" onclick="uiV2Screens.toggleFiltros()">${ic('sliders-horizontal')}Filtros${ativos ? ' · ' + ativos : ''}</button>
     <div class="v2-filters v2-admfilters ${uiV2Screens.filtrosAbertos ? 'open' : ''}">
+      ${etapasSelect(source)}
       ${podeVend ? sel('vendedor_email', 'Todos os vendedores', o.vendedores.map((v) => `<option value="${esc(v.email)}" ${f.vendedor_email === v.email ? 'selected' : ''}>${esc(v.nome)}</option>`).join(''), f.vendedor_email) : ''}
       ${sel('origem', 'Todas as origens', o.origens.map((x) => `<option value="${esc(x.v)}" ${f.origem === x.v ? 'selected' : ''}>${esc(origemNome(x.v, x.l))} (${x.n})</option>`).join(''), f.origem)}
       ${state.isAdmin && state.adminViewAll ? sel('franquia_id', 'Todas as franquias', o.franquias.map((x) => `<option value="${esc(x.id)}" ${String(f.franquia_id) === String(x.id) ? 'selected' : ''}>${esc(x.nome)}</option>`).join(''), f.franquia_id) : ''}
       ${sel('mes', 'Qualquer mês', o.meses.map((m) => `<option value="${m}" ${f.mes === m ? 'selected' : ''}>${cap(formatMonthLabel(m))}</option>`).join(''), f.mes)}
       ${sel('cidade', 'Todas as cidades', o.cidades.map((c) => `<option value="${esc(c)}" ${f.cidade === c ? 'selected' : ''}>${esc(c)}</option>`).join(''), f.cidade)}
-      <div class="v2-seg v2-fx" data-titulo="Cadastro">${ADMIN_CLIENT_PRESETS.map((p) => `<button class="${String(f.preset || 'all') === p.v ? 'on' : ''}" onclick="setAdminClientesPreset('${p.v}')">${esc(p.l)}</button>`).join('')}</div>
+      ${periodoCampo()}
       <button class="v2-pill v2-fclear" onclick="resetAdminClientesFilters()">${ic('filter-x')}Limpar</button>
     </div>`;
   }
@@ -523,14 +550,14 @@
     document.body.dataset.v2screen = 'clientes';
     const rows = clientesRows();
     const { source, showSeller } = rows;
-    const U = window.uiV2Screens;
-    const filtered = U.soLeadMeta ? rows.filtered.filter((c) => c.origem === 'meta') : U.soVeioOM ? rows.filtered.filter((c) => c.veio_do_om) : rows.filtered;
-    state.lastFilteredClientes = filtered;
-    const cur = statusFilter();
+    const filtered = rows.filtered;
+    const etapas = clientesEtapasSel();
     // no celular é sempre lista (o quadro fica no Funil)
     const vista = celular() ? 'lista' : modo('clientes', 'lista', ['lista', 'kanban']);
-    // Kanban: perdidos saem do quadro; só aparecem com o filtro "Perdido" ligado
-    const kanbanSemPerdidos = vista === 'kanban' && cur !== 'PERDIDO';
+    // Kanban: perdidos saem do quadro; só aparecem com "Perdido" marcado na lista de etapas
+    const kanbanSemPerdidos = vista === 'kanban' && !etapas.includes('PERDIDO');
+    // colunas do Kanban: as etapas marcadas; nenhuma marcada = as 4 em aberto/fechado
+    const colunasKanban = etapas.length ? etapas : CLIENT_STATUS_ALL.filter((s) => s !== 'PERDIDO');
     const ehPerdido = (c) => normalizeClientStatus(c.status) === 'PERDIDO';
     const naTela = kanbanSemPerdidos ? filtered.filter((c) => !ehPerdido(c)) : filtered;
     const totalBase = kanbanSemPerdidos ? source.filter((c) => !ehPerdido(c)).length : source.length;
@@ -544,7 +571,7 @@
     const vazio = `<div class="v2-card v2-empty">${source.length ? 'Nenhum cliente com esses filtros.' : 'Nenhum cliente na carteira ainda.'}<div style="margin-top:12px"><button class="v2-btnp" onclick="openClientModal()">${ic('user-plus')}Cadastrar cliente</button></div></div>`;
     // buscou alguém e o resultado tem perdido escondido: avisa com atalho pro filtro
     const perdidosOcultos = kanbanSemPerdidos && String(searchValue()).trim() ? filtered.filter(ehPerdido).length : 0;
-    const avisoPerdidos = perdidosOcultos ? `<div class="v2-pills"><button class="warn" onclick="${setStatusJs('PERDIDO')}">${ic('eye')}${perdidosOcultos} perdido${perdidosOcultos > 1 ? 's' : ''} nessa busca · ver</button></div>` : '';
+    const avisoPerdidos = perdidosOcultos ? `<div class="v2-pills"><button class="warn" onclick="soEtapaClientes('PERDIDO')">${ic('eye')}${perdidosOcultos} perdido${perdidosOcultos > 1 ? 's' : ''} nessa busca · ver</button></div>` : '';
 
     container.dataset.v2total = String(naTela.length); container.dataset.v2nome = 'cliente|clientes';
     container.innerHTML = `
@@ -558,10 +585,9 @@
         <button class="v2-btn2 hide-m" onclick="exportClientesXLSX()">${ic('download')}XLSX</button>
         <button class="v2-btnp v2-novocli" onclick="openClientModal()" title="Novo cliente">${ic('user-plus')}<span>Novo cliente</span></button>
       </div>
-      ${statusPills(source, U.soLeadMeta || U.soVeioOM ? null : cur, leadMetaPill(source) + veioOmPill(source), vista === 'kanban')}
       ${adminFiltersRow(source)}
       ${avisoPerdidos}
-      ${!naTela.length ? vazio : vista === 'kanban' ? clientesKanbanHTML(naTela, showSeller, false, { colunas: cur === 'PERDIDO' ? ['PERDIDO'] : CLIENT_STATUS_ALL.filter((s) => s !== 'PERDIDO') }) : clientesTabelaHTML(filtered, showSeller)}`;
+      ${!naTela.length ? vazio : vista === 'kanban' ? clientesKanbanHTML(naTela, showSeller, false, { colunas: colunasKanban }) : clientesTabelaHTML(filtered, showSeller)}`;
     if (window.lucide) window.lucide.createIcons();
   }
 
@@ -1352,25 +1378,28 @@
     };
   }
 
+  // lista de etapas: clique fora ou Esc fecha (o clique numa opção redesenha a
+  // tela, por isso o caminho do evento é lido do composedPath)
+  document.addEventListener('click', (e) => {
+    const U = window.uiV2Screens;
+    if (!U || !U.etapasAberto) return;
+    const path = e.composedPath ? e.composedPath() : [];
+    if (path.some((n) => n && n.classList && n.classList.contains('v2-msel'))) return;
+    U.toggleEtapas(false);
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && window.uiV2Screens && window.uiV2Screens.etapasAberto) window.uiV2Screens.toggleEtapas(false); });
+
   window.uiV2Screens = {
     filtrosAbertos: false,
-    soLeadMeta: false,
-    soVeioOM: false,
-    // ligar "Leads Meta" solta a etapa (Todos); desligar volta pra Todos
-    toggleLeadMeta() {
-      this.soLeadMeta = !this.soLeadMeta;
-      if (this.soLeadMeta) this.soVeioOM = false;
-      if (state.isAdmin) { if (has('ensureAdminClientesFiltersState')) ensureAdminClientesFiltersState(); state.adminClientesFilters.status = 'TODOS'; }
-      else state.clienteFilter = 'TODOS';
-      if (has('renderContent')) renderContent();
-    },
-    // "Vindos do O&M": igual ao Leads Meta (um desliga o outro)
-    toggleVeioOM() {
-      this.soVeioOM = !this.soVeioOM;
-      if (this.soVeioOM) this.soLeadMeta = false;
-      if (state.isAdmin) { if (has('ensureAdminClientesFiltersState')) ensureAdminClientesFiltersState(); state.adminClientesFilters.status = 'TODOS'; }
-      else state.clienteFilter = 'TODOS';
-      if (has('renderContent')) renderContent();
+    // lista de etapas da aba Clientes (aberta/fechada sobrevive ao redesenho de cada clique)
+    etapasAberto: false,
+    toggleEtapas(v) {
+      this.etapasAberto = typeof v === 'boolean' ? v : !this.etapasAberto;
+      document.querySelectorAll('.v2-msel').forEach((el) => {
+        el.classList.toggle('open', this.etapasAberto);
+        const b = el.querySelector(':scope > .v2-dd');
+        if (b) { b.classList.toggle('open', this.etapasAberto); b.setAttribute('aria-expanded', this.etapasAberto ? 'true' : 'false'); }
+      });
     },
     toggleFiltros() { this.filtrosAbertos = !this.filtrosAbertos; document.querySelectorAll('.v2-admfilters').forEach((el) => el.classList.toggle('open', this.filtrosAbertos)); },
     maisPropostas() { _propostasRenderLimit += 10; if (has('renderContent')) renderContent(); },

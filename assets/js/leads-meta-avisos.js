@@ -104,7 +104,7 @@
   // ---- 2. faixa + contador -------------------------------------------------
   function faixaHTML(n) {
     if (!n || faixaFechada) return '';
-    if (state.activeTab === 'clientes' && window.uiV2Screens && window.uiV2Screens.soLeadMeta) return '';
+    if (state.activeTab === 'clientes' && state.adminClientesFilters && state.adminClientesFilters.origem === 'meta') return '';
     return `<div class="lm-aviso lm-faixa">
         <i class="lm-ic">${ic('megaphone')}</i>
         <div class="tx"><b>Você tem ${n} lead${n > 1 ? 's' : ''} do Meta esperando contato</b></div>
@@ -143,9 +143,11 @@
   }
 
   function verLeads() {
-    if (window.uiV2Screens) { window.uiV2Screens.soLeadMeta = true; window.uiV2Screens.soVeioOM = false; }
-    if (state.isAdmin) { if (has('ensureAdminClientesFiltersState')) ensureAdminClientesFiltersState(); state.adminClientesFilters.status = 'TODOS'; }
-    else state.clienteFilter = 'TODOS';
+    // 10/12: "só os leads do Meta" = filtro Origem → Meta Ads (as pílulas saíram)
+    if (has('ensureAdminClientesFiltersState')) ensureAdminClientesFiltersState();
+    if (state.adminClientesFilters) Object.assign(state.adminClientesFilters, { status: 'TODOS', origem: 'meta', etapas: [], sem_meta: false });
+    if (!state.isAdmin) state.clienteFilter = 'TODOS';
+    if (has('persistAdminPreferences')) persistAdminPreferences();
     if (state.activeTab !== 'clientes' && has('setTab')) setTab('clientes');
     else if (has('renderContent')) renderContent();
   }
