@@ -488,22 +488,28 @@
     container.innerHTML = `
       ${barraHTML('', respSel)}
       <i class="omc-desemp" hidden></i>
-      <div class="v2-kpis">
+      <div class="v2-kpis crd-kpis">
         ${kpi(sel ? 'Contatos de ' + esc(primeiro(sel.nome)) : 'Contatos registrados', foco.ct, 'message-square-text', '#008FD4', 'WhatsApp, ligação, visita e e-mail')}
         ${kpi('Propostas feitas', foco.n, 'file-signature', '#808284', esc(rot))}
         ${kpi('Aprovadas', foco.ap, 'circle-check', '#1FA971', foco.n ? Math.round((foco.ap / foco.n) * 100) + '% das feitas no período' : '—')}
         ${kpi('Valor fechado', brl(foco.v), 'wallet', '#FAA519', foco.ap ? 'ticket médio ' + brl(foco.v / foco.ap) : '—')}
       </div>
       <div class="v2-card">
-        <div class="v2-ch"><div><h3>Por responsável</h3><small>Clique numa pessoa para ver só os números dela</small></div>${respAtual() ? `<button class="v2-btn2" onclick="omRespSet('')">${ic('x')}Ver todos</button>` : ''}</div>
-        ${linhas.length ? `<div class="v2-tscroll"><table class="v2-table omc-tab"><thead><tr><th>Responsável</th><th class="num">Contatos</th><th class="num">Propostas</th><th class="num">Aprovadas</th><th class="num">Conversão</th><th>Valor fechado</th><th class="num hide-m" title="Cliente abriu a proposta há mais de 7 dias e não respondeu">Sem resposta</th><th class="num hide-m" title="Retornos do funil vencidos">Atrasados</th></tr></thead><tbody>
+        <div class="v2-ch"><div><h3>Por responsável</h3><small><span class="hide-m">Clique numa pessoa para ver só os números dela</span><span class="show-m">Toque numa pessoa para ver só os números dela</span></small></div>${respAtual() ? `<button class="v2-btn2" onclick="omRespSet('')">${ic('x')}Ver todos</button>` : ''}</div>
+        ${linhas.length ? `<div class="crd-mlist">${linhas.map((l) => `<div class="crd-mcard ${respAtual() === l.id ? 'on' : ''}" onclick="omRespSet('${respAtual() === l.id ? '' : esc(l.id)}')">
+            <div class="crd-mtop"><i class="v2-ini round">${esc(ini(l.nome))}</i><div class="crd-nm"><b>${esc(l.nome)}</b></div><div class="crd-mval"><b>${brl(l.v)}</b><small>${plural(l.ap, 'aprovada', 'aprovadas')}</small></div></div>
+            <div class="crd-mgrid">
+              <div class="crd-mst"><small>Contatos</small><b>${l.ct}</b></div><div class="crd-mst"><small>Propostas</small><b>${l.n}</b></div><div class="crd-mst"><small>Conversão</small><b>${l.n ? Math.round((l.ap / l.n) * 100) + '%' : '—'}</b></div>
+            </div>
+            ${l.parada || l.atras ? `<div class="crd-mfoot">${[l.parada ? plural(l.parada, 'proposta sem resposta', 'propostas sem resposta') : '', l.atras ? `<span class="omc-red">${plural(l.atras, 'retorno atrasado', 'retornos atrasados')}</span>` : ''].filter(Boolean).join(' · ')}</div>` : ''}
+          </div>`).join('')}</div><div class="v2-tscroll crd-tabwrap"><table class="v2-table omc-tab"><thead><tr><th>Responsável</th><th class="num">Contatos</th><th class="num">Propostas</th><th class="num">Aprovadas</th><th class="num">Conversão</th><th>Valor fechado</th><th class="num hide-m" title="Cliente abriu a proposta há mais de 7 dias e não respondeu">Sem resposta</th><th class="num hide-m" title="Retornos do funil vencidos">Atrasados</th></tr></thead><tbody>
           ${linhas.map((l) => `<tr class="${respAtual() === l.id ? 'omc-sel' : ''}" onclick="omRespSet('${respAtual() === l.id ? '' : esc(l.id)}')">
             <td><div class="v2-who"><i class="v2-ini round">${esc(ini(l.nome))}</i>${esc(l.nome)}</div></td>
             <td class="num">${l.ct}</td><td class="num">${l.n}</td><td class="num">${l.ap}</td><td class="num">${l.n ? Math.round((l.ap / l.n) * 100) + '%' : '—'}</td>
             <td><div class="omc-barv"><div class="omc-bar"><i style="width:${(l.v / mx) * 100}%"></i></div><b>${brl(l.v)}</b></div></td>
             <td class="num hide-m">${l.parada || '—'}</td><td class="num hide-m ${l.atras ? 'omc-red' : ''}">${l.atras || '—'}</td></tr>`).join('')}
         </tbody></table></div>` : '<div class="v2-empty">Ninguém registrou contato nem fez proposta nesse período.</div>'}
-        <p class="omc-pnota">Contatos começam a contar a partir de hoje (08/12/2026), quando o funil entrou no ar.</p>
+        <p class="omc-pnota">Contatos contam a partir de 08/12/2026, quando o funil entrou no ar.</p>
       </div>
       <div class="v2-row">
         <div class="v2-card"><div class="v2-ch"><div><h3>Funil ${sel ? 'de ' + esc(primeiro(sel.nome)) : 'da equipe'}</h3><small>Clientes em cada etapa agora</small></div><button class="v2-btn2" onclick="setTab('funil')">Abrir funil${ic('arrow-right')}</button></div>
