@@ -161,7 +161,8 @@
       if (l.ativo === false) p.push('inativo · carteira ainda com ele');
       return p.length ? `<small class="crd-un">${p.join(' · ')}</small>` : '';
     };
-    const linhas = V.map((l) => `<tr class="${r === l.email ? 'omc-sel' : ''}" onclick="crmDesempenho.resp('${r === l.email ? '' : esc(l.email)}')">
+    // vendedor escolhido: só a linha dele (a equipe é grande)
+    const linhas = (sel ? [sel] : V).map((l) => `<tr class="${r === l.email ? 'omc-sel' : ''}" onclick="crmDesempenho.resp('${r === l.email ? '' : esc(l.email)}')">
         <td><div class="v2-who"><i class="v2-ini round">${esc(ini(l.nome))}</i><div class="crd-nm">${esc(l.nome)}${unid(l)}</div></div></td>
         <td class="num">${l.leads}</td>
         <td class="num">${l.contatos}</td>
@@ -184,7 +185,7 @@
       </tr>`).join('');
     const th = (t, title, cls = 'num') => `<th class="${cls}"${title ? ` title="${esc(title)}"` : ''}>${t}</th>`;
     const tabela = `<div class="v2-card">
-      <div class="v2-ch"><div><h3>Por vendedor</h3><small>Clique numa pessoa para ver só os números dela · passe o mouse no título da coluna para ver o que ela conta</small></div>${r ? `<button class="v2-btn2" onclick="crmDesempenho.resp('')">${ic('x')}Ver todos</button>` : ''}</div>
+      <div class="v2-ch"><div><h3>${sel ? esc(sel.nome) : 'Por vendedor'}</h3><small>${sel ? 'Só os números dele · "Ver todos" volta para a equipe' : 'Clique numa pessoa para ver só os números dela · passe o mouse no título da coluna para ver o que ela conta'}</small></div>${r ? `<button class="v2-btn2" onclick="crmDesempenho.resp('')">${ic('x')}Ver todos</button>` : ''}</div>
       ${V.length ? `<div class="v2-tscroll"><table class="v2-table omc-tab crd-tab"><thead><tr>
         <th>Vendedor</th>
         ${th('Leads', 'Clientes cadastrados no período')}
