@@ -124,7 +124,7 @@
       return n ? s / n : null;
     };
     const T = {
-      leads: soma('leads'), contatos: soma('contatos'), propostas: soma('propostas'), cliProp: soma('clientes_proposta'), vistas: soma('vistas'),
+      leads: soma('leads'), conv: soma('leads_convertidos'), contatos: soma('contatos'), propostas: soma('propostas'), cliProp: soma('clientes_proposta'), vistas: soma('vistas'),
       vendas: soma('vendas'), valor: soma('valor'), kwp: soma('kwp'), perdidos: soma('perdidos'), abertos: soma('abertos'),
       ret: soma('retornos_atrasados'), semProx: soma('sem_proximo'), tarefas: soma('tarefas_atrasadas'),
       ciclo: media('ciclo_dias', 'vendas'), p1: media('primeira_prop_dias', 'leads'),
@@ -138,10 +138,10 @@
       ${kpi('Valor vendido', brl(T.valor), 'wallet', '#FAA519', T.vendas ? `ticket médio ${brl(T.valor / T.vendas)}` : 'nenhuma venda')}
       ${kpi('Vendas', T.vendas, 'trophy', '#1FA971', `${num(T.kwp, 2)} kWp vendidos`)}
       ${kpi('Propostas feitas', T.propostas, 'file-signature', '#008FD4', `${T.vistas} vistas pelo cliente (${pct(T.vistas, T.propostas)})`)}
-      ${kpi('Leads recebidos', T.leads, 'user-plus', '#808284', `conversão em venda ${pct(T.vendas, T.leads)}`)}
+      ${kpi('Leads recebidos', T.leads, 'user-plus', '#808284', T.leads ? `${T.conv} já viraram venda (${pct(T.conv, T.leads)})` : 'nenhum lead no período')}
     </div>`;
     const kpis2 = `<div class="v2-kpis">
-      ${kpi('Contatos registrados', T.contatos, 'message-square-text', '#008FD4', 'WhatsApp, ligação e visita na ficha')}
+      ${kpi('Contatos registrados', T.contatos, 'message-square-text', '#008FD4', 'só o registrado na ficha · conversa fora da plataforma não conta')}
       ${kpi('Até a 1ª proposta', dias(T.p1), 'timer', '#808284', 'do cadastro do lead à 1ª proposta')}
       ${kpi('Ciclo de venda', dias(T.ciclo), 'hourglass', '#808284', 'do cadastro do lead até a venda')}
       ${kpi('Perdidos', T.perdidos, 'archive-x', '#D14343', 'clientes marcados como perdidos')}
@@ -169,7 +169,7 @@
         <td class="num">${l.propostas}</td>
         <td class="num hide-m">${l.vistas}</td>
         <td class="num">${l.vendas}</td>
-        <td class="num">${pct(l.vendas, l.leads)}</td>
+        <td class="num">${pct(l.leads_convertidos, l.leads)}</td>
         <td><div class="omc-barv"><div class="omc-bar"><i style="width:${((Number(l.valor) || 0) / mx) * 100}%"></i></div><b>${brl(l.valor)}</b></div></td>
         <td class="num hide-m">${l.vendas ? brl(l.valor / l.vendas) : '—'}</td>
         <td class="num hide-m">${num(l.kwp, 2)}</td>
@@ -193,7 +193,7 @@
         ${th('Propostas', 'Propostas feitas no período')}
         ${th('Vistas', 'Propostas do período que o cliente abriu', 'num hide-m')}
         ${th('Vendas', 'Vendas registradas no período')}
-        ${th('Conversão', 'Vendas ÷ leads do período')}
+        ${th('Conversão', 'Dos leads cadastrados no período, quantos já viraram venda')}
         <th>Valor vendido</th>
         ${th('Ticket', 'Valor vendido ÷ vendas', 'num hide-m')}
         ${th('kWp', 'Potência vendida', 'num hide-m')}
@@ -232,14 +232,14 @@
     const oriM = new Map();
     ((dados && dados.origens) || []).filter((o) => !r || o.email === r).forEach((o) => {
       const k = origemNome(o.origem);
-      const a = oriM.get(k) || { leads: 0, vendas: 0 };
-      a.leads += Number(o.leads) || 0; a.vendas += Number(o.vendas) || 0;
+      const a = oriM.get(k) || { leads: 0, conv: 0 };
+      a.leads += Number(o.leads) || 0; a.conv += Number(o.convertidos) || 0;
       oriM.set(k, a);
     });
-    const oris = [...oriM].sort((a, b) => b[1].vendas - a[1].vendas || b[1].leads - a[1].leads);
-    const origensCard = `<div class="v2-card"><div class="v2-ch"><div><h3>De onde vêm os leads</h3><small>Leads cadastrados e vendas do período por origem</small></div></div>
-      ${oris.length ? `<div class="v2-tscroll"><table class="v2-table omc-tab"><thead><tr><th>Origem</th><th class="num">Leads</th><th class="num">Vendas</th><th class="num">Conversão</th></tr></thead><tbody>
-        ${oris.map(([k, o]) => `<tr style="cursor:default"><td>${esc(cap(k))}</td><td class="num">${o.leads}</td><td class="num">${o.vendas}</td><td class="num">${pct(o.vendas, o.leads)}</td></tr>`).join('')}
+    const oris = [...oriM].sort((a, b) => b[1].conv - a[1].conv || b[1].leads - a[1].leads);
+    const origensCard = `<div class="v2-card"><div class="v2-ch"><div><h3>De onde vêm os leads</h3><small>Leads cadastrados no período e quantos deles já viraram venda</small></div></div>
+      ${oris.length ? `<div class="v2-tscroll"><table class="v2-table omc-tab"><thead><tr><th>Origem</th><th class="num">Leads</th><th class="num">Viraram venda</th><th class="num">Conversão</th></tr></thead><tbody>
+        ${oris.map(([k, o]) => `<tr style="cursor:default"><td>${esc(cap(k))}</td><td class="num">${o.leads}</td><td class="num">${o.conv}</td><td class="num">${pct(o.conv, o.leads)}</td></tr>`).join('')}
       </tbody></table></div>` : '<div class="v2-empty">Nenhum lead nesse período.</div>'}</div>`;
 
     // ---------- precisa de atenção ----------
