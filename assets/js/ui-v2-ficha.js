@@ -573,7 +573,7 @@
             <div class="tx">
               <h2><span class="v2f-nome">${esc(client.nome || 'Cliente')}</span>
                 <button class="v2-chip dot ${ST_CLS[status] || 't-gray'} v2f-stchip" onclick="openClientStatusMenu(event, '${esc(client.id)}')" title="Alterar status">${ST[status] || status}${ic('chevron-down')}</button>
-                ${omFlag ? '<span class="v2-chip t-blue">O&amp;M</span>' : ''}${has('engFichaChip') ? engFichaChip(client) : ''}${window.uiV2LeadMeta ? window.uiV2LeadMeta.chip(client, true) : ''}</h2>
+                ${client.veio_do_om ? `<span class="v2-chip t-green v2-veioom" title="Cliente cadastrado pelo O&amp;M">${ic('wrench')}Veio do O&amp;M · cadastrado em ${esc(formatDate(client.created_at))}</span>` : omFlag ? '<span class="v2-chip t-blue">O&amp;M</span>' : ''}${has('engFichaChip') ? engFichaChip(client) : ''}${window.uiV2LeadMeta ? window.uiV2LeadMeta.chip(client, true) : ''}</h2>
               <div class="sub">
                 <span class="v2f-tel">${ic('phone')}${esc(client.telefone || '—')}</span>
                 <span class="v2f-cid">${ic('map-pin')}<em>${esc(client.cidade || 'sem cidade')}${Number(client.hsp) > 0 ? ` · HSP ${esc(String(client.hsp).replace('.', ','))}` : ''}</em></span>

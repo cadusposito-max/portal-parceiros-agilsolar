@@ -81,6 +81,14 @@ function clienteOrigemChave(client) {
   return clientOrigemLabel(v) === 'NÃO INFORMADO' ? CLIENT_ORIGEM_VAZIA : v;
 }
 
+// Opção extra do filtro de Origem: cliente cadastrado pelo O&M (clientes.veio_do_om).
+// Não é origem do lead (essa continua no campo origem), é de onde o cadastro veio.
+const CLIENTE_FILTRO_VEIO_OM = 'veio_om';
+function clienteBateOrigem(client, origem) {
+  if (origem === CLIENTE_FILTRO_VEIO_OM) return !!client?.veio_do_om;
+  return clienteOrigemChave(client) === origem;
+}
+
 function ensureAdminClientesFiltersState() {
   if (!state.adminClientesFilters || typeof state.adminClientesFilters !== 'object') {
     state.adminClientesFilters = getDefaultAdminClientesFilters();
@@ -165,6 +173,8 @@ function getAdminClienteFilterOptions(rows) {
   const origens = Object.keys(contOrigem)
     .map((v) => ({ v, l: clientOrigemLabel(v), n: contOrigem[v] }))
     .sort((a, b) => (a.v === CLIENT_ORIGEM_VAZIA) - (b.v === CLIENT_ORIGEM_VAZIA) || a.l.localeCompare(b.l, 'pt-BR'));
+  const nVeioOm = list.filter((item) => item?.veio_do_om).length;
+  if (nVeioOm) origens.push({ v: CLIENTE_FILTRO_VEIO_OM, l: 'VEIO DO O&M', n: nVeioOm });
 
   return { vendedores, meses, cidades, franquias, origens };
 }
@@ -249,7 +259,7 @@ function applyAdminClientesFilters(rows) {
   }
 
   if (filters.origem && filters.origem !== 'all') {
-    filtered = filtered.filter((item) => clienteOrigemChave(item) === filters.origem);
+    filtered = filtered.filter((item) => clienteBateOrigem(item, filters.origem));
   }
 
   filtered = applyAdminClientePreset(filtered, filters.preset, getScopedSalesForAdminClientes());
@@ -270,7 +280,7 @@ function applyClientesFiltrosExtras(rows) {
   }
   if (f.cidade && f.cidade !== 'all') filtered = filtered.filter((item) => String(item?.cidade || '').trim() === String(f.cidade));
   if (f.mes && f.mes !== 'all') filtered = filtered.filter((item) => toMonthKey(item?.created_at) === f.mes);
-  if (f.origem && f.origem !== 'all') filtered = filtered.filter((item) => clienteOrigemChave(item) === f.origem);
+  if (f.origem && f.origem !== 'all') filtered = filtered.filter((item) => clienteBateOrigem(item, f.origem));
   return applyAdminClientePreset(filtered, f.preset, getScopedSalesForAdminClientes());
 }
 
@@ -1069,6 +1079,7 @@ function exportClientesXLSX() {
     { key: 'franquia', header: 'Franquia' },
     { key: 'vendedor_email', header: 'Vendedor' },
     { key: 'origem', header: 'Origem' },
+    { key: 'veio_do_om', header: 'Veio do O&M' },
     { key: 'created_at', header: 'Cadastrado em' },
   ];
 
@@ -1080,6 +1091,7 @@ function exportClientesXLSX() {
     franquia: getFranquiaNameById(item?.franquia_id),
     vendedor_email: item?.vendedor_email || '',
     origem: clientOrigemLabel(item?.origem),
+    veio_do_om: item?.veio_do_om ? 'Sim' : 'Não',
     created_at: formatDate(item?.created_at),
   }));
 

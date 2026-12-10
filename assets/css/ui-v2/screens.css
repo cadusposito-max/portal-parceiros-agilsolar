@@ -593,6 +593,12 @@ html[data-ui="v2"] .v2s .v2-pills .v2-pmeta svg { width: 15px !important; height
 html[data-ui="v2"] .v2s .v2-pills .v2-pmeta.on { background: var(--v2-orange); color: var(--v2-orange-ink); }
 html[data-ui="v2"] .v2s .v2-pills .v2-pmeta.on svg { color: var(--v2-orange-ink); }
 html[data-ui="v2"] .v2s .v2-pills .v2-pmeta.on em { background: rgba(61,38,0,.12); color: var(--v2-orange-ink); }
+/* "Vindos do O&M": o mesmo botão em verde (clientes.veio_do_om) */
+html[data-ui="v2"] .v2s .v2-pills .v2-pom svg { color: #12764E; }
+html[data-ui="v2"] .v2s .v2-pills .v2-pom.on { background: #14784B; color: #fff; }
+html[data-ui="v2"] .v2s .v2-pills .v2-pom.on svg { color: #fff; }
+html[data-ui="v2"] .v2s .v2-pills .v2-pom.on em { background: rgba(255,255,255,.2); color: #fff; }
+html[data-ui="v2"][data-theme="dark"] .v2s .v2-pills .v2-pom:not(.on) svg { color: #4FD49A; }
 
 /* ─── Andamento das vendas (vendas-andamento.js) ─── */
 html[data-ui="v2"] :is(.v2s, .v2f) .pv-d { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; flex: none; border: 2px solid var(--v2-line-strong); background: var(--v2-card); color: #fff; }

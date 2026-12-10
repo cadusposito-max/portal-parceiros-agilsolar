@@ -350,7 +350,8 @@ html[data-ui="v2"] .v2f-sumlink:hover { background: var(--v2-hover) !important; 
 }
 
 /* ---- lead do anúncio do Meta: selo no cabeçalho e respostas do formulário ---- */
-html[data-ui="v2"] .v2f .v2-leadmeta svg { width: 14px !important; height: 14px !important; }
+html[data-ui="v2"] .v2f .v2-leadmeta svg,
+html[data-ui="v2"] .v2f .v2-veioom svg { width: 14px !important; height: 14px !important; }
 html[data-ui="v2"] .v2f-leadmeta { box-shadow: var(--v2-shadow), inset 3px 0 0 var(--v2-orange); }
 html[data-ui="v2"] .v2f-leadmeta h3 svg { color: var(--v2-orange-text); }
 html[data-ui="v2"] .v2f-lmq { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 4px 16px; padding: 10px 0; border-top: 1px solid var(--v2-line); font-size: 14px; }

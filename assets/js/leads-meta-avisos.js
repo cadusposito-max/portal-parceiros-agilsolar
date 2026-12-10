@@ -143,7 +143,7 @@
   }
 
   function verLeads() {
-    if (window.uiV2Screens) window.uiV2Screens.soLeadMeta = true;
+    if (window.uiV2Screens) { window.uiV2Screens.soLeadMeta = true; window.uiV2Screens.soVeioOM = false; }
     if (state.isAdmin) { if (has('ensureAdminClientesFiltersState')) ensureAdminClientesFiltersState(); state.adminClientesFilters.status = 'TODOS'; }
     else state.clienteFilter = 'TODOS';
     if (state.activeTab !== 'clientes' && has('setTab')) setTab('clientes');

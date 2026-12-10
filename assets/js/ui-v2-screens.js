@@ -132,6 +132,15 @@
     return `<span class="v2-chip v2-vischip v2-leadmeta ${m.semContato ? 't-orange' : 't-blue'}" title="${dica}">${ic('megaphone')}Meta${quando}</span>`;
   };
   window.uiV2LeadMeta = { info: leadMetaInfo, chip: leadMetaChip, ha: leadMetaHa };
+  // cliente que nasceu no O&M (clientes.veio_do_om, gravado por create_om_cliente).
+  // 'data': "O&M · 12/11" (lista); 'longo': "Veio do O&M" (kanban)
+  const veioOmChip = (c, modo) => {
+    if (!c || !c.veio_do_om) return '';
+    const d = c.created_at ? new Date(c.created_at) : null;
+    const ok = d && !Number.isNaN(d.getTime());
+    const tx = modo === 'longo' ? 'Veio do O&amp;M' : `O&amp;M${modo === 'data' && ok ? ' · ' + dm(d) : ''}`;
+    return `<span class="v2-chip v2-vischip v2-leadmeta v2-veioom t-green" title="Cliente cadastrado pelo O&amp;M${ok ? ' em ' + dm(d) : ''}">${ic('wrench')}${tx}</span>`;
+  };
 
   // Título/subtítulo da barra de cima (lido pelo ui-v2-shell.js)
   function setPageMeta(key, title, sub) {
@@ -449,7 +458,7 @@
   const searchValue = () => (state.isAdmin ? (state.adminClientesFilters?.search || '') : (state.searchTerm || ''));
   const statusFilter = () => (state.isAdmin ? (state.adminClientesFilters?.status || 'TODOS') : (state.clienteFilter || 'TODOS'));
   // etapa e "Leads Meta" são escolhas da mesma fileira: uma de cada vez
-  const setStatusJs = (s) => `uiV2Screens.soLeadMeta=false;${state.isAdmin ? `setAdminClientesFilter('status','${s}')` : `setClienteFilter('${s}')`}`;
+  const setStatusJs = (s) => `uiV2Screens.soLeadMeta=false;uiV2Screens.soVeioOM=false;${state.isAdmin ? `setAdminClientesFilter('status','${s}')` : `setClienteFilter('${s}')`}`;
   // semPerdidos: no Kanban os perdidos ficam fora do "Todos" (só aparecem pelo filtro Perdido)
   function statusPills(source, current, extra = '', semPerdidos = false) {
     const counts = { TODOS: 0 };
@@ -462,11 +471,17 @@
     if (!n && !window.uiV2Screens.soLeadMeta) return '';
     return `<button class="v2-pmeta ${window.uiV2Screens.soLeadMeta ? 'on' : ''}" onclick="uiV2Screens.toggleLeadMeta()" title="Só os leads dos anúncios do Meta">${ic('megaphone')}Leads Meta<em>${n}</em></button>`;
   }
+  // "Vindos do O&M": mesmo esquema, para os clientes cadastrados pelo O&M
+  function veioOmPill(source) {
+    const n = source.filter((c) => c.veio_do_om).length;
+    if (!n && !window.uiV2Screens.soVeioOM) return '';
+    return `<button class="v2-pmeta v2-pom ${window.uiV2Screens.soVeioOM ? 'on' : ''}" onclick="uiV2Screens.toggleVeioOM()" title="Só os clientes cadastrados pelo O&amp;M">${ic('wrench')}Vindos do O&amp;M<em>${n}</em></button>`;
+  }
   function searchBox(placeholder) {
     return `<label class="v2-sbox">${ic('search')}<input id="v2-cli-search" type="text" value="${esc(searchValue())}" oninput="handleFunilSearchInput(this.value)" placeholder="${placeholder}" autocomplete="off"></label>`;
   }
   // "TRÁFEGO PAGO" → "Tráfego pago" (o rótulo do cadastro vem em caixa alta)
-  const ORIGEM_NOME = { whatsapp: 'WhatsApp', om: 'O&M', meta: 'Meta Ads' };
+  const ORIGEM_NOME = { whatsapp: 'WhatsApp', om: 'O&M', meta: 'Meta Ads', veio_om: 'Veio do O&M' };
   const origemNome = (v, l) => ORIGEM_NOME[v] || cap(String(l || '').toLowerCase());
   // Linha de filtros da aba Clientes. Todo perfil tem mês, cidade, origem e
   // cadastro; vendedor só para quem enxerga a unidade (admin, gestor/franqueado
@@ -508,7 +523,8 @@
     document.body.dataset.v2screen = 'clientes';
     const rows = clientesRows();
     const { source, showSeller } = rows;
-    const filtered = window.uiV2Screens.soLeadMeta ? rows.filtered.filter((c) => c.origem === 'meta') : rows.filtered;
+    const U = window.uiV2Screens;
+    const filtered = U.soLeadMeta ? rows.filtered.filter((c) => c.origem === 'meta') : U.soVeioOM ? rows.filtered.filter((c) => c.veio_do_om) : rows.filtered;
     state.lastFilteredClientes = filtered;
     const cur = statusFilter();
     // no celular é sempre lista (o quadro fica no Funil)
@@ -542,7 +558,7 @@
         <button class="v2-btn2 hide-m" onclick="exportClientesXLSX()">${ic('download')}XLSX</button>
         <button class="v2-btnp v2-novocli" onclick="openClientModal()" title="Novo cliente">${ic('user-plus')}<span>Novo cliente</span></button>
       </div>
-      ${statusPills(source, window.uiV2Screens.soLeadMeta ? null : cur, leadMetaPill(source), vista === 'kanban')}
+      ${statusPills(source, U.soLeadMeta || U.soVeioOM ? null : cur, leadMetaPill(source) + veioOmPill(source), vista === 'kanban')}
       ${adminFiltersRow(source)}
       ${avisoPerdidos}
       ${!naTela.length ? vazio : vista === 'kanban' ? clientesKanbanHTML(naTela, showSeller, false, { colunas: cur === 'PERDIDO' ? ['PERDIDO'] : CLIENT_STATUS_ALL.filter((s) => s !== 'PERDIDO') }) : clientesTabelaHTML(filtered, showSeller)}`;
@@ -558,7 +574,7 @@
       const nVend = (_crmAgg.vendasByCliente || {})[c.id] || 0;
       const valor = has('getClienteValorEstimado') ? getClienteValorEstimado(c.id) : 0;
       const wa = waLink(c);
-      const meta = leadMetaChip(c, true);
+      const meta = leadMetaChip(c, true) || veioOmChip(c, 'data');
       return `<tr onclick="openCrm360('${esc(c.id)}')">
         <td><div class="v2-who">${avCliente(c)}<div><span class="v2-nm">${esc(c.nome || 'Cliente')} ${followLate(c) ? `<span class="v2-alarm" title="Follow-up atrasado: ${esc(c.proxima_acao_nota || 'agendado')}">${ic('alarm-clock')}</span>` : ''}</span><small>${esc(c.telefone || '—')}${showSeller ? `<span class="v2-mvend"> · ${ic('user-round')}${esc(nomeCurto(vendNome(c.vendedor_email)))}</span>` : ''}</small>${vistoriaChip(c) || engChip(c) ? `<span class="v2-visline">${vistoriaChip(c)}${engChip(c)}</span>` : ''}${etqLinha(c.id, 3)}<span class="show-m v2-mstline"><span class="v2-chip dot ${st[1]}">${st[0]}</span>${contatoSelo(c)}${meta}</span></div></div></td>
         <td class="hide-m">${esc(c.cidade || '—')}${Number(c.hsp) > 0 ? `<small class="muted" style="display:block;font-size:12px">HSP ${esc(String(c.hsp).replace('.', ','))}</small>` : ''}</td>
@@ -606,7 +622,7 @@
       if (showSeller && c.vendedor_email) meta.push(`<span>${ic('user')}${esc(vendNome(c.vendedor_email).split(' ')[0])}</span>`);
       const selo = contatoSelo(c);
       if (selo) meta.push(selo);
-      const leadMeta = leadMetaChip(c, false);
+      const leadMeta = leadMetaChip(c, false) || veioOmChip(c, 'longo');
       return `<article class="v2-kcard ${editavel ? '' : 'ro'}" ${editavel ? `draggable="true" ondragstart="crmDragStart(event, '${esc(c.id)}')"` : ''} onclick="openCrm360('${esc(c.id)}')">
         ${leadMeta ? `<div class="v2-kmeta">${leadMeta}</div>` : ''}
         <div class="t"><div><b>${esc(c.nome || 'Cliente')}${followLate(c) ? `<span class="v2-alarm" title="Follow-up atrasado">${ic('alarm-clock')}</span>` : ''}</b><small>${esc([c.cidade, c.telefone].filter(Boolean).join(' · ') || '—')}</small></div>
@@ -1339,9 +1355,19 @@
   window.uiV2Screens = {
     filtrosAbertos: false,
     soLeadMeta: false,
+    soVeioOM: false,
     // ligar "Leads Meta" solta a etapa (Todos); desligar volta pra Todos
     toggleLeadMeta() {
       this.soLeadMeta = !this.soLeadMeta;
+      if (this.soLeadMeta) this.soVeioOM = false;
+      if (state.isAdmin) { if (has('ensureAdminClientesFiltersState')) ensureAdminClientesFiltersState(); state.adminClientesFilters.status = 'TODOS'; }
+      else state.clienteFilter = 'TODOS';
+      if (has('renderContent')) renderContent();
+    },
+    // "Vindos do O&M": igual ao Leads Meta (um desliga o outro)
+    toggleVeioOM() {
+      this.soVeioOM = !this.soVeioOM;
+      if (this.soVeioOM) this.soLeadMeta = false;
       if (state.isAdmin) { if (has('ensureAdminClientesFiltersState')) ensureAdminClientesFiltersState(); state.adminClientesFilters.status = 'TODOS'; }
       else state.clienteFilter = 'TODOS';
       if (has('renderContent')) renderContent();
