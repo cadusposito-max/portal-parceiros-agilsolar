@@ -125,7 +125,7 @@
     };
     const T = {
       leads: soma('leads'), conv: soma('leads_convertidos'), propostas: soma('propostas'), cliProp: soma('clientes_proposta'), vistas: soma('vistas'),
-      vendas: soma('vendas'), valor: soma('valor'), kwp: soma('kwp'), perdidos: soma('perdidos'), abertos: soma('abertos'),
+      vendas: soma('vendas'), vAntes: soma('vendas_contato_antes'), valor: soma('valor'), kwp: soma('kwp'), perdidos: soma('perdidos'), abertos: soma('abertos'),
       ret: soma('retornos_atrasados'), semProx: soma('sem_proximo'), tarefas: soma('tarefas_atrasadas'),
       ciclo: media('ciclo_dias', 'vendas'), p1: media('primeira_prop_dias', 'leads'),
     };
@@ -136,9 +136,9 @@
     const kpi = (l, v, i, cor, f) => `<div class="v2-card v2-kpi" style="cursor:default"><div class="h"><span>${l}</span><div class="ic" style="background:${cor}1F;color:${cor}">${ic(i)}</div></div><div class="v">${v}</div><div class="foot"><span>${f}</span></div></div>`;
     const kpis1 = `<div class="v2-kpis">
       ${kpi('Valor vendido', brl(T.valor), 'wallet', '#FAA519', T.vendas ? `ticket médio ${brl(T.valor / T.vendas)}` : 'nenhuma venda')}
-      ${kpi('Vendas', T.vendas, 'trophy', '#1FA971', `${num(T.kwp, 2)} kWp vendidos`)}
+      ${kpi('Vendas', T.vendas, 'trophy', '#1FA971', T.vAntes ? `${T.vendas - T.vAntes} de contatos do período · ${T.vAntes} de contatos anteriores` : `${num(T.kwp, 2)} kWp vendidos`)}
       ${kpi('Propostas feitas', T.propostas, 'file-signature', '#008FD4', `${T.vistas} vistas pelo cliente (${pct(T.vistas, T.propostas)})`)}
-      ${kpi('Conversão em venda', pct(T.conv, T.leads), 'trending-up', '#808284', T.leads ? `${T.conv} de ${T.leads} contatos já viraram venda` : 'nenhum contato registrado no período')}
+      ${kpi('Conversão em venda', pct(T.conv, T.leads), 'trending-up', '#808284', T.leads ? `${T.conv} dos ${T.leads} contatos do período viraram venda` : 'nenhum contato registrado no período')}
     </div>`;
     const kpis2 = `<div class="v2-kpis">
       ${kpi('Contatos registrados na plataforma', T.leads, 'user-plus', '#008FD4', 'clientes cadastrados no período')}
@@ -190,8 +190,8 @@
         ${th('Contatos', 'Contatos registrados: clientes cadastrados no período')}
         ${th('Propostas', 'Propostas feitas no período')}
         ${th('Vistas', 'Propostas do período que o cliente abriu', 'num hide-m')}
-        ${th('Vendas', 'Vendas registradas no período')}
-        ${th('Conversão', 'Dos contatos cadastrados no período, quantos já viraram venda')}
+        ${th('Vendas', 'Vendas registradas no período, inclusive de contatos cadastrados antes dele')}
+        ${th('Conversão', 'Dos contatos cadastrados no período, quantos viraram venda até o fim dele')}
         <th>Valor vendido</th>
         ${th('Ticket', 'Valor vendido ÷ vendas', 'num hide-m')}
         ${th('kWp', 'Potência vendida', 'num hide-m')}
