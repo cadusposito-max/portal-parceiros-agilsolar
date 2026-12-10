@@ -32,31 +32,19 @@
   const deYmd = (s) => { if (!s) return null; const [a, m, d] = String(s).slice(0, 10).split('-').map(Number); return a ? new Date(a, m - 1, d) : null; };
   const ddmm = (d) => (d ? d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '—');
   const diasAte = (d) => (d ? Math.round((d - hoje0()) / DIA) : null);
-  const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
   // ==================== PERÍODO ====================
-  const PER_OPC = [['hoje', 'Hoje'], ['7', '7 dias'], ['mes', 'Este mês'], ['ant', 'Mês passado'], ['90', '90 dias'], ['tudo', 'Tudo'], ['custom', 'Personalizado']];
-  let per = { k: 'mes', de: '', ate: '' };
-  try { const s = JSON.parse(localStorage.getItem('om_periodo') || 'null'); if (s && s.k) per = Object.assign(per, s); } catch (_) {}
+  // 10/12: só o Personalizado (os atalhos Hoje/7 dias/… saíram). Sem datas = sem filtro.
+  let per = { k: 'tudo', de: '', ate: '' };
+  try { const s = JSON.parse(localStorage.getItem('om_periodo') || 'null'); if (s && s.k === 'custom') per = Object.assign(per, s); } catch (_) {}
   const guardar = () => { try { localStorage.setItem('om_periodo', JSON.stringify(per)); } catch (_) {} };
 
   // [início, fim exclusivo, rótulo]; null = sem limite
   function faixa() {
-    const h = hoje0();
-    const amanha = new Date(+h + DIA);
-    switch (per.k) {
-      case 'hoje': return [h, amanha, 'hoje'];
-      case '7': return [new Date(+h - 6 * DIA), amanha, 'nos últimos 7 dias'];
-      case 'mes': return [new Date(h.getFullYear(), h.getMonth(), 1), new Date(h.getFullYear(), h.getMonth() + 1, 1), 'em ' + MESES[h.getMonth()]];
-      case 'ant': return [new Date(h.getFullYear(), h.getMonth() - 1, 1), new Date(h.getFullYear(), h.getMonth(), 1), 'em ' + MESES[(h.getMonth() + 11) % 12]];
-      case '90': return [new Date(+h - 89 * DIA), amanha, 'nos últimos 90 dias'];
-      case 'custom': {
-        const a = deYmd(per.de), b = deYmd(per.ate);
-        if (!a || !b) return [null, null, 'desde o início'];
-        return [a, new Date(+b + DIA), `de ${ddmm(a)} a ${ddmm(b)}`];
-      }
-      default: return [null, null, 'desde o início'];
-    }
+    if (per.k !== 'custom') return [null, null, 'desde o início'];
+    const a = deYmd(per.de), b = deYmd(per.ate);
+    if (!a || !b) return [null, null, 'desde o início'];
+    return [a, new Date(+b + DIA), `de ${ddmm(a)} a ${ddmm(b)}`];
   }
   function noPer(v) {
     const [a, b] = faixa();
@@ -67,8 +55,8 @@
   }
   function barraHTML(nota) {
     return `<div class="omc-per">
-      <div class="v2-seg omc-perseg" role="group" aria-label="Período">${PER_OPC.map(([k, l]) => `<button class="${per.k === k ? 'on' : ''}" onclick="omPeriodo.set('${k}')">${k === 'custom' ? ic('calendar-range') : ''}<span>${l}</span></button>`).join('')}</div>
-      ${per.k === 'custom' ? `<div class="omc-datas"><input type="date" value="${esc(per.de)}" onchange="omPeriodo.data('de', this.value)" aria-label="De"><span>até</span><input type="date" value="${esc(per.ate)}" onchange="omPeriodo.data('ate', this.value)" aria-label="Até"></div>` : ''}
+      <div class="v2-seg omc-perseg" role="group" aria-label="Período"><button class="${per.k === 'custom' ? 'on' : ''}" onclick="omPeriodo.set('${per.k === 'custom' ? 'tudo' : 'custom'}')" title="${per.k === 'custom' ? 'Tirar o filtro de datas' : 'Filtrar por datas'}">${ic('calendar-range')}<span>Personalizado</span></button></div>
+      ${per.k === 'custom' ? `<div class="omc-datas"><input type="date" value="${esc(per.de)}" onchange="omPeriodo.data('de', this.value)" aria-label="De"><span>até</span><input type="date" value="${esc(per.ate)}" onchange="omPeriodo.data('ate', this.value)" aria-label="Até"><button class="omc-perlimpa" onclick="omPeriodo.set('tudo')" title="Tirar o filtro de datas" aria-label="Tirar o filtro de datas">${ic('x')}</button></div>` : ''}
       ${nota ? `<span class="omc-pernota">${nota}</span>` : ''}
     </div>`;
   }
