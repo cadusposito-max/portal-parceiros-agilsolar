@@ -520,14 +520,13 @@
     if (podeVend && f.vendedor_email && f.vendedor_email !== 'all' && !o.vendedores.some((v) => v.email === f.vendedor_email)) o.vendedores.unshift({ email: f.vendedor_email, nome: vendNome(f.vendedor_email) });
     if (f.origem && f.origem !== 'all' && !o.origens.some((x) => x.v === f.origem)) o.origens.unshift({ v: f.origem, l: clientOrigemLabel(f.origem), n: 0 });
     const sel = (key, allLabel, opts, cur) => `<select class="v2-select ${cur && cur !== 'all' ? 'on' : ''}" onchange="setAdminClientesFilter('${key}', this.value)"><option value="all">${allLabel}</option>${opts}</select>`;
-    const ativos = [podeVend ? f.vendedor_email : 'all', state.isAdmin && state.adminViewAll ? f.franquia_id : 'all', f.mes, f.cidade, f.origem].filter((v) => v && v !== 'all').length + funilFiltrosNovosCount(f);
+    const ativos = [podeVend ? f.vendedor_email : 'all', state.isAdmin && state.adminViewAll ? f.franquia_id : 'all', f.cidade, f.origem].filter((v) => v && v !== 'all').length + funilFiltrosNovosCount(f);
     return `<button class="v2-pill v2-filtbtn ${ativos ? 'on' : ''}" onclick="uiV2Screens.toggleFiltros()">${ic('sliders-horizontal')}Filtros${ativos ? ' · ' + ativos : ''}</button>
     <div class="v2-filters v2-admfilters ${uiV2Screens.filtrosAbertos ? 'open' : ''}">
       ${etapasSelect(source)}
       ${podeVend ? sel('vendedor_email', 'Todos os vendedores', o.vendedores.map((v) => `<option value="${esc(v.email)}" ${f.vendedor_email === v.email ? 'selected' : ''}>${esc(v.nome)}</option>`).join(''), f.vendedor_email) : ''}
       ${sel('origem', 'Todas as origens', o.origens.map((x) => `<option value="${esc(x.v)}" ${f.origem === x.v ? 'selected' : ''}>${esc(origemNome(x.v, x.l))} (${x.n})</option>`).join(''), f.origem)}
       ${state.isAdmin && state.adminViewAll ? sel('franquia_id', 'Todas as franquias', o.franquias.map((x) => `<option value="${esc(x.id)}" ${String(f.franquia_id) === String(x.id) ? 'selected' : ''}>${esc(x.nome)}</option>`).join(''), f.franquia_id) : ''}
-      ${sel('mes', 'Qualquer mês', o.meses.map((m) => `<option value="${m}" ${f.mes === m ? 'selected' : ''}>${cap(formatMonthLabel(m))}</option>`).join(''), f.mes)}
       ${sel('cidade', 'Todas as cidades', o.cidades.map((c) => `<option value="${esc(c)}" ${f.cidade === c ? 'selected' : ''}>${esc(c)}</option>`).join(''), f.cidade)}
       ${periodoCampo()}
       <button class="v2-pill v2-fclear" onclick="resetAdminClientesFilters()">${ic('filter-x')}Limpar</button>

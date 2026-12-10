@@ -136,6 +136,13 @@ function clientesMigrarFiltrosAntigos() {
     f.preset = 'all';
     mudou = true;
   }
+  // "Qualquer mês" também saiu (10/12): um mês salvo vira De/Até daquele mês
+  if (f.mes && f.mes !== 'all') {
+    const [a, m] = String(f.mes).split('-').map(Number);
+    if (a && m && !f.per_on) { f.per_on = true; f.per_de = _cliYmd(new Date(a, m - 1, 1)); f.per_ate = _cliYmd(new Date(a, m, 0)); }
+    f.mes = 'all';
+    mudou = true;
+  }
   if (mudou && state.isAdmin) persistAdminPreferences();
 }
 
