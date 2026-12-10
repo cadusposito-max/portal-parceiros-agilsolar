@@ -134,13 +134,13 @@
     setMeta(`${sel ? esc(sel.nome) : plural(V.length, 'vendedor', 'vendedores')} · ${rot}`);
 
     const kpi = (l, v, i, cor, f) => `<div class="v2-card v2-kpi" style="cursor:default"><div class="h"><span>${l}</span><div class="ic" style="background:${cor}1F;color:${cor}">${ic(i)}</div></div><div class="v">${v}</div><div class="foot"><span>${f}</span></div></div>`;
-    const kpis1 = `<div class="v2-kpis">
+    const kpis1 = `<div class="v2-kpis crd-kpis">
       ${kpi('Valor vendido', brl(T.valor), 'wallet', '#FAA519', T.vendas ? `ticket médio ${brl(T.valor / T.vendas)}` : 'nenhuma venda')}
       ${kpi('Vendas', T.vendas, 'trophy', '#1FA971', T.vAntes ? `${T.vendas - T.vAntes} de contatos do período · ${T.vAntes} de contatos anteriores` : `${num(T.kwp, 2)} kWp vendidos`)}
       ${kpi('Propostas feitas', T.propostas, 'file-signature', '#008FD4', `${T.vistas} vistas pelo cliente (${pct(T.vistas, T.propostas)})`)}
       ${kpi('Conversão em venda', pct(T.conv, T.leads), 'trending-up', '#808284', T.leads ? `${T.conv} dos ${T.leads} contatos do período viraram venda` : 'nenhum contato registrado no período')}
     </div>`;
-    const kpis2 = `<div class="v2-kpis">
+    const kpis2 = `<div class="v2-kpis crd-kpis">
       ${kpi('Contatos registrados na plataforma', T.leads, 'user-plus', '#008FD4', 'clientes cadastrados no período')}
       ${kpi('Até a 1ª proposta', dias(T.p1), 'timer', '#808284', 'do cadastro do contato à 1ª proposta')}
       ${kpi('Ciclo de venda', dias(T.ciclo), 'hourglass', '#808284', 'do cadastro do contato até a venda')}
@@ -182,10 +182,27 @@
         <td class="num hide-m ${l.tarefas_atrasadas ? 'omc-red' : ''}">${l.tarefas_atrasadas || '—'}</td>
         <td class="hide-m crd-nowrap">${ultima(l.ultima_atividade)}</td>
       </tr>`).join('');
+    // celular: um cartão por vendedor no lugar da tabela larga
+    const est = (l, v, cls = '') => `<div class="crd-mst"><small>${l}</small><b class="${cls}">${v}</b></div>`;
+    const cartoesM = `<div class="crd-mlist">${(sel ? [sel] : V).map((l) => {
+      const pend = [];
+      if (l.retornos_atrasados) pend.push(`<span class="omc-red">${plural(l.retornos_atrasados, 'retorno atrasado', 'retornos atrasados')}</span>`);
+      if (l.tarefas_atrasadas) pend.push(`<span class="omc-red">${plural(l.tarefas_atrasadas, 'tarefa atrasada', 'tarefas atrasadas')}</span>`);
+      if (l.sem_proximo) pend.push(`${l.sem_proximo} sem próximo passo`);
+      return `<div class="crd-mcard ${r === l.email ? 'on' : ''}" onclick="crmDesempenho.resp('${r === l.email ? '' : esc(l.email)}')">
+        <div class="crd-mtop"><i class="v2-ini round">${esc(ini(l.nome))}</i><div class="crd-nm"><b>${esc(l.nome)}</b>${unid(l)}</div><div class="crd-mval"><b>${brl(l.valor)}</b><small>${plural(Number(l.vendas) || 0, 'venda', 'vendas')}</small></div></div>
+        <div class="crd-mgrid">
+          ${est('Contatos', l.leads)}${est('Propostas', l.propostas)}${est('Conversão', pct(l.leads_convertidos, l.leads))}
+          ${est('Ticket', l.vendas ? brl(l.valor / l.vendas) : '—')}${est('1ª proposta', diasCurto(l.primeira_prop_dias))}${est('Ciclo', diasCurto(l.ciclo_dias))}
+          ${est('Meta do mês', metaCel(l))}${est('Carteira', l.abertos)}${est('Perdidos', l.perdidos || '—', l.perdidos ? 'omc-red' : '')}
+        </div>
+        <div class="crd-mfoot">${pend.length ? pend.join(' · ') + ' · ' : ''}última atividade ${ultima(l.ultima_atividade)}</div>
+      </div>`;
+    }).join('')}</div>`;
     const th = (t, title, cls = 'num') => `<th class="${cls}"${title ? ` title="${esc(title)}"` : ''}>${t}</th>`;
     const tabela = `<div class="v2-card">
-      <div class="v2-ch"><div><h3>${sel ? esc(sel.nome) : 'Por vendedor'}</h3><small>${sel ? 'Só os números dele · "Ver todos" volta para a equipe' : 'Clique numa pessoa para ver só os números dela · passe o mouse no título da coluna para ver o que ela conta'}</small></div>${r ? `<button class="v2-btn2" onclick="crmDesempenho.resp('')">${ic('x')}Ver todos</button>` : ''}</div>
-      ${V.length ? `<div class="v2-tscroll"><table class="v2-table omc-tab crd-tab"><thead><tr>
+      <div class="v2-ch"><div><h3>${sel ? esc(sel.nome) : 'Por vendedor'}</h3><small>${sel ? 'Só os números dele · "Ver todos" volta para a equipe' : '<span class="hide-m">Clique numa pessoa para ver só os números dela · passe o mouse no título da coluna para ver o que ela conta</span><span class="show-m">Toque numa pessoa para ver só os números dela</span>'}</small></div>${r ? `<button class="v2-btn2" onclick="crmDesempenho.resp('')">${ic('x')}Ver todos</button>` : ''}</div>
+      ${V.length ? `${cartoesM}<div class="v2-tscroll crd-tabwrap"><table class="v2-table omc-tab crd-tab"><thead><tr>
         <th>Vendedor</th>
         ${th('Contatos', 'Contatos registrados: clientes cadastrados no período')}
         ${th('Propostas', 'Propostas feitas no período')}
