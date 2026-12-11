@@ -80,7 +80,8 @@
 
   function montar(p) {
     if (!p || !p.id) return;
-    if (typeof state !== 'undefined' && state.isTecnico) return;
+    // só gestor (franqueado é gestor) e admin: vendedor e técnico não veem custos nem líquido
+    if (typeof state !== 'undefined' && !(state.isAdmin || state.isGestor)) return;
     if (C.id !== p.id) {
       if (C.id && (C.pendente || timer)) salvarAgora(); // não perde o que foi digitado na outra
       C = { id: p.id, p, itens: [], carregado: false, erro: null, oculto: false, gravando: false, pendente: false, salvoEm: null, falhou: false, venc: null, status: p.status };
