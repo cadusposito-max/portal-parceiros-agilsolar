@@ -173,7 +173,7 @@
     let rows = [];
     const [r] = await Promise.all([
       window.finRpc('list_fin_titulos', { p_filter: 'todos' }).catch(() => null),
-      carregarParcelamentos(),
+      carregarParcelamentos(), carregarOmCustos(),
     ]);
     rows = r || REC.rows;
     REC.rows = rows;
@@ -256,7 +256,7 @@
            <button class="v2-sq" title="Mais ações" onclick="event.stopPropagation(); uiV2Fin.menu(this, '${id}')">${ic('ellipsis')}</button>`;
       const parcChip = plano ? `<small class="vfin-parc-chip" title="Parcelado em ${plano.n}×">${ic('calendar-range')}Parcelado · ${plano.pagas} de ${plano.n} pagas${prox ? ` · próxima ${dataBR(prox.venc)}` : ''}</small>` : '';
       return `<tr onclick="uiV2Fin.recLinha('${id}')">
-        <td><div class="v2-who">${avatar(t.cli)}<div style="min-width:0"><span class="v2-nmrow"><span class="v2-nm">${esc(t.cli)}</span><b class="v2-mval">${brl(t.st === 'pago' ? valor : t.saldo)}<small>${t.st === 'pago' ? 'recebido' : 'em aberto'}</small></b></span><small class="vfin-kit">${ehOM(t) ? chipOM() : ''}${esc(descricao(t))}</small>${parcChip}${mCard}</div></div></td>
+        <td><div class="v2-who">${avatar(t.cli)}<div style="min-width:0"><span class="v2-nmrow"><span class="v2-nm">${esc(t.cli)}</span><b class="v2-mval">${brl(t.st === 'pago' ? valor : t.saldo)}<small>${t.st === 'pago' ? 'recebido' : 'em aberto'}</small></b></span><small class="vfin-kit">${ehOM(t) ? chipOM() : ''}${esc(descricao(t))}${omLiqTxt(t)}</small>${parcChip}${mCard}</div></div></td>
         <td class="hide-m"><b class="vfin-d">${dataBR(t.venc_iso)}</b>${quando(t)}</td>
         <td class="hide-m" style="font-weight:800">${brl(valor)}</td>
         <td class="hide-m"><div class="vfin-prog"><div class="t"><i style="width:${pct}%"></i></div><small>${pago ? brl(pago) + ' recebido' : 'nada recebido'}</small>${formasRec(t)}</div></td>
@@ -1050,13 +1050,37 @@
 
   // ==================== A PAGAR (compra dos kits + comissões) ====================
   // eq = contas das equipes de instalação (obra concluída → obra_pag_equipe); null = banco sem a migration
-  const PAG = { com: [], eq: null };
-  const pagEstado = () => (state.finPagV2 = state.finPagV2 || { cmp: 'todos', com: 'todos', eq: 'aberto' });
+  // om = custos das propostas de O&M aprovadas (om_proposta_custos); null = banco sem a migration
+  const PAG = { com: [], eq: null, om: null };
+  const pagEstado = () => (state.finPagV2 = state.finPagV2 || { cmp: 'todos', com: 'todos', eq: 'aberto', om: 'aberto' });
   const pagSub = () => {
     const s = state.finSub && state.finSub.apagar;
     if (s === 'comissoes') return 'comissoes';
     if (s === 'equipes' && PAG.eq) return 'equipes';
+    if (s === 'om' && PAG.om && PAG.om.length) return 'om';
     return 'compras';
+  };
+  // custos do O&M: a lista não pode derrubar a tela (sem a função no banco, o segmento some)
+  async function carregarOmCustos() {
+    try {
+      const { data, error } = await supabaseClient.rpc('list_fin_om_custos', window.finArgsEscopo ? window.finArgsEscopo('list_fin_om_custos') : {});
+      if (error) throw error;
+      PAG.om = Array.isArray(data) ? data : [];
+    } catch (e) {
+      if (!/list_fin_om_custos|PGRST202|42883/i.test(String((e && (e.message || e.code)) || ''))) console.warn('[ui-v2-fin] custos do O&M', e);
+      PAG.om = null;
+    }
+    return PAG.om;
+  }
+  const omCusAbertos = () => (PAG.om || []).filter((c) => c.status !== 'pago');
+  const omCusVal = (c) => Number(c.status === 'pago' ? c.pago_valor : c.total) || 0;
+  // custo de cada proposta (pago conta pelo valor pago)
+  const omCustoPorProposta = () => { const m = {}; (PAG.om || []).forEach((c) => { m[c.proposta_id] = (m[c.proposta_id] || 0) + omCusVal(c); }); return m; };
+  // A receber: "líquido R$ …" embaixo do título de O&M que tem custos lançados
+  const omLiqTxt = (t) => {
+    if (!ehOM(t) || !t.om_proposta_id || !PAG.om) return '';
+    const c = omCustoPorProposta()[t.om_proposta_id];
+    return c ? ` · <span class="vfin-om-liqtx" title="Valor ${brl(t.valor)} − custos ${brl(c)}">líquido ${brl((Number(t.valor) || 0) - c)}</span>` : '';
   };
   // a lista das equipes não pode derrubar a tela: sem a função no banco, o segmento some
   async function carregarEquipesPag() {
@@ -1080,7 +1104,7 @@
   }
   async function pintarAPagar(buscar = true) {
     if (buscar) {
-      const [, com] = await Promise.all([carregarVendas(), window.finRpc('list_fin_comissoes', { p_filter: 'todos' }).catch(() => null), carregarEquipesPag()]);
+      const [, com] = await Promise.all([carregarVendas(), window.finRpc('list_fin_comissoes', { p_filter: 'todos' }).catch(() => null), carregarEquipesPag(), carregarOmCustos()]);
       if (com) { PAG.com = com; window.finUsarComissoes(com); }
     }
     if (!naTela('apagar', '.vfin-pag')) return;
@@ -1089,12 +1113,17 @@
     const comAP = PAG.com.filter((x) => x.st !== 'pago');
     const eqAP = eqAbertos();
     const semCusto = aComprar.filter((v) => v.custo_kit == null).length;
-    setPageMeta('fin:apagar', 'A pagar', `${plural(aComprar.length, 'kit a comprar', 'kits a comprar')} · ${curto(comAP.reduce((s, x) => s + (Number(x.valor) || 0), 0))} em comissões${PAG.eq ? ` · ${curto(eqAP.reduce((s, p) => s + (Number(p.total) || 0), 0))} para equipes` : ''}`);
+    const omAP = omCusAbertos(), temOm = !!(PAG.om && PAG.om.length);
+    setPageMeta('fin:apagar', 'A pagar', `${plural(aComprar.length, 'kit a comprar', 'kits a comprar')} · ${curto(comAP.reduce((s, x) => s + (Number(x.valor) || 0), 0))} em comissões${PAG.eq ? ` · ${curto(eqAP.reduce((s, p) => s + (Number(p.total) || 0), 0))} para equipes` : ''}${omAP.length ? ` · ${curto(omAP.reduce((s, c) => s + (Number(c.total) || 0), 0))} de O&amp;M` : ''}`);
     const sub = pagSub();
     const seg = (id, lbl, icone, n) => `<button class="${sub === id ? 'on' : ''}" onclick="uiV2Fin.pagSeg('${id}')">${ic(icone)}${lbl}<em>${n}</em></button>`;
-    wrap.innerHTML = `<div class="v2-seg vfin-seg">${seg('compras', 'Compra dos kits', 'package', aComprar.length)}${seg('comissoes', 'Comissões', 'hand-coins', comAP.length)}${PAG.eq ? seg('equipes', 'Equipes', 'hard-hat', eqAP.length) : ''}</div>
+    // O&M só aparece quando tem custo lançado (e sempre por último: não rouba lugar das vendas)
+    wrap.innerHTML = `<div class="v2-seg vfin-seg">${seg('compras', 'Compra dos kits', 'package', aComprar.length)}${seg('comissoes', 'Comissões', 'hand-coins', comAP.length)}${PAG.eq ? seg('equipes', 'Equipes', 'hard-hat', eqAP.length) : ''}${temOm ? seg('om', 'O&amp;M', 'wrench', omAP.length) : ''}</div>
       <div class="vfin-pag-body"></div>`;
-    if (sub === 'compras') pintarCompras(semCusto); else if (sub === 'equipes') pintarEquipes(); else pintarComissoes();
+    pintarPagSub(sub, semCusto);
+  }
+  function pintarPagSub(sub, semCusto) {
+    if (sub === 'compras') pintarCompras(semCusto); else if (sub === 'equipes') pintarEquipes(); else if (sub === 'om') pintarOmCustos(); else pintarComissoes();
   }
 
   // ---- equipes de instalação: cada obra concluída de equipe que recebe por obra ----
@@ -1227,6 +1256,94 @@
     if (naTela('apagar', '.vfin-pag')) await pintarAPagar(false);
     else if (naTela('visao', '.vfin-visao')) renderContent();
   }
+
+  // ---- custos do O&M: cada custo da proposta aprovada (material, mão de obra, deslocamento, outro) ----
+  const TIPO_OM = { material: ['Material', 't-blue'], mao: ['Mão de obra', 't-orange'], desl: ['Deslocamento', 't-green'], outro: ['Outro', 't-gray'] };
+  const tipoOm = (c) => TIPO_OM[c.tipo] || TIPO_OM.outro;
+  const qtdOm = (c) => { const q = Number(c.qtd) || 0; return q === 1 && !c.un ? '' : `${q.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} ${c.un || ''} × ${brlC2(c.valor_unit)}`; };
+  function pintarOmCustos() {
+    const host = box().querySelector('.vfin-pag-body'); if (!host) return;
+    const st = pagEstado(); st.om = st.om || 'aberto';
+    const rows = PAG.om || [];
+    const venc = (c) => c.status !== 'pago' && diasAte(c.vencimento) != null && diasAte(c.vencimento) < 0;
+    // um cartão por proposta com custo a pagar: quanto falta, custos e o líquido que sobra
+    const porProp = {};
+    rows.forEach((c) => {
+      const e = (porProp[c.proposta_id] = porProp[c.proposta_id] || { num: c.numero, cli: c.cliente_nome, serv: c.tipo_servico, valor: Number(c.valor_proposta) || 0, custo: 0, aPagar: 0, n: 0, ids: [] });
+      e.custo += omCusVal(c);
+      if (c.status !== 'pago') { e.aPagar += Number(c.total) || 0; e.n++; e.ids.push(c.id); }
+    });
+    const cards = Object.values(porProp).filter((e) => e.n).sort((a, b2) => b2.aPagar - a.aPagar);
+    const card = (e) => `<div class="v2-card vfin-vend">
+        <div class="v2-who" style="margin-bottom:14px"><i class="v2-ini round vfin-g">${ini2(e.cli)}</i><div style="min-width:0"><span class="v2-nm">${esc(e.cli || '—')}</span><small>${esc(e.num || '')} · ${esc(e.serv || 'O&M')}</small></div></div>
+        <div class="vfin-vt"><div><small>A pagar</small><b>${brlC2(e.aPagar)}</b></div><div><small>Custos</small><b>${brlC2(e.custo)}</b></div><div><small>Líquido</small><b class="${e.valor - e.custo < 0 ? 'r' : 'g'}">${brlC2(e.valor - e.custo)}</b></div></div>
+        <button class="v2-btn2" style="width:100%;justify-content:center;margin-top:14px" onclick="uiV2Fin.omPagar('${esc(e.ids.join(','))}')">${ic('check-check')}Pagar ${e.n > 1 ? 'os ' + e.n + ' custos' : 'o custo'} de ${esc(e.num || '')}</button>
+      </div>`;
+    const cnt = { aberto: rows.filter((c) => c.status !== 'pago').length, vencido: rows.filter(venc).length, pago: rows.filter((c) => c.status === 'pago').length, todos: rows.length };
+    const lista = rows.filter((c) => st.om === 'todos' || (st.om === 'pago' ? c.status === 'pago' : st.om === 'vencido' ? venc(c) : c.status !== 'pago'))
+      .sort((a, b2) => (a.status === 'pago') - (b2.status === 'pago') || (a.status === 'pago' ? String(b2.pago_em).localeCompare(String(a.pago_em)) : String(a.vencimento).localeCompare(String(b2.vencimento))) || String(a.numero).localeCompare(String(b2.numero)));
+    const pill = (lbl, val) => `<button class="${st.om === val ? 'on' : ''}" onclick="uiV2Fin.pagSet('om','${val}')">${lbl}<em>${cnt[val] || 0}</em></button>`;
+    host.innerHTML = `
+      ${cards.length ? `<div class="vfin-vends">${cards.map(card).join('')}</div>` : ''}
+      <div class="v2-pills">${pill('A pagar', 'aberto')}${pill('Vencidos', 'vencido')}${pill('Pagos', 'pago')}${pill('Todos', 'todos')}</div>
+      ${lista.length ? `<div class="v2-card v2-lista" style="padding:14px 16px"><div class="v2-tscroll"><table class="v2-table">
+        <thead><tr><th>Custo e proposta</th><th class="hide-m">Tipo</th><th class="hide-m">Vence</th><th class="hide-m">Valor</th><th class="hide-m">Situação</th><th></th></tr></thead>
+        <tbody>${lista.map((c) => { const s = eqSituacao(c), id = esc(c.id), tp = tipoOm(c), q = qtdOm(c); return `<tr>
+          <td><div class="v2-who"><i class="v2-ini round vfin-g">${ic('wrench')}</i><div style="min-width:0"><span class="v2-nmrow"><span class="v2-nm">${esc(c.nome)}</span><b class="v2-mval">${brlC2(omCusVal(c))}</b></span><small>${chipOM()}${esc(c.numero || '')} · ${esc(c.cliente_nome || '—')}${q ? ' · ' + esc(q) : ''}</small>
+            <span class="show-m v2-mline"><span class="v2-chip dot ${s[1]}">${esc(s[0])}</span><span class="v2-chip ${tp[1]}">${tp[0]}</span></span></div></div></td>
+          <td class="hide-m"><span class="v2-chip ${tp[1]}">${tp[0]}</span></td>
+          <td class="hide-m vfin-nowrap">${c.vencimento ? dataBR(c.vencimento) : '—'}</td>
+          <td class="hide-m" style="font-weight:800">${brlC2(omCusVal(c))}</td>
+          <td class="hide-m"><span class="v2-chip dot ${s[1]}">${esc(s[0])}</span>${c.status === 'pago' && c.pago_forma ? `<small class="vfin-s">${esc(c.pago_forma)}</small>` : ''}</td>
+          <td><div class="v2-acts">${c.status === 'pago'
+            ? `<button class="v2-btn2" onclick="uiV2Fin.omDesfazer('${id}')">${ic('undo-2')}<span class="hide-m">Desfazer</span></button>`
+            : `<button class="v2-btnp vfin-acao" onclick="uiV2Fin.omPagar('${id}')">${ic('check')}<span class="hide-m">Marcar pago</span></button>`}</div></td></tr>`; }).join('')}</tbody></table></div></div>`
+        : `<div class="v2-card v2-empty">${rows.length ? 'Nada com esse filtro.' : 'Nenhum custo de O&M ainda. Eles entram aqui quando a proposta de O&M com custos lançados é aprovada.'}</div>`}`;
+    icons();
+  }
+  function omPagar(idsTxt) {
+    const ids = String(idsTxt || '').split(',').filter(Boolean);
+    const cs = (PAG.om || []).filter((c) => ids.includes(c.id) && c.status !== 'pago');
+    if (!cs.length) return;
+    const um = cs.length === 1 ? cs[0] : null;
+    const total = cs.reduce((s, c) => s + (Number(c.total) || 0), 0);
+    const hojeIso = hoje().toISOString().slice(0, 10);
+    const det = um ? `${esc(um.numero || '')} · ${esc(um.cliente_nome || '')}${qtdOm(um) ? ' · ' + esc(qtdOm(um)) : ''}`
+      : `${esc([...new Set(cs.map((c) => c.numero))].join(', '))} · ${cs.map((c) => esc(c.nome)).join(', ')}`;
+    abrirDlg(`
+      <header><div><small>Custo do O&amp;M</small><h3>${um ? 'Pagar ' + esc(um.nome) : 'Pagar ' + cs.length + ' custos'}</h3><span>${det}</span></div><button class="v2-sq" title="Fechar" onclick="uiV2Fin.fecharDlg()">${ic('x')}</button></header>
+      ${um ? `<label class="vfin-campo"><span>Valor pago (R$)</span><input id="vfin-om-valor" type="number" step="0.01" min="0" inputmode="decimal" value="${Math.round(Number(um.total) * 100) / 100}"></label>`
+        : `<div class="vfin-eq-soma"><span>Total</span><b>${brlC2(total)}</b></div>`}
+      <label class="vfin-campo"><span>Data do pagamento</span><input id="vfin-om-data" type="date" value="${hojeIso}" max="${hojeIso}"></label>
+      <label class="vfin-campo"><span>Forma</span><select id="vfin-om-forma"><option>Pix</option><option>Transferência</option><option>Dinheiro</option><option>Cartão</option><option>Boleto</option><option>Outra</option></select></label>
+      <div class="vfin-dlg-acts"><button class="v2-btnp" id="vfin-om-ok" onclick="uiV2Fin.omPagarOk('${esc(cs.map((c) => c.id).join(','))}')">${ic('check')}Confirmar pagamento</button></div>`);
+  }
+  async function omPagarOk(idsTxt) {
+    const ids = String(idsTxt || '').split(',').filter(Boolean);
+    const btn = document.getElementById('vfin-om-ok'); if (btn) btn.disabled = true;
+    const data = (document.getElementById('vfin-om-data') || {}).value || hoje().toISOString().slice(0, 10);
+    const forma = (document.getElementById('vfin-om-forma') || {}).value || '';
+    const vEl = document.getElementById('vfin-om-valor');
+    const valor = vEl ? parseFloat(String(vEl.value || '').replace(',', '.')) : null;
+    if (vEl && !(valor >= 0)) { if (window.finToast) finToast('Informe o valor pago', 'warn'); if (btn) btn.disabled = false; return; }
+    try { await window.finRpc('fin_om_custo_pagar', { p_ids: ids, p_data: data, p_forma: forma, p_valor: vEl ? valor : null, p_obs: null }); }
+    catch (_) { if (btn) btn.disabled = false; return; }
+    fecharDlg();
+    if (window.finToast) finToast(ids.length > 1 ? `${ids.length} custos pagos` : 'Custo pago', 'ok');
+    await recarregarOm();
+  }
+  async function omDesfazer(id) {
+    const c = (PAG.om || []).find((x) => x.id === id); if (!c) return;
+    if (!confirm(`Desfazer o pagamento de "${c.nome}" (${c.numero})? O custo volta para A pagar.`)) return;
+    try { await window.finRpc('fin_om_custo_desfazer', { p_id: id }); } catch (_) { return; }
+    if (window.finToast) finToast('Pagamento desfeito', 'ok');
+    await recarregarOm();
+  }
+  async function recarregarOm() {
+    await carregarOmCustos();
+    if (naTela('apagar', '.vfin-pag')) await pintarAPagar(false);
+    else if (naTela('visao', '.vfin-visao')) renderContent();
+  }
   function pintarCompras() {
     const host = box().querySelector('.vfin-pag-body'); if (!host) return;
     const st = pagEstado();
@@ -1313,7 +1430,7 @@
     const rpc = (n, a) => window.finRpc(n, a).catch(() => null);
     const [k, ag, serie, tits, com] = await Promise.all([
       rpc('get_fin_kpis_overview'), rpc('get_fin_aging'), rpc('get_fin_faturamento_series', { p_months: 24 }),
-      rpc('list_fin_titulos', { p_filter: 'todos' }), rpc('list_fin_comissoes', { p_filter: 'todos' }), carregarVendas(), carregarParcelamentos(), carregarEquipesPag(),
+      rpc('list_fin_titulos', { p_filter: 'todos' }), rpc('list_fin_comissoes', { p_filter: 'todos' }), carregarVendas(), carregarParcelamentos(), carregarEquipesPag(), carregarOmCustos(),
     ]);
     if (tits) { REC.rows = tits; window.finUsarTitulos(tits); } // "Receber" do quadro abre a janela de baixa
     if (!naTela('visao', '.vfin-visao')) return;
@@ -1361,7 +1478,8 @@
     const kitsAC = vs.filter((v) => v.kitSt === 'a_comprar');
     const kitsVal = soma(kitsAC, (v) => v.custo_kit), kitsSem = kitsAC.filter((v) => v.custo_kit == null).length;
     const eqVal = soma(eqAb, (p) => p.total);
-    const aPagar = kitsVal + (Number(k.comissoes_a_pagar) || 0) + eqVal;
+    const omCusAb = omCusAbertos(), omCusVal0 = soma(omCusAb, (c) => c.total);
+    const aPagar = kitsVal + (Number(k.comissoes_a_pagar) || 0) + eqVal + omCusVal0;
     const omAb = tits.filter((t) => ehOM(t) && t.st !== 'pago');
     const omAbVal = soma(omAb, (t) => t.saldo), omVencVal = soma(omAb.filter((t) => t.st === 'vencido'), (t) => t.saldo);
     const deOM = (v) => (v > 0 ? ` · ${brl(v)} é O&amp;M` : '');
@@ -1369,7 +1487,7 @@
       ${kpi({ hero: 1, label: 'A receber', v: curto(k.saldo_a_receber), icon: 'arrow-down-left', cor: '#008FD4', sub: plural(Number(k.titulos_abertos) || 0, 'título em aberto', 'títulos em aberto') + deOM(omAbVal), run: "uiV2Fin.irRec('todos')" })}
       ${kpi({ label: 'Recebido no mês', v: curto(k.recebido_mes), icon: 'circle-check', cor: '#1FA971', sub: 'baixas registradas neste mês', run: "uiV2Fin.irRec('pago')" })}
       ${kpi({ label: 'Vencido', v: curto(k.vencido), icon: 'triangle-alert', cor: '#D14343', sub: (Number(k.vencido_count) ? plural(Number(k.vencido_count), 'título em atraso', 'títulos em atraso') : 'nada em atraso') + deOM(omVencVal), run: "uiV2Fin.irRec('vencido')" })}
-      ${kpi({ label: 'A pagar', v: curto(aPagar), icon: 'arrow-up-right', cor: '#FAA519', sub: `${plural(kitsAC.length, 'kit a comprar', 'kits a comprar')}${kitsSem ? ` (${kitsSem} sem custo)` : ''} + comissões${eqAb.length ? ' + equipes' : ''}`, run: "uiV2Fin.irPag('compras')" })}
+      ${kpi({ label: 'A pagar', v: curto(aPagar), icon: 'arrow-up-right', cor: '#FAA519', sub: `${plural(kitsAC.length, 'kit a comprar', 'kits a comprar')}${kitsSem ? ` (${kitsSem} sem custo)` : ''} + comissões${eqAb.length ? ' + equipes' : ''}${omCusAb.length ? ' + O&amp;M' : ''}`, run: "uiV2Fin.irPag('compras')" })}
     </div>`;
 
     const andamento = `<div class="v2-card"><div class="v2-ch"><div><h3>Andamento das vendas</h3><small>Cada venda anda sozinha conforme recebe, compra o kit e paga a comissão</small></div><button class="v2-btn2" onclick="uiV2Fin.irVendas()">Ver vendas${ic('arrow-right')}</button></div>${trilho(vs, null, 'uiV2Fin.irVendas')}</div>`;
@@ -1430,10 +1548,29 @@
         ${omNum('Recebido no mês', soma(omRecMes, (b2) => b2.valor), plural(omRecMes.length, 'recebimento', 'recebimentos'))}
         ${omNum('Em aberto', omAbVal, plural(omAb.length, 'serviço', 'serviços'))}
         ${omNum('Atrasado', omVencVal, omAtrasT.length ? plural(omAtrasT.length, 'serviço', 'serviços') : 'nada em atraso', omAtrasT.length ? 'r' : '')}
-      </div></div>` : '';
+      </div>${omLiquidoHTML(omMes)}</div>` : '';
 
     wrap.innerHTML = `${needCard}${kpis}<div class="v2-row">${proxCard}${agingCard}</div>${andamento}<div class="v2-row">${fat}${resultado}</div>${omCard}`;
     icons();
+  }
+
+  // cartão de O&M: vendido no mês − custos lançados nas propostas = líquido, uma linha por serviço
+  function omLiquidoHTML(omMes) {
+    if (!PAG.om || !omMes.length) return '';
+    const cus = omCustoPorProposta();
+    const linhas = omMes.map((t) => ({ t, v: Number(t.valor) || 0, c: cus[t.om_proposta_id] || 0 })).sort((a, b2) => b2.v - a.v);
+    const v = linhas.reduce((s, l) => s + l.v, 0), c = linhas.reduce((s, l) => s + l.c, 0), l = v - c;
+    const semCusto = linhas.filter((x) => !x.c).length;
+    const pctL = (x, y) => (y > 0 ? (x / y * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%' : '—');
+    const mostra = linhas.slice(0, 8);
+    return `<div class="vfin-om-liq">
+      <div class="vfin-om-liq-h"><b>Líquido dos serviços aprovados no mês</b><span>${brl(v)} <em>−</em> ${brl(c)} custos <em>=</em> <strong class="${l < 0 ? 'r' : 'g'}">${brl(l)}</strong> <small>(${pctL(l, v)})</small></span></div>
+      <div class="v2-tscroll"><table class="v2-table vfin-om-liq-t"><thead><tr><th>Serviço</th><th>Valor</th><th>Custos</th><th>Líquido</th></tr></thead><tbody>
+        ${mostra.map((x) => `<tr><td><span class="v2-nm">${esc(x.t.cli)}</span><small class="vfin-s">${esc(x.t.doc_raw || x.t.documento || '')}</small></td><td class="vfin-nowrap">${brl(x.v)}</td><td class="vfin-nowrap">${x.c ? brl(x.c) : '<span class="muted">sem custos</span>'}</td><td class="vfin-nowrap" style="font-weight:800">${brl(x.v - x.c)}</td></tr>`).join('')}
+      </tbody></table></div>
+      ${linhas.length > mostra.length ? `<small class="vfin-s">e mais ${linhas.length - mostra.length}</small>` : ''}
+      ${semCusto ? `<div class="vfin-nota">${ic('info')}${plural(semCusto, 'serviço sem', 'serviços sem')} custo lançado: abra a proposta no O&amp;M e preencha "Custos do serviço".</div>` : ''}
+    </div>`;
   }
 
   // ==================== ligação com o financeiro.js ====================
@@ -1479,12 +1616,13 @@
     pagAberta,
     pagRecarregar: () => pintarAPagar(true),
     pagSeg(id) { state.finSub = state.finSub || {}; state.finSub.apagar = id; pintarAPagar(false); },
-    pagSet(k, v) { pagEstado()[k] = v; const s = pagSub(); if (s === 'compras') pintarCompras(); else if (s === 'equipes') pintarEquipes(); else pintarComissoes(); },
+    pagSet(k, v) { pagEstado()[k] = v; pintarPagSub(pagSub()); },
     pagarLiberadas,
     eqPagar, eqPagarOk, eqDesfazer, eqComprovante,
+    omPagar, omPagarOk, omDesfazer,
     // atalhos (Visão geral)
     irRec(f, o) { state.finRecV2 = { f: f || 'todos', q: '', o: o || 'tudo' }; state.finFoco = null; state.finSub = state.finSub || {}; state.finSub.recebiveis = 'titulos'; setTab('recebiveis'); window.scrollTo(0, 0); },
-    irPag(sub, filtro) { fecharFicha(); state.finFoco = null; state.finSub = state.finSub || {}; state.finSub.apagar = sub; if (filtro && sub === 'comissoes') pagEstado().com = filtro; if (filtro && sub === 'equipes') pagEstado().eq = filtro; setTab('apagar'); window.scrollTo(0, 0); },
+    irPag(sub, filtro) { fecharFicha(); state.finFoco = null; state.finSub = state.finSub || {}; state.finSub.apagar = sub; if (filtro && sub === 'comissoes') pagEstado().com = filtro; if (filtro && sub === 'equipes') pagEstado().eq = filtro; if (filtro && sub === 'om') pagEstado().om = filtro; setTab('apagar'); window.scrollTo(0, 0); },
     irVendas(i) { const st = venEstado(); st.f = i == null ? null : i; setTab('vendas'); window.scrollTo(0, 0); },
     recSet(k, v) {
       recEstado()[k] = v;

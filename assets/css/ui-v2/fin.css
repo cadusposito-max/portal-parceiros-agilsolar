@@ -423,3 +423,19 @@ html[data-ui="v2"] #vfin-dlg .vfin-exw .vfin-dlg-acts .v2-btnp, html[data-ui="v2
   html[data-ui="v2"] .v2s .vfin-mc-acts:not(:has(.vfin-mc-rec)) .vfin-mc-ext { flex: 1; justify-content: center; }
   html[data-ui="v2"] .v2s .vfin-mc-ext em { font-style: normal; font-size: 11px; font-weight: 800; background: var(--v2-soft); border-radius: 99px; padding: 1px 7px; margin-left: 2px; }
 }
+
+/* ==========================================================================
+   Custos do O&M: líquido no cartão da Visão geral e no A receber — 11/12/2026
+   ========================================================================== */
+html[data-ui="v2"] .v2s .vfin-om-liq { margin-top: 14px; border-top: 1px solid var(--v2-line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+html[data-ui="v2"] .v2s .vfin-om-liq-h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 14px; font-size: 13.5px; }
+html[data-ui="v2"] .v2s .vfin-om-liq-h > span { font-weight: 700; color: var(--v2-ink-2); }
+html[data-ui="v2"] .v2s .vfin-om-liq-h em { font-style: normal; color: var(--v2-gray); padding: 0 2px; }
+html[data-ui="v2"] .v2s .vfin-om-liq-h strong { font-size: 16px; font-weight: 800; white-space: nowrap; }
+html[data-ui="v2"] .v2s .vfin-om-liq-h strong.g { color: #12764E; }
+html[data-ui="v2"] .v2s .vfin-om-liq-h strong.r { color: var(--v2-red); }
+html[data-ui="v2"][data-theme="dark"] .v2s .vfin-om-liq-h strong.g { color: #4FD49A; }
+html[data-ui="v2"] .v2s .vfin-om-liq-t td, html[data-ui="v2"] .v2s .vfin-om-liq-t th { font-size: 13px; }
+html[data-ui="v2"] .v2s .vfin-om-liq-t th:not(:first-child), html[data-ui="v2"] .v2s .vfin-om-liq-t td:not(:first-child) { text-align: right; }
+html[data-ui="v2"] .v2s .vfin-om-liqtx { color: #12764E; font-weight: 700; white-space: nowrap; }
+html[data-ui="v2"][data-theme="dark"] .v2s .vfin-om-liqtx { color: #4FD49A; }

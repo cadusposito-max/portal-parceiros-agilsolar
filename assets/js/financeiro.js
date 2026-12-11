@@ -79,7 +79,7 @@
   // admin em "Minha unidade" (ou com uma franquia escolhida no Consolidado): estas leituras
   // vêm só daquela unidade. Sem escolha (Consolidado, todas) segue vindo tudo, como antes.
   const FIN_POR_UNIDADE = new Set(['get_fin_kpis_overview', 'get_fin_aging', 'get_fin_faturamento_series', 'list_fin_titulos',
-    'list_fin_comissoes', 'list_fin_vendas', 'list_fin_parcelamentos_det', 'list_obra_pag_equipe']);
+    'list_fin_comissoes', 'list_fin_vendas', 'list_fin_parcelamentos_det', 'list_obra_pag_equipe', 'list_fin_om_custos']);
   function finEscopoFranquia() {
     if (!state.isAdmin) return null; // gestor/franqueado já só enxerga a própria unidade no banco
     if (!state.adminViewAll) return state.franquiaId || null;

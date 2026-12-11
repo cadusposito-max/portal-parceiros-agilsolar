@@ -2007,6 +2007,8 @@ function omPaintPropostaDetail(container, p) {
             <div><div class="text-[10px] font-black uppercase tracking-widest text-neutral-500">Validade</div><div class="text-sm font-bold text-white mt-1.5">${omFormatDate(p.validade)}</div></div>
           </div>
 
+          ${window.omCustos ? omCustos.slotHTML(p.id) : ''}
+
           <div class="bg-neutral-900/40 border border-neutral-800 p-5">
             <div class="text-[10px] font-black uppercase tracking-widest text-neutral-500 mb-3">Histórico</div>
             ${omTimelineHTML(timeline)}
@@ -2016,6 +2018,7 @@ function omPaintPropostaDetail(container, p) {
         </div>
 
         <div class="space-y-4">
+          ${window.omCustos ? omCustos.resHTML(p.id) : ''}
           <div class="bg-neutral-900/40 border border-neutral-800 p-5">
             <div class="text-[10px] font-black uppercase tracking-widest text-neutral-500 mb-3">Página pública</div>
             ${isRascunho ? `
@@ -2052,6 +2055,8 @@ function omPaintPropostaDetail(container, p) {
       </div>`}
     </div>
   `;
+  // custos do serviço + "Quanto sobra" (om-custos.js); não pode travar a proposta
+  if (window.omCustos && !mudArquivos) { try { omCustos.montar(p); } catch (e) { console.warn('[om] custos', e); } }
   queueAppLucideCreateIcons();
 }
 
