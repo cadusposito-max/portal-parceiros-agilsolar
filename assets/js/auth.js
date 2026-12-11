@@ -263,6 +263,10 @@ async function checkAuth() {
       // Parceiro fica preso ao Comercial, nas abas dele.
       if (state.isParceiro) { state.environment = 'comercial'; if (!TABS_PARCEIRO.includes(state.activeTab)) state.activeTab = TABS_PARCEIRO[0]; }
       state.adminPrefsLoaded = false;
+      // Visão salva (Consolidado / Minha unidade) precisa estar no state ANTES
+      // dos fetches: eles filtram por ela. Antes só era lida no renderHeaderUser,
+      // depois dos dados — o botão mostrava "Minha unidade" com dados do consolidado.
+      if (state.isAdmin && typeof hydrateAdminPreferences === 'function') hydrateAdminPreferences();
       if (state.isAdmin && state.franquiaId && !state.adminKitsFranquia) {
         state.adminKitsFranquia = state.franquiaId;
       }
@@ -656,6 +660,8 @@ async function _finishLogin(user, email) {
   // Parceiro fica preso ao Comercial, nas abas dele.
   if (state.isParceiro) { state.environment = 'comercial'; if (!TABS_PARCEIRO.includes(state.activeTab)) state.activeTab = TABS_PARCEIRO[0]; }
   state.adminPrefsLoaded = false;
+  // Visão salva precisa estar no state antes dos fetches (ver o boot acima).
+  if (state.isAdmin && typeof hydrateAdminPreferences === 'function') hydrateAdminPreferences();
   if (state.isAdmin && state.franquiaId && !state.adminKitsFranquia) {
     state.adminKitsFranquia = state.franquiaId;
   }
