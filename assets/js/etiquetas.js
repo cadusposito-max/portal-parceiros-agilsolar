@@ -83,12 +83,20 @@ function etqFichaHTML(client) {
 }
 
 // filtro por etiqueta (Clientes e Funil)
-function etqFiltroSelectHTML(source) {
+// source: clientes da carteira (decide quais etiquetas aparecem).
+// contarEm (opcional): clientes com os outros filtros ligados; o número de cada
+// etiqueta conta só esses (sem contarEm, conta na carteira toda).
+function etqFiltroSelectHTML(source, contarEm) {
   if (!_etq.ok || !_etq.lista.length) return '';
-  const ids = new Set((source || []).map((c) => c.id));
-  const cont = {};
-  Object.entries(_etq.porCliente).forEach(([cid, tags]) => { if (ids.has(cid)) tags.forEach((t) => { cont[t] = (cont[t] || 0) + 1; }); });
-  const usadas = _etq.lista.filter((e) => cont[e.id] || e.id === _etq.filtro);
+  const contar = (rows) => {
+    const ids = new Set((rows || []).map((c) => c.id));
+    const cont = {};
+    Object.entries(_etq.porCliente).forEach(([cid, tags]) => { if (ids.has(cid)) tags.forEach((t) => { cont[t] = (cont[t] || 0) + 1; }); });
+    return cont;
+  };
+  const naCarteira = contar(source);
+  const cont = contarEm ? contar(contarEm) : naCarteira;
+  const usadas = _etq.lista.filter((e) => naCarteira[e.id] || e.id === _etq.filtro);
   if (!usadas.length) return '';
   return `<select class="v2-select ${_etq.filtro ? 'on' : ''}" onchange="etqSetFiltro(this.value)" title="Filtrar por etiqueta"><option value="">Todas as etiquetas</option>${usadas.map((e) => `<option value="${e.id}" ${_etq.filtro === e.id ? 'selected' : ''}>${etqEsc(e.nome)} (${cont[e.id] || 0})</option>`).join('')}</select>`;
 }
