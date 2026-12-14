@@ -41,6 +41,30 @@
     sheet.setAttribute('aria-label', 'Filtros');
     document.body.append(scrim, sheet);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && aberto && !document.querySelector('.v2-ddpop.on')) fechar(); });
+
+    // Arrastar o dedo no fundo escuro ou no topo da gaveta (alça, "Filtros",
+    // "Limpar") rolava a tela de trás, e a lista de filtros só voltava a rolar
+    // tocando mais embaixo. Agora só a lista (.bd) rola; o resto não mexe em nada.
+    // Puxar o topo da gaveta para baixo fecha; tocar na alça também.
+    let y0 = null;
+    let puxou = false;
+    const podeRolar = (e) => {
+      const bd = sheet.querySelector('.bd');
+      return !!(bd && bd.contains(e.target) && bd.scrollHeight > bd.clientHeight + 1);
+    };
+    scrim.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+    sheet.addEventListener('touchstart', (e) => {
+      const t = e.touches[0];
+      puxou = false;
+      y0 = t && e.target.closest && e.target.closest('.grab, .hd') ? t.clientY : null;
+    }, { passive: true });
+    sheet.addEventListener('touchmove', (e) => {
+      if (!podeRolar(e)) e.preventDefault();
+      const t = e.touches[0];
+      if (y0 !== null && t && t.clientY - y0 > 50 && !puxou) { puxou = true; fechar(); }
+    }, { passive: false });
+    sheet.addEventListener('touchend', () => { y0 = null; }, { passive: true });
+    sheet.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.grab')) fechar(); });
   }
 
   function abrir() {
@@ -192,6 +216,21 @@
       sheet.querySelector('.lp').addEventListener('click', () => { fechar(); limparBtn.click(); });
     }
     sheet.querySelector('.go').addEventListener('click', fechar);
+
+    // ações da tela que somem no celular (ex.: "XLSX" dos Clientes) e a tela
+    // marcou com data-fsheet: viram um botão no pé da gaveta. Clica o botão
+    // original, então baixa exatamente o que está filtrado na tela.
+    const acoes = [];
+    barras.forEach((b) => b.querySelectorAll('[data-fsheet]').forEach((el) => { if (!acoes.includes(el)) acoes.push(el); }));
+    acoes.forEach((el) => {
+      const a = document.createElement('button');
+      a.type = 'button';
+      a.className = 'xp';
+      const qtd = total != null && um ? ` · ${Number(total).toLocaleString('pt-BR')} ${Number(total) === 1 ? um : varios}` : '';
+      a.innerHTML = `${svg('<path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/>')}<span>${esc(el.dataset.fsheet)}${esc(qtd)}</span>`;
+      a.addEventListener('click', () => el.click());
+      sheet.querySelector('.go').before(a);
+    });
     if (window.uiV2Select) window.uiV2Select.scan(sheet);
 
     // a tela redesenhou por causa de um filtro: a gaveta continua aberta

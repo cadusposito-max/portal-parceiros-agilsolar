@@ -555,7 +555,12 @@ html[data-ui="v2"] .v2-fscrim, html[data-ui="v2"] .v2-fsheet, html[data-ui="v2"]
   }
   html[data-ui="v2"] body .v2-fsheet.v2s.on { transform: none; visibility: visible; transition: transform .3s cubic-bezier(.2,.8,.2,1), visibility 0s; }
   html[data-ui="v2"] body .v2-fsheet.v2s.sem-anim { transition: none; }
-  html[data-ui="v2"] .v2-fsheet .grab { width: 40px; height: 4px; border-radius: 4px; background: var(--v2-line-strong); margin: 2px auto 12px; flex-shrink: 0; }
+  html[data-ui="v2"] .v2-fsheet .grab { width: 40px; height: 4px; border-radius: 4px; background: var(--v2-line-strong); margin: 2px auto 12px; flex-shrink: 0; position: relative; cursor: pointer; }
+  /* a alça é fina: a área de toque (fecha a gaveta) pega a faixa toda do topo */
+  html[data-ui="v2"] .v2-fsheet .grab::before { content: ""; position: absolute; top: -12px; bottom: -10px; left: -120px; right: -120px; }
+  /* o fundo e o topo da gaveta não rolam a tela de trás; a lista não "vaza" o rolar */
+  html[data-ui="v2"] .v2-fscrim, html[data-ui="v2"] .v2-fsheet .grab, html[data-ui="v2"] .v2-fsheet .hd { touch-action: none; }
+  html[data-ui="v2"] .v2-fsheet .bd { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
   html[data-ui="v2"] .v2-fsheet .hd { display: flex; align-items: center; justify-content: space-between; margin: 0 2px 6px; flex-shrink: 0; }
   html[data-ui="v2"] .v2-fsheet .hd h5 { margin: 0; font-size: 18px; font-weight: 800; color: var(--v2-ink); }
   html[data-ui="v2"] body .v2-fsheet .hd .lp { border: 0; background: none; color: var(--v2-blue-text); font-size: 14px; font-weight: 700; padding: 6px 8px; border-radius: 10px !important; cursor: pointer; font-family: inherit; }
@@ -580,6 +585,9 @@ html[data-ui="v2"] .v2-fscrim, html[data-ui="v2"] .v2-fsheet, html[data-ui="v2"]
   html[data-ui="v2"] body .v2-fsheet #dash-period-picker-wrap > .v2-pill.on { background: var(--v2-blue-50); color: var(--v2-blue-text); box-shadow: inset 0 0 0 1.5px var(--v2-blue); }
   html[data-ui="v2"] body .v2-fsheet .v2-picker { position: static; margin-top: 8px; box-shadow: none; background: var(--v2-bg); }
   html[data-ui="v2"] body .v2-fsheet .v2-picker input { height: 42px; padding: 0 12px; font-size: 14px; }
+  html[data-ui="v2"] body .v2-fsheet .xp { flex-shrink: 0; margin-top: 14px; height: 46px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 14px !important; background: var(--v2-bg); color: var(--v2-ink); font-size: 14px; font-weight: 700; font-family: inherit; cursor: pointer; }
+  html[data-ui="v2"] body .v2-fsheet .xp svg { width: 18px; height: 18px; color: #1FA971; }
+  html[data-ui="v2"] body .v2-fsheet .xp + .go { margin-top: 10px; }
   html[data-ui="v2"] body .v2-fsheet .go { flex-shrink: 0; margin-top: 16px; height: 50px; border: 0; border-radius: 14px !important; background: var(--v2-blue); color: #fff; font-size: 15px; font-weight: 800; font-family: inherit; cursor: pointer; box-shadow: 0 6px 16px rgba(0,143,212,.25); }
 }
 

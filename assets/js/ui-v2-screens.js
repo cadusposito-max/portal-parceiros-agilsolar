@@ -581,7 +581,7 @@
         <div class="v2-grow"></div>
         ${viewSeg('clientes', vista, ['lista', 'kanban'])}
         ${adminBtns}
-        <button class="v2-btn2 hide-m" onclick="exportClientesXLSX()">${ic('download')}XLSX</button>
+        <button class="v2-btn2 hide-m" data-fsheet="Baixar Excel" onclick="exportClientesXLSX()">${ic('download')}XLSX</button>
         <button class="v2-btnp v2-novocli" onclick="openClientModal()" title="Novo cliente">${ic('user-plus')}<span>Novo cliente</span></button>
       </div>
       ${adminFiltersRow(source)}
@@ -705,7 +705,7 @@
         ${filtrosAtivos ? `<div class="v2-pills"><button class="warn" onclick="funilLimparFiltros()">${ic('filter-x')}${filtrosAtivos} filtro${filtrosAtivos > 1 ? 's' : ''} da aba Clientes · limpar</button></div>` : ''}
         <div class="v2-grow"></div>
         ${viewSeg('funil', vista, ['kanban', 'lista'])}
-        <button class="v2-btn2 hide-m" onclick="exportClientesXLSX()">${ic('download')}XLSX</button>
+        <button class="v2-btn2 hide-m" data-fsheet="Baixar Excel" onclick="exportClientesXLSX()">${ic('download')}XLSX</button>
         <button class="v2-btnp" onclick="openClientModal()">${ic('user-plus')}Novo lead</button>
       </div>
       ${higiene ? `<div class="v2-legacy">${higiene}</div>` : ''}
