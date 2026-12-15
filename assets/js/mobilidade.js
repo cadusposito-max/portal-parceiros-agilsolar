@@ -2,7 +2,7 @@
 // MOBILIDADE ELÉTRICA · adicionais da proposta solar (10/12/2026)
 // ==========================================
 // Scooter/bicicleta elétrica como ADICIONAL do orçamento solar (hoje desligada,
-// ver MOB_VENDA_NO_SOLAR; só a soma dos kWh da recarga está no ar): mesmo
+// ver MOB_VENDA_NO_SOLAR e MOB_PERGUNTA_VEICULO): mesmo
 // orçamento, link, PDF e venda. Só quem tem a chave "Mobilidade elétrica" no
 // cadastro (state.canMob) vê; admin sempre.
 // O CARREGADOR saiu daqui em 15/12: é venda separada (carregador-venda.js). Proposta
@@ -39,6 +39,8 @@ const _mob = {
 // Venda da scooter/bike dentro do orçamento solar: DESLIGADA em 15/12 (pedido dele: nada
 // embutido no kit; o lugar novo ainda não foi definido). true religa tudo como era.
 const MOB_VENDA_NO_SOLAR = false;
+// "Tem ou vai ter veículo elétrico?" (soma os kWh da recarga): desligada junto, 15/12.
+const MOB_PERGUNTA_VEICULO = false;
 
 function mobPode() {
   return Boolean(state.currentUser && (state.isAdmin || state.canMob));
@@ -246,7 +248,7 @@ function mobLadoHTML() {
 // ---------- consumo do veículo (Dimensionar) ----------
 
 function mobVeiculosKwh() {
-  if (!mobPode() || !_mob.veic.on || _mob.veic.clienteId !== (state.pbActiveClient && state.pbActiveClient.id)) return 0;
+  if (!MOB_PERGUNTA_VEICULO || !mobPode() || !_mob.veic.on || _mob.veic.clienteId !== (state.pbActiveClient && state.pbActiveClient.id)) return 0;
   return _mob.veic.itens.reduce((s, v) => s + Math.max(0, Number(v.qtd) || 0) * Math.max(0, Number(v.kwh) || 0), 0);
 }
 
@@ -293,7 +295,7 @@ function mobVeicRender() {
   const box = document.getElementById('pbd-veic');
   if (!box) return;
   const c = state.pbActiveClient;
-  if (!mobPode() || !c) { box.innerHTML = ''; return; }
+  if (!MOB_PERGUNTA_VEICULO || !mobPode() || !c) { box.innerHTML = ''; return; }
   const on = _mob.veic.on && _mob.veic.clienteId === c.id;
   const foco = document.activeElement && box.contains(document.activeElement) ? document.activeElement.dataset.mobF : null;
   const linhas = on ? _mob.veic.itens.map((v, i) => `<div class="mob-veic">
