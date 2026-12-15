@@ -240,11 +240,12 @@ function pbLinhaEscolher(linha) {
   pbFornecimentoSync();
 }
 
-// ---------- estrutura (tipo de telhado): só no catálogo completo ----------
+// ---------- estrutura (tipo de telhado): catálogo completo e campanha ----------
 // Os kits do catálogo vêm com a estrutura padrão (cerâmico). Outro telhado troca o
 // preço pelo calculado no banco (precos_kits_estrutura: custo com a estrutura e o
-// frete da unidade). Promocionais são tabelados e nunca mudam. O preço trocado só
-// vale no orçamento (pbKitsOrcamento); state.data continua com o preço da unidade.
+// frete da unidade). Na campanha (Mega Feirão) é igual, com o desconto dela por cima
+// (precos_campanha_estrutura_lista). Promocionais são tabelados e nunca mudam. O preço
+// trocado só vale no orçamento (pbKitsOrcamento); state.data continua com o preço da unidade.
 const PB_ESTRUTURA_PADRAO = { telhado: 'ceramico', linha: 'standard' };
 const PB_ESTRUTURA_LINHAS = { standard: 'Standard', flex: 'Flex', smart: 'Smart', pratyc: 'Pratyc' };
 // erroChave: telhado/unidade que deu erro; não pede de novo sozinho (antes pedia a cada desenho da tela,
@@ -257,8 +258,22 @@ function pbEstruturaPadrao() {
   return _pbEstrutura.telhado === PB_ESTRUTURA_PADRAO.telhado && _pbEstrutura.linha === PB_ESTRUTURA_PADRAO.linha;
 }
 
+// Aba em que o vendedor escolhe o telhado: catálogo e campanha (o parceiro não escolhe).
+function pbLinhaTemTelhado() {
+  if (state.isParceiro) return false;
+  const camp = pbCampanhaNoAr();
+  return pbLinhaAtual() === 'catalogo' || Boolean(camp && pbLinhaAtual() === camp.linha);
+}
+
+// Campanha no modo cópias aberta: os kits dela têm preço de telhado próprio. Na campanha
+// por desconto o telhado sai do catálogo e o desconto entra em cima.
+function pbEstruturaCampanhaCopias() {
+  const camp = pbCampanhaNoAr();
+  return pbLinhaTemTelhado() && pbLinhaAtual() !== 'catalogo' && !pbCampanhaDesconto() ? camp : null;
+}
+
 function pbEstruturaAtiva() {
-  return pbLinhaAtual() === 'catalogo' && !pbEstruturaPadrao();
+  return pbLinhaTemTelhado() && !pbEstruturaPadrao();
 }
 
 function pbEstruturaUnidade() {
@@ -266,7 +281,8 @@ function pbEstruturaUnidade() {
 }
 
 function pbEstruturaChave() {
-  return `${_pbEstrutura.telhado}|${_pbEstrutura.linha}|${pbEstruturaUnidade()}`;
+  const camp = pbEstruturaCampanhaCopias();
+  return `${_pbEstrutura.telhado}|${_pbEstrutura.linha}|${pbEstruturaUnidade()}${camp ? `|${camp.linha}` : ''}`;
 }
 
 function pbEstruturaReset() {
@@ -294,8 +310,7 @@ async function pbEstruturaCarregarOpcoes() {
 }
 
 async function pbEstruturaCarregarPrecos(forcar = false) {
-  if (pbLinhaAtual() !== 'catalogo') return; // campanha (Belenus): o telhado só vale pra cotação; volta ao catálogo e carrega
-  if (pbEstruturaPadrao()) return;
+  if (!pbEstruturaAtiva()) return;
   const chave = pbEstruturaChave();
   if (_pbEstrutura.precosChave === chave || _pbEstrutura.carregandoChave === chave) return;
   if (!forcar && _pbEstrutura.erroChave === chave) return;
@@ -305,7 +320,8 @@ async function pbEstruturaCarregarPrecos(forcar = false) {
   const args = { p_telhado: _pbEstrutura.telhado, p_linha: _pbEstrutura.linha };
   if (pbEstruturaUnidade()) args.p_franquia_id = pbEstruturaUnidade();
   // Lista inteira numa resposta só ([produto, estrutura, preço, De]): o servidor corta em 1000 linhas.
-  const r = await supabaseClient.rpc('precos_kits_estrutura_lista', args);
+  const camp = pbEstruturaCampanhaCopias();
+  const r = camp ? await pbEstruturaPrecosCampanha(camp, args) : await supabaseClient.rpc('precos_kits_estrutura_lista', args);
   const error = r.error;
   const data = (Array.isArray(r.data) ? r.data : []).map(([produto_id, estrutura_id, price, list_price]) => ({ produto_id, estrutura_id, price, list_price }));
   if (_pbEstrutura.carregandoChave !== chave) return;
@@ -320,6 +336,24 @@ async function pbEstruturaCarregarPrecos(forcar = false) {
     _pbEstrutura.precosChave = chave;
   }
   pbFornecimentoSync();
+}
+
+// A campanha tem a plataforma inteira e o banco corta em 8 s: os kits vêm em partes, duas por vez.
+const PB_ESTRUTURA_PARTES = 6;
+async function pbEstruturaPrecosCampanha(camp, args) {
+  const data = [];
+  let error = null;
+  let proxima = 0;
+  const buscar = async () => {
+    while (proxima < PB_ESTRUTURA_PARTES && !error) {
+      const parte = proxima++;
+      const r = await supabaseClient.rpc('precos_campanha_estrutura_lista', { ...args, p_campanha: camp.linha, p_parte: parte, p_partes: PB_ESTRUTURA_PARTES });
+      if (r.error) error = r.error; // uma parte que falha derruba tudo: lista pela metade engana o vendedor
+      else data.push(...(Array.isArray(r.data) ? r.data : []));
+    }
+  };
+  await Promise.all([buscar(), buscar()]);
+  return { data, error };
 }
 
 function pbEstruturaEscolher(campo, valor) {
@@ -366,14 +400,17 @@ function pbEstruturaLinhas(telhado) {
   return [...new Set(t1.length ? t1 : ops.map((o) => o.linha))];
 }
 
-// Kits do orçamento: no catálogo com outro telhado, preço com a estrutura escolhida;
+// Kits do orçamento: no catálogo ou na campanha com outro telhado, preço com a estrutura escolhida;
 // kit sem estrutura compatível sai (_semEstrutura). Promocional nunca muda.
 function pbKitsOrcamento() {
   const data = state.data || [];
   const camp = pbCampanhaDesconto();
-  const ativa = !camp && !pbEstruturaPadrao();
+  const copias = pbEstruturaCampanhaCopias();
+  const ativa = !pbEstruturaPadrao() && (!camp || pbEstruturaAtiva());
+  const linhaTelhado = copias ? copias.linha : 'catalogo';
   const pronta = ativa && _pbEstrutura.precos && _pbEstrutura.precosChave === pbEstruturaChave();
-  const chave = camp ? `camp:${camp.id}:${camp.updated_at || ''}` : !ativa ? 'padrao' : `${pbEstruturaChave()}:${pronta ? 'ok' : 'carregando'}`;
+  const chaveTelhado = !ativa ? 'padrao' : `${pbEstruturaChave()}:${pronta ? 'ok' : 'carregando'}`;
+  const chave = camp ? `camp:${camp.id}:${camp.updated_at || ''}:${chaveTelhado}` : chaveTelhado;
   if (_pbKitsOrcCache.data === data && _pbKitsOrcCache.chave === chave) return _pbKitsOrcCache.lista;
   let lista = data;
   if (camp) {
@@ -385,13 +422,16 @@ function pbKitsOrcamento() {
       const l = k.linha || 'catalogo';
       if (l === camp.linha) return;
       if (l === 'catalogo' && k.ativo !== false && Number(k.price) > 0 && Campanhas.kitOk(camp, k)) {
-        const normal = Number(k.price);
-        lista.push({ ...k, linha: camp.linha, price: Campanhas.preco(camp, normal, k.id), list_price: Math.max(normal, Campanhas.preco(camp, normal, k.id)), _campanhaId: camp.id, _precoNormal: normal });
+        // outro telhado: o desconto entra em cima do preço da unidade com essa estrutura
+        const tel = pronta ? _pbEstrutura.precos.get(String(k.id)) : null;
+        if (ativa && !tel) { lista.push({ ...k, linha: camp.linha, _campanhaId: camp.id, _semEstrutura: true }); return; }
+        const normal = tel ? Number(tel.price) : Number(k.price);
+        lista.push({ ...k, ...(tel ? { _estrutura_id: tel.estrutura_id } : {}), linha: camp.linha, price: Campanhas.preco(camp, normal, k.id), list_price: Math.max(normal, Campanhas.preco(camp, normal, k.id)), _campanhaId: camp.id, _precoNormal: normal });
       } else lista.push(k);
     });
   } else if (ativa) {
     lista = data.map((k) => {
-      if ((k.linha || 'catalogo') !== 'catalogo') return k;
+      if ((k.linha || 'catalogo') !== linhaTelhado) return k;
       const p = pronta ? _pbEstrutura.precos.get(String(k.id)) : null;
       if (!p) return { ...k, _semEstrutura: true };
       return { ...k, price: p.price, list_price: Math.max(p.list_price, p.price), _estrutura_id: p.estrutura_id, _precoPadrao: k.price };
@@ -434,7 +474,7 @@ function pbEstruturaOpcoesTelhado() {
 function pbEstruturaRender() {
   const sel = document.getElementById('pb-filtro-telhado');
   if (!sel) return;
-  if (state.pbProposalMode !== 'PROMOCIONAL' || !(pbLinhaAtual() === 'catalogo' || (pbCampanhaDesconto() && typeof pbIntegracaoAtual === 'function' && pbIntegracaoAtual()))) return;
+  if (state.pbProposalMode !== 'PROMOCIONAL' || !pbLinhaTemTelhado()) return;
   if (!_pbEstrutura.opcoes) pbEstruturaCarregarOpcoes();
   const integrada = typeof pbIntegracaoAtual === 'function' && pbIntegracaoAtual();
   const atual = `${_pbEstrutura.telhado}|${_pbEstrutura.linha}`;
@@ -463,7 +503,7 @@ function pbEstruturaRender() {
 function pbKitCompativel(kit) {
   if (!kit || kit.ativo === false) return false;
   if (!pbKitDaLinha(kit)) return false;
-  if (kit._semEstrutura && pbLinhaAtual() === 'catalogo') return false;
+  if (kit._semEstrutura && pbLinhaTemTelhado()) return false;
   if (!pbKitDentroDaFaixa(kit)) return false; // placas demais (ou de menos) pro inversor
   const f = _pbFornecimento;
   // Kit sem distribuidora marcada vale para a distribuidora escolhida quando
@@ -595,18 +635,16 @@ function _pbFornecimentoRender() {
   if (slot && panel.parentElement !== slot) slot.appendChild(panel);
   pbLinhaRender();
   // Promocionais são tabelados: sem filtro. A campanha também é tabelada, mas pode
-  // ter a plataforma inteira: ganha distribuidora, módulo e marca do inversor (sem
-  // telhado). Na campanha a distribuidora só filtra: a cotação ao vivo (Belenus/AVT)
+  // ter a plataforma inteira: ganha telhado, distribuidora, módulo e marca do inversor.
+  // Na campanha a distribuidora só filtra: a cotação ao vivo (Belenus/AVT)
   // fica desligada fora do catálogo (pbIntegracaoAtual).
   const campLinha = pbCampanhaNoAr();
   const ehCampanha = state.pbProposalMode === 'PROMOCIONAL' && Boolean(campLinha) && pbLinhaAtual() === campLinha.linha;
   panel.classList.toggle('hidden', state.pbProposalMode !== 'PROMOCIONAL' || !(pbLinhaAtual() === 'catalogo' || ehCampanha));
   const catalogo = state.pbProposalMode === 'PROMOCIONAL' && pbLinhaAtual() === 'catalogo';
-  // Campanha por desconto com a distribuidora integrada (Belenus): a cotação depende do telhado.
   const campDesc = ehCampanha ? pbCampanhaDesconto() : null;
-  const integradaCamp = Boolean(campDesc && typeof pbIntegracaoAtual === 'function' && pbIntegracaoAtual());
-  document.getElementById('pb-forn-telhado')?.classList.toggle('hidden', !(catalogo || integradaCamp));
-  // Numeração dos cartões visíveis (telhado é o 1º quando aparece; na campanha não tem telhado).
+  document.getElementById('pb-forn-telhado')?.classList.toggle('hidden', !(catalogo || (ehCampanha && pbLinhaTemTelhado())));
+  // Numeração dos cartões visíveis (telhado é o 1º quando aparece; o parceiro não tem telhado).
   let nCap = 0;
   document.querySelectorAll('#pb-forn-simples > .pbd-forn-campo').forEach((c) => {
     const cap = c.querySelector('[data-pb-cap]');
@@ -617,7 +655,7 @@ function _pbFornecimentoRender() {
   if (typeof hibridoRenderPainel === 'function' && hibridoRenderPainel(panel)) return;
   if (typeof kitMontadoRenderPainel === 'function' && kitMontadoRenderPainel(panel)) return;
   document.getElementById('pb-fornecimento-hint').textContent = ehCampanha
-    ? `Filtre os kits da ${campLinha.nome || 'campanha'} pela distribuidora, pelo módulo e pela marca do inversor.${campDesc && pbCampanhaDistVivo(campDesc).length ? ` Na ${pbCampanhaDistVivo(campDesc).map((d) => d.nome).join(' e na ')}, cote ao vivo: o desconto da campanha entra em cima do valor cotado.` : ''}`
+    ? `Filtre os kits da ${campLinha.nome || 'campanha'} pela distribuidora, pelo módulo${pbLinhaTemTelhado() ? ', pela marca do inversor e pelo telhado' : ' e pela marca do inversor'}.${campDesc && pbCampanhaDistVivo(campDesc).length ? ` Na ${pbCampanhaDistVivo(campDesc).map((d) => d.nome).join(' e na ')}, cote ao vivo: o desconto da campanha entra em cima do valor cotado.` : ''}`
     : 'Filtre os kits pela distribuidora, pelo módulo, pela marca do inversor e pelo telhado.';
   const disponiveis = catalogoEquipamentosDaDistribuidora(_pbFornecimento.distribuidora);
   const integrada = typeof pbIntegracaoAtual === 'function' ? pbIntegracaoAtual() : null;
