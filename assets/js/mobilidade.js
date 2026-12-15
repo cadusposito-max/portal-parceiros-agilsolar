@@ -1,7 +1,8 @@
 // ==========================================
 // MOBILIDADE ELÉTRICA · adicionais da proposta solar (10/12/2026)
 // ==========================================
-// Scooter/bicicleta elétrica entra como ADICIONAL do orçamento solar: mesmo
+// Scooter/bicicleta elétrica como ADICIONAL do orçamento solar (hoje desligada,
+// ver MOB_VENDA_NO_SOLAR; só a soma dos kWh da recarga está no ar): mesmo
 // orçamento, link, PDF e venda. Só quem tem a chave "Mobilidade elétrica" no
 // cadastro (state.canMob) vê; admin sempre.
 // O CARREGADOR saiu daqui em 15/12: é venda separada (carregador-venda.js). Proposta
@@ -35,6 +36,10 @@ const _mob = {
   veic: { clienteId: null, on: false, itens: [] },
 };
 
+// Venda da scooter/bike dentro do orçamento solar: DESLIGADA em 15/12 (pedido dele: nada
+// embutido no kit; o lugar novo ainda não foi definido). true religa tudo como era.
+const MOB_VENDA_NO_SOLAR = false;
+
 function mobPode() {
   return Boolean(state.currentUser && (state.isAdmin || state.canMob));
 }
@@ -48,6 +53,7 @@ function _mobFranquia() {
 // Adicionais valem nos orçamentos de kit (promocional, campanha, catálogo, cotação
 // e kit montado). Itens livres e híbrido têm tela própria: ficam de fora por enquanto.
 function mobAtivoNoOrcamento() {
+  if (!MOB_VENDA_NO_SOLAR) return false;
   if (!mobPode() || typeof orcamentoAberto !== 'function' || !orcamentoAberto()) return false;
   if (state.pbProposalMode === PB_PROPOSAL_MODES.PERSONALIZADA) return false;
   if (typeof hibridoAtivo === 'function' && hibridoAtivo()) return false;
