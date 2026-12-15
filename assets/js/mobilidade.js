@@ -28,6 +28,7 @@ const _mob = {
   cat: null,               // { franquia, itens, instalacao } | null
   catCarregando: null,
   catErro: false,
+  kitDist: null,           // { id, nome } da distribuidora do kit escolhido
   cot: null,               // { chave, total, itens }
   cotSeq: 0,
   cotTimer: null,
@@ -93,10 +94,25 @@ function _mobItemCat(id) {
   return ((_mob.cat && _mob.cat.itens) || []).find((i) => String(i.componente_id) === String(id)) || null;
 }
 
-// Pedido que vai pro banco: [{ componente_id, qtd, instalacao }].
+// Carregador só entra com kit da mesma distribuidora: de duas, seriam dois fretes
+// (a AVT não vende carregador). O banco também recusa (tg_propostas_adicionais).
+function _mobBloqueado(it) {
+  return Boolean(it && it.tipo === 'carregador' && it.distribuidora_id && _mob.kitDist
+    && String(it.distribuidora_id) !== String(_mob.kitDist.id));
+}
+
+// Kit do orçamento mudou (orcamento-tela.js chama antes de somar o total).
+function mobKitEscolhido(kit) {
+  const id = kit ? kit.distribuidora_id || null : null;
+  if ((_mob.kitDist ? _mob.kitDist.id : null) === id) return;
+  _mob.kitDist = id ? { id, nome: typeof pbKitDistribuidoraNome === 'function' ? pbKitDistribuidoraNome(kit) : '' } : null;
+  _mobCotar();
+}
+
+// Pedido que vai pro banco: [{ componente_id, qtd, instalacao }]. O bloqueado fica fora.
 function _mobPedido() {
   return Object.entries(_mob.sel)
-    .filter(([id, s]) => s && s.qtd > 0 && _mobItemCat(id))
+    .filter(([id, s]) => s && s.qtd > 0 && _mobItemCat(id) && !_mobBloqueado(_mobItemCat(id)))
     .map(([id, s]) => ({ componente_id: id, qtd: s.qtd, instalacao: _mobItemCat(id).tipo === 'carregador' ? s.instalacao !== false : false }));
 }
 const _mobChave = (p) => JSON.stringify(p);
@@ -178,10 +194,17 @@ function _mobIcone(item) {
   return item.tipo === 'carregador' ? 'plug-zap' : 'bike';
 }
 
+function _mobForaTexto(it) {
+  const kit = escapeHTML(_mob.kitDist.nome || 'outra distribuidora');
+  const dele = escapeHTML(it.distribuidora || 'outra distribuidora');
+  return `Não dá pra incluir neste kit: o kit é da ${kit} e o carregador é da ${dele}. Seriam dois fretes.`;
+}
+
 // Uma linha da escolha: ícone, nome, preço e quantidade (+ instalação no carregador).
 function _mobItemHTML(it) {
   const id = escapeHTML(String(it.componente_id));
-  const s = _mob.sel[String(it.componente_id)] || { qtd: 0, instalacao: true };
+  const fora = _mobBloqueado(it);
+  const s = (!fora && _mob.sel[String(it.componente_id)]) || { qtd: 0, instalacao: true };
   const nome = escapeHTML(it.nome || '');
   const inst = it.tipo === 'carregador' && s.qtd > 0
     ? `<label class="mob-inst"><input type="checkbox" data-mob-f="i${id}" ${s.instalacao !== false ? 'checked' : ''} onchange="mobInstalacao('${id}', this.checked)">
@@ -189,8 +212,8 @@ function _mobItemHTML(it) {
   return `<div class="mob-it${s.qtd > 0 ? ' is-on' : ''}">
     <span class="mob-ic"><i data-lucide="${_mobIcone(it)}"></i></span>
     <span class="mob-tx"><b>${nome}</b><small>${formatCurrency(Number(it.preco_unit) || 0)}${it.tipo === 'veiculo' ? ' · frete incluso' : ''}</small></span>
-    <span class="mob-qtd"><button type="button" data-mob-f="m${id}" aria-label="Menos ${nome}" ${s.qtd > 0 ? '' : 'disabled'} onclick="mobQtd('${id}', -1)">−</button><b>${s.qtd || 0}</b><button type="button" data-mob-f="p${id}" aria-label="Mais ${nome}" onclick="mobQtd('${id}', 1)">+</button></span>
-    ${inst}
+    <span class="mob-qtd"><button type="button" data-mob-f="m${id}" aria-label="Menos ${nome}" ${s.qtd > 0 ? '' : 'disabled'} onclick="mobQtd('${id}', -1)">−</button><b>${s.qtd || 0}</b><button type="button" data-mob-f="p${id}" aria-label="Mais ${nome}" ${fora ? 'disabled' : ''} onclick="mobQtd('${id}', 1)">+</button></span>
+    ${inst}${fora ? `<p class="mob-fora">${_mobForaTexto(it)}</p>` : ''}
   </div>`;
 }
 
@@ -242,7 +265,10 @@ function mobVendaRender() {
 function mobLadoHTML() {
   if (!mobAtivoNoOrcamento()) return '';
   const pedido = _mobPedido();
-  if (!pedido.length) return '';
+  // Escolheu o carregador e depois trocou pra um kit de outra distribuidora: avisa ao lado do Gerar.
+  const fora = Object.entries(_mob.sel).map(([id, s]) => (s && s.qtd > 0 ? _mobItemCat(id) : null)).find((it) => _mobBloqueado(it));
+  const aviso = fora ? `<div class="orc-aviso"><b>O carregador ficou de fora.</b> ${_mobForaTexto(fora)}</div>` : '';
+  if (!pedido.length) return aviso;
   const linhas = pedido.map((p) => {
     const it = _mobItemCat(p.componente_id);
     return `<div class="mob-res"><span><b>${p.qtd}× ${escapeHTML(it.nome || '')}</b>${p.instalacao ? '<small>com instalação</small>' : ''}</span>
@@ -250,7 +276,7 @@ function mobLadoHTML() {
   }).join('');
   return `<div class="orc-sec"><i data-lucide="plug-zap"></i> Adicionais <span class="mob-sub">mobilidade elétrica</span></div>
     <div class="mob-card">${linhas}<div class="mob-total"><span>Adicionais</span><b>${formatCurrency(mobTotalOrcamento())}</b></div>
-    <p class="mob-nota">O preço do kit não muda. Na proposta do cliente aparece só o total, com os adicionais marcados "Incluso".</p></div>`;
+    <p class="mob-nota">O preço do kit não muda. Na proposta do cliente aparece só o total, com os adicionais marcados "Incluso".</p></div>${aviso}`;
 }
 
 // ---------- consumo do veículo (Dimensionar) ----------

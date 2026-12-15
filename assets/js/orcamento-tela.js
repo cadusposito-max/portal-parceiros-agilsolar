@@ -330,6 +330,7 @@ function orcamentoAtualizarResumo() {
 
   const r = personalizada ? null : _orcamentoResumoDim();
   const kit = personalizada ? null : _orcamentoKitAtual(r);
+  if (typeof mobKitEscolhido === 'function') mobKitEscolhido(kit);
   let texto = 'Escolha um kit para continuar';
   let valido = Boolean(kit);
   if (personalizada) {
