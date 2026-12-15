@@ -14,7 +14,7 @@ function invocarDistribuidoras(body) {
 }
 
 const INTEGRACOES_INFO = {
-  belenus: { nome: 'Belenus', login: 'senha', descricao: 'Login com o e-mail e a senha do portal da Belenus. A senha fica criptografada no servidor e nunca volta pra tela.',
+  belenus: { nome: 'Belenus', login: 'senha', descricao: 'Cota pela tabela de preços guardada na plataforma, sem entrar no portal da Belenus. Testar conexão mostra a data da tabela. O estoque se confirma na hora da compra.',
     // Telhados (tabela estruturas) que a edge function traduz pra estrutura da Belenus. Sem kalhetão.
     telhados: ['ceramico', 'fibro_madeira', 'fibro_metal', 'laje', 'mini_trilho', 'mini_trilho_alto', 'trapezoidal', 'shingle', 'solo'],
     // Nome na tela quando a estrutura da distribuidora é uma medida específica.

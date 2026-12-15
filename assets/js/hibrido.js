@@ -35,7 +35,7 @@ const HB_MARCAS = { SAJ: 'SAJ', SUNGROW: 'Sungrow', 'LUXPOWER TEK': 'Luxpower', 
 const _hb = {
   ativo: false, cliente: null,
   bateria: 'com', horas: 4, mod: '', cargas: null, // consumo e placas: os do topo do orçamento (pb-dimensionar.js)
-  opcoes: null,                    // { carregando, erro, modulos, padrao } da Belenus (espelho, sem consultar a Belenus)
+  opcoes: null,                    // { carregando, erro, modulos, padrao } da tabela da Belenus
   cot: null, cotChave: '', cotando: false, cotErro: '', cotSeq: 0, escolha: 0,
 };
 
@@ -327,7 +327,7 @@ function hibridoRenderPainel(panel) {
   ['pb-forn-simples', 'pb-forn-avancado', 'pb-km-info', 'pb-estrutura-hint', 'pb-fornecimento-aviso'].forEach((id) => document.getElementById(id)?.classList.add('hidden'));
   box.classList.remove('hidden');
   const hint = document.getElementById('pb-fornecimento-hint');
-  if (hint) hint.textContent = 'A Belenus cota inversor híbrido, placas e, se tiver, a bateria (a plataforma calcula pelas cargas e pelo tempo de autonomia).';
+  if (hint) hint.textContent = 'Inversor híbrido, placas e, se tiver, a bateria, pela tabela da Belenus (a plataforma calcula pelas cargas e pelo tempo de autonomia). Confirme o estoque antes de comprar.';
 
   const dist = hibridoDistribuidora();
   const outras = (typeof _catalogoDistrib !== 'undefined' ? _catalogoDistrib.distribuidoras : []).filter((d) => d.ativo !== false && String(d.id) !== dist.id);
