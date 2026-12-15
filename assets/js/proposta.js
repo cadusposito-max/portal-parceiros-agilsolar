@@ -547,6 +547,9 @@ function renderData(data) {
     document.getElementById('eco-25years').innerText  = formatter.format(economia25Anos);
     document.getElementById('env-trees').innerText    = '+' + arvoresPlantadas;
     document.getElementById('eco-payback').innerText  = textoPayback;
+    // com carregador/scooter no total, deixa claro que o retorno é só do sistema solar
+    const rotPayback = document.getElementById('eco-payback-rot');
+    if (rotPayback && num.adicionais > 0) rotPayback.innerText = 'Payback do sistema solar';
   }
 
   // --- Geração mês a mês (HSP mensal da cidade do cliente; fallback sazonal) ---

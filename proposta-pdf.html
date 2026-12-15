@@ -661,6 +661,8 @@ body.is-capturing *{box-shadow:none!important}
       kwp: num.potencia,
       preco: num.preco,           // só o sistema solar: retorno, TIR e gráfico de 25 anos
       precoTotal: num.precoTotal, // investimento da proposta (kit + adicionais de mobilidade)
+      // com carregador/scooter no total, o texto diz que o retorno é só do sistema solar
+      rotuloPago: num.adicionais > 0 ? 'Sistema solar pago em' : 'Investimento pago em',
       precoDe: precoDe ? precoDe + num.adicionais : null,
       adicionais: Array.isArray(p.adicionais) ? p.adicionais.filter(function (i) { return Number(i.qtd) > 0; }) : [],
       temGeracao: temGeracao,
@@ -775,7 +777,7 @@ body.is-capturing *{box-shadow:none!important}
     var xf = L + 19 * bw;
     var pct = function (a, total) { return (a / total * 100).toFixed(2) + '%'; };
     return '<svg viewBox="0 0 ' + W + ' ' + H + '" font-family="Plus Jakarta Sans, Arial, sans-serif">' + g + '</svg>'
-      + '<div class="pilula" style="left:' + pct(xp - 14, W) + ';top:' + pct(T, H) + '">Investimento pago em ' + esc(D.payback) + '</div>'
+      + '<div class="pilula" style="left:' + pct(xp - 14, W) + ';top:' + pct(T, H) + '">' + D.rotuloPago + ' ' + esc(D.payback) + '</div>'
       + '<div class="lucro" style="right:' + pct(W - xf, W) + ';top:' + pct(y(anos[25]) - 14, H) + '"><b>R$ ' + int(anos[25]) + '</b><span>de lucro em 25 anos</span></div>';
   }
 
@@ -875,7 +877,7 @@ body.is-capturing *{box-shadow:none!important}
       folha(cab('Sua proposta em uma página', 'Olá, ' + primeiro + '. Este é o seu sistema' + (H ? ' híbrido' : '') + '.', (H ? 'Economia na conta' + (H.bat ? ' e energia mesmo quando a rede parar' : ' hoje e pronto para receber bateria') + '. ' : '') + 'Calculado para o seu consumo' + (cidade ? ' e para a irradiação solar de ' + cidade : '') + '.')
         + '<div class="ad"><div><div class="olho">Sua economia</div>'
         + '<div class="eco-g">' + din(D.economiaMensal) + '</div><div class="eco-l">a menos na sua conta de luz, todo mês</div>'
-        + '<div class="eco-mais"><div>em 1 ano<b>R$ ' + brl(D.economiaAnual) + '</b></div><div>em 25 anos<b>R$ ' + int(D.economia25) + '</b></div><div>se paga em<b>' + pago + '</b></div></div></div>'
+        + '<div class="eco-mais"><div>em 1 ano<b>R$ ' + brl(D.economiaAnual) + '</b></div><div>em 25 anos<b>R$ ' + int(D.economia25) + '</b></div><div>' + (D.adicionais.length ? 'solar se paga em' : 'se paga em') + '<b>' + pago + '</b></div></div></div>'
         + '<div class="barras">'
         + '<div class="barra"><div class="k">SUA CONTA HOJE</div><div class="trilho"><div class="b hoje"><b>R$ ' + brl(D.contaSem) + '</b> é o que você paga hoje</div></div></div>'
         + '<div class="barra"><div class="k">COM ENERGIA SOLAR</div><div class="trilho"><div class="b solar" style="width:' + pctSolar + '%">R$ ' + brl(comSolar) + '</div>'
@@ -1044,7 +1046,9 @@ body.is-capturing *{box-shadow:none!important}
     // 7. Retorno (só com geração)
     if (D.temGeracao) {
       var com = D.contaSem - D.economiaMensal;
-      folha(cab('Retorno do investimento', 'O investimento se paga e depois vira lucro', 'Saldo acumulado: a economia somada ano a ano, já descontado o valor investido.')
+      folha((D.adicionais.length
+        ? cab('Retorno do sistema solar', 'O sistema solar se paga e depois vira lucro', 'Saldo acumulado: a economia somada ano a ano, já descontado o valor do sistema solar. Os itens de mobilidade elétrica não entram nesta conta.')
+        : cab('Retorno do investimento', 'O investimento se paga e depois vira lucro', 'Saldo acumulado: a economia somada ano a ano, já descontado o valor investido.'))
         + '<div class="graf7">' + graficoRetorno() + '</div>'
         + '<div class="faixa7">'
         + '<div><span class="s">Economia por ano</span><span class="num">R$ ' + brl(D.economiaAnual) + '</span><span class="s">já no primeiro ano</span></div>'
@@ -1071,7 +1075,7 @@ body.is-capturing *{box-shadow:none!important}
       + (D.precoDe ? '<div class="de">De R$ ' + brl(D.precoDe) + '</div>' : '')
       + '<div class="preco">' + din(D.precoTotal) + '</div>'
       + (D.precoDe ? '<span class="desc">Você economiza R$ ' + brl(D.precoDe - D.precoTotal) + '</span>' : '')
-      + (D.temGeracao ? '<ul><li>' + ic('relogio') + '<span>Investimento pago em <b>' + esc(D.payback) + '</b></span></li><li>' + ic('moeda') + '<span><b>R$ ' + brl(D.economiaMensal) + '</b> a menos na conta todo mês</span></li><li>' + ic('grafico') + '<span><b>R$ ' + int(D.economia25) + '</b> de economia em 25 anos</span></li></ul>' : '')
+      + (D.temGeracao ? '<ul><li>' + ic('relogio') + '<span>' + D.rotuloPago + ' <b>' + esc(D.payback) + '</b></span></li><li>' + ic('moeda') + '<span><b>R$ ' + brl(D.economiaMensal) + '</b> a menos na conta todo mês</span></li><li>' + ic('grafico') + '<span><b>R$ ' + int(D.economia25) + '</b> de economia em 25 anos</span></li></ul>' : '')
       + (economiaCartao > 0 ? '<div class="vs-cartao">' + ic('cartao') + '<div><span class="num">R$ ' + brl(economiaCartao) + '</span><p>a menos do que pagando no cartão em 18×</p></div></div>' : '')
       + '</div>'
       + '<div class="opcao"><div class="topo-op"><div><div class="tit">' + ic('cartao') + ' Cartão de crédito</div><div class="sub" style="margin-top:1mm">Na maquininha, nas principais bandeiras</div></div><div class="chamada">18×<small>de</small>R$ ' + brl(parcela(18)) + '</div></div><div class="parcelas">' + col + '</div></div>'
