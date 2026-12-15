@@ -433,8 +433,9 @@
     // tarefas.js: nova tarefa já com este cliente (some se a tabela não existe)
     const tarefaBtn = has('tarefasNova') && has('tarefasDisponivel') && tarefasDisponivel()
       ? `tarefasNova({ cliente: { id: '${esc(client.id)}', nome: decodeURIComponent('${encodeURIComponent(client.nome || 'Cliente').replace(/'/g, '%27')}') } })` : '';
-    const tabs = [['dados', 'id-card', 'Dados'], ['timeline', 'history', 'Timeline'], ['propostas', 'file-text', 'Propostas', propostas.length]];
-    tabs.push(['vendas', 'trophy', 'Vendas', vendas.length]);
+    const CV = window.CarregadorVenda || null; // venda do carregador (carregador-venda.js): conta junto nas abas, mas é outro produto
+    const tabs = [['dados', 'id-card', 'Dados'], ['timeline', 'history', 'Timeline'], ['propostas', 'file-text', 'Propostas', propostas.length + (CV ? CV.lista(client.id).length : 0)]];
+    tabs.push(['vendas', 'trophy', 'Vendas', vendas.length + (CV ? CV.vendidos(client.id).length : 0)]);
     // pós-venda (vendas-andamento.js): só existe depois da venda, logo depois de Vendas
     const VA = window.vendasAndamento || null;
     if (VA && vendas.length) tabs.push(['posvenda', 'route', 'Pós-venda']);
@@ -461,6 +462,8 @@
     const cid = esc(client.id);
     const posVenda = status === 'FECHADO' && vendas.length > 0 && !state.isParceiro && (docs || tarefaOk);
     const bProposta = podeProposta ? `<button class="btn btn-primary btn-sm" onclick="openProposalBuilder('${cid}')">${ic('file-plus-2')}<span class="v2f-dsk">Nova </span>proposta</button>` : '';
+    const bCar = CV && CV.pode(client) ? `<button class="v2-sq v2f-dsk" onclick="CarregadorVenda.abrir('${cid}')" title="Proposta do carregador">${ic('plug-zap')}</button>` : '';
+    const iCar = CV && CV.pode(client) ? `<button type="button" onclick="crmMenuFechar(); CarregadorVenda.abrir('${cid}')">${ic('plug-zap')}Proposta do carregador</button>` : '';
     const bWa = waLink ? `<a class="v2f-wa" href="${esc(waLink)}" target="_blank" rel="noopener noreferrer">${ic('message-circle')}WhatsApp</a>` : '';
     const bTel = tel ? `<a class="v2-sq" href="tel:+55${tel}" title="Ligar">${ic('phone')}</a>` : '';
     const bVendaSq = `<button class="v2-sq v2f-dsk" onclick="openFechaVenda('${cid}')" title="${vendaRot}">${ic('trophy')}</button>`;
@@ -476,14 +479,14 @@
       const bWaTopo = docs ? (waLink ? `<a class="v2-sq v2f-wasq" href="${esc(waLink)}" target="_blank" rel="noopener noreferrer" title="WhatsApp">${ic('message-circle')}</a>` : '') : bWa;
       const bPropSq = podeProposta ? `<button class="v2-sq v2f-dsk" onclick="openProposalBuilder('${cid}')" title="Nova proposta">${ic('file-plus-2')}</button>` : '';
       const iProp = podeProposta ? `<button type="button" onclick="crmMenuFechar(); openProposalBuilder('${cid}')">${ic('file-plus-2')}Nova proposta</button>` : '';
-      acoesTopo = `${bContrato}${bTarefa}${bWaTopo}${bTel}${bPropSq}${bVendaSq}${menuMob(iProp + iVenda)}`;
+      acoesTopo = `${bContrato}${bTarefa}${bWaTopo}${bTel}${bPropSq}${bCar}${bVendaSq}${menuMob(iProp + iCar + iVenda)}`;
     } else {
       acoesTopo = `${bProposta}${bWa}${bTel}
               ${docs ? `<button class="v2-sq v2f-dsk" onclick="abrirDocumentosCliente('${cid}')" title="Contrato e procuração">${ic('file-signature')}</button>` : ''}
-              ${bVendaSq}
+              ${bCar}${bVendaSq}
               ${tarefaOk ? `<button class="v2-sq v2f-dsk" onclick="${tarefaBtn}" title="Criar tarefa sobre este cliente">${ic('list-plus')}</button>` : ''}
               ${menuMob(`${docs ? `<button type="button" onclick="crmMenuFechar(); abrirDocumentosCliente('${cid}')">${ic('file-signature')}Contrato e procuração</button>` : ''}
-                  ${iVenda}
+                  ${iCar}${iVenda}
                   ${tarefaOk ? `<button type="button" onclick="crmMenuFechar(); ${tarefaBtn}">${ic('list-plus')}Criar tarefa</button>` : ''}`)}`;
     }
 

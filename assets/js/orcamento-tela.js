@@ -330,7 +330,6 @@ function orcamentoAtualizarResumo() {
 
   const r = personalizada ? null : _orcamentoResumoDim();
   const kit = personalizada ? null : _orcamentoKitAtual(r);
-  if (typeof mobKitEscolhido === 'function') mobKitEscolhido(kit);
   let texto = 'Escolha um kit para continuar';
   let valido = Boolean(kit);
   if (personalizada) {
@@ -364,7 +363,7 @@ function orcamentoAtualizarResumo() {
     }
   });
 
-  if (typeof mobVendaRender === 'function') mobVendaRender(); // carregador/scooter, embaixo do consumo
+  if (typeof mobVendaRender === 'function') mobVendaRender(); // scooter/bike, embaixo do consumo
   const lado = document.getElementById('orcamento-lado');
   if (lado) {
     lado.innerHTML = personalizada ? '' : _orcamentoLadoHTML(r, kit);

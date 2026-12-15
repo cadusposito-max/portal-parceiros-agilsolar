@@ -44,6 +44,10 @@
   // título de O&M (proposta de serviço aprovada) × venda
   const ehOM = (t) => !!(t && t.om);
   const chipOM = () => '<span class="vfin-om" title="Serviço de O&M">O&amp;M</span>';
+  // venda do carregador veicular (carregador-venda.js): outro produto, com etiqueta própria
+  const ehCar = (t) => !!(t && t.carregador);
+  const chipCar = () => '<span class="vfin-om vfin-cv" title="Venda de carregador veicular">Carregador</span>';
+  const chipDe = (t) => (ehOM(t) ? chipOM() : ehCar(t) ? chipCar() : '');
 
   // grupo do título → filtro (pills) e situação mostrada
   function grupo(t) {
@@ -79,7 +83,7 @@
     return `<span class="vfin-formas">${bx.map((b) => `<em title="${esc(tit(b))}">${esc(b.meio || 'Sem forma')} ${fmt(b.valor)}${b.data ? `<span class="dt">· ${dtCurta(b.data)}</span>` : ''}</em>`).join('')}${des ? `<em class="des" title="${esc('Desconto' + (t.desconto_motivo ? ': ' + t.desconto_motivo : ''))}">Desconto ${fmt(des)}</em>` : ''}</span>`;
   }
   function descricao(t) {
-    const d = String(t.desc_raw || '').replace(/^(Venda|O&M) · /, '').trim();
+    const d = String(t.desc_raw || '').replace(/^(Venda|O&M|Carregador) · /, '').trim();
     const doc = String(t.doc_raw || '').trim();
     return [d || '—', doc && doc !== d ? doc : ''].filter(Boolean).join(' · ');
   }
@@ -127,7 +131,7 @@
       ? `<button class="v2-btn2" onclick="uiV2Fin.fecharDlg(); finTitEdit('${esc(t.id)}')">${ic('pencil')}Editar título</button>`
       : `<button class="v2-btnp vfin-receber" onclick="uiV2Fin.fecharDlg(); ${a.js}">${ic('check')}${a.prox ? `Receber a ${ordinal(a.prox.numero)} parcela` : `Receber ${brl(aberto)}`}</button>`;
     abrirDlg(`
-      <header><div><small>Extrato</small><h3>${esc(t.cli)}</h3><span>${ehOM(t) ? chipOM() : ''}${esc(descricao(t))}</span></div><button class="v2-sq" title="Fechar" onclick="uiV2Fin.fecharDlg()">${ic('x')}</button></header>
+      <header><div><small>Extrato</small><h3>${esc(t.cli)}</h3><span>${chipDe(t)}${esc(descricao(t))}</span></div><button class="v2-sq" title="Fechar" onclick="uiV2Fin.fecharDlg()">${ic('x')}</button></header>
       <div class="vfin-ex-nums"><div><span>Recebido</span><b class="g">${brl(pago)}</b></div><div><span>${t.st === 'pago' ? 'Situação' : 'Em aberto'}</span><b>${t.st === 'pago' ? 'Quitado' : brl(aberto)}</b></div></div>
       <div class="vfin-ex-rola">${extratoLinhas(t)}</div>
       <div class="vfin-dlg-acts">${acts}</div>`);
@@ -209,15 +213,16 @@
     const st = recEstado();
     const q = String(st.q || '').trim().toLowerCase();
     const temOM = REC.rows.some(ehOM);
-    if (!temOM) st.o = 'tudo';
+    const temCar = REC.rows.some(ehCar);
+    if ((st.o === 'om' && !temOM) || (st.o === 'carregador' && !temCar) || (!temOM && !temCar)) st.o = 'tudo';
     const o = st.o || 'tudo';
     const orig = b.querySelector('#vfin-rec-origem');
     if (orig) {
       const bo = (val, lbl) => `<button class="${o === val ? 'on' : ''}" onclick="uiV2Fin.recSet('o','${val}')">${lbl}</button>`;
-      orig.innerHTML = temOM ? `<div class="v2-seg flat vfin-origem" title="De onde vem o título">${bo('tudo', 'Tudo')}${bo('venda', 'Vendas')}${bo('om', 'O&amp;M')}</div>` : '';
+      orig.innerHTML = temOM || temCar ? `<div class="v2-seg flat vfin-origem" title="De onde vem o título">${bo('tudo', 'Tudo')}${bo('venda', 'Vendas')}${temOM ? bo('om', 'O&amp;M') : ''}${temCar ? bo('carregador', 'Carregador') : ''}</div>` : '';
     }
     const base = doFoco(REC.rows)
-      .filter((t) => o === 'tudo' || (o === 'om' ? ehOM(t) : !ehOM(t)))
+      .filter((t) => o === 'tudo' || (o === 'om' ? ehOM(t) : o === 'carregador' ? ehCar(t) : !ehOM(t) && !ehCar(t)))
       .filter((t) => !q || `${t.cli} ${t.desc_raw} ${t.doc_raw}`.toLowerCase().includes(q));
     const cnt = { todos: base.length };
     base.forEach((t) => { const g = grupo(t); cnt[g] = (cnt[g] || 0) + 1; });
@@ -256,7 +261,7 @@
            <button class="v2-sq" title="Mais ações" onclick="event.stopPropagation(); uiV2Fin.menu(this, '${id}')">${ic('ellipsis')}</button>`;
       const parcChip = plano ? `<small class="vfin-parc-chip" title="Parcelado em ${plano.n}×">${ic('calendar-range')}Parcelado · ${plano.pagas} de ${plano.n} pagas${prox ? ` · próxima ${dataBR(prox.venc)}` : ''}</small>` : '';
       return `<tr onclick="uiV2Fin.recLinha('${id}')">
-        <td><div class="v2-who">${avatar(t.cli)}<div style="min-width:0"><span class="v2-nmrow"><span class="v2-nm">${esc(t.cli)}</span><b class="v2-mval">${brl(t.st === 'pago' ? valor : t.saldo)}<small>${t.st === 'pago' ? 'recebido' : 'em aberto'}</small></b></span><small class="vfin-kit">${ehOM(t) ? chipOM() : ''}${esc(descricao(t))}${omLiqTxt(t)}</small>${parcChip}${mCard}</div></div></td>
+        <td><div class="v2-who">${avatar(t.cli)}<div style="min-width:0"><span class="v2-nmrow"><span class="v2-nm">${esc(t.cli)}</span><b class="v2-mval">${brl(t.st === 'pago' ? valor : t.saldo)}<small>${t.st === 'pago' ? 'recebido' : 'em aberto'}</small></b></span><small class="vfin-kit">${chipDe(t)}${esc(descricao(t))}${omLiqTxt(t)}</small>${parcChip}${mCard}</div></div></td>
         <td class="hide-m"><b class="vfin-d">${dataBR(t.venc_iso)}</b>${quando(t)}</td>
         <td class="hide-m" style="font-weight:800">${brl(valor)}</td>
         <td class="hide-m"><div class="vfin-prog"><div class="t"><i style="width:${pct}%"></i></div><small>${pago ? brl(pago) + ' recebido' : 'nada recebido'}</small>${formasRec(t)}</div></td>
@@ -292,7 +297,7 @@
     const op = (icone, txt, fn, cls = '') => `<button class="${cls}" onclick="uiV2Fin.fecharMenu(); ${fn}('${esc(id)}')">${ic(icone)}${txt}</button>`;
     const parcelado = !!planoDoTitulo(id);
     // parcelamento é amarrado à venda: título de O&M recebe direto (parcial/bipartido no Receber)
-    const om = ehOM(REC.rows.find((t) => t.id === id));
+    const tt = REC.rows.find((t) => t.id === id), om = ehOM(tt) || ehCar(tt); // carregador: igual ao O&M, sem venda de kit por trás
     m.innerHTML = op('receipt', 'Ver extrato', 'uiV2Fin.extratoTitulo') + (parcelado ? op('calendar-range', 'Ver parcelas', 'uiV2Fin.parcVerDoTitulo') : om ? '' : op('calendar-range', 'Parcelar o saldo', 'uiV2Fin.parcNovoDoTitulo'))
       + op('calendar-clock', 'Mudar vencimento', 'finTitReneg') + op('pencil', 'Editar título', 'finTitEdit') + op('x', 'Cancelar título', 'finTitCancelar', 'r') + op('trash-2', 'Apagar título', 'finTitExcluir', 'r');
     document.body.appendChild(m);
@@ -776,11 +781,12 @@
   async function renderVendas(container) {
     container.className = 'v2s';
     document.body.dataset.v2screen = 'fin-vendas';
+    if (carNaTela()) { container.innerHTML = '<div class="vfin-ven"></div>'; return renderCarVendas(); }
     setPageMeta('fin:vendas', 'Vendas', VEN.ok ? resumoVendas() : 'Carregando…');
     container.innerHTML = `<div class="vfin-ven"><div class="v2-card v2-empty">Carregando vendas…</div></div>`;
     if (VEN.ok) pintarVendas();
     await carregarVendas();
-    if (!naTela('vendas', '.vfin-ven')) return;
+    if (!naTela('vendas', '.vfin-ven') || carNaTela()) return;
     setPageMeta('fin:vendas', 'Vendas', resumoVendas());
     pintarVendas();
   }
@@ -789,11 +795,12 @@
     return `${plural(vs.length, 'venda', 'vendas')} · ${curto(vs.reduce((s, v) => s + v.valor, 0))} vendido · ${plural(fin, 'finalizada', 'finalizadas')}`;
   }
   function pintarVendas() {
+    if (carNaTela()) { pintarCar(); return; }
     const b = box(); const wrap = b && b.querySelector('.vfin-ven'); if (!wrap) return;
     const st = venEstado();
     const vends = [...new Set(VEN.rows.map((v) => v.vend))].sort();
     const opt = (val, txt, cur) => `<option value="${esc(val)}" ${val === cur ? 'selected' : ''}>${esc(txt)}</option>`;
-    wrap.innerHTML = `
+    wrap.innerHTML = `${vendasProduto()}
       <div class="v2-toolbar">
         <label class="v2-sbox">${ic('search')}<input id="vfin-ven-q" type="text" value="${esc(st.q)}" oninput="uiV2Fin.venSet('q', this.value)" placeholder="Buscar por cliente ou kit" autocomplete="off"></label>
         <select class="v2-select ${st.vend !== 'Todos' ? 'on' : ''}" onchange="uiV2Fin.venSet('vend', this.value)">${opt('Todos', 'Todos os vendedores', st.vend)}${vends.map((n) => opt(n, n, st.vend)).join('')}</select>
@@ -848,6 +855,109 @@
       { header: 'Comissão (R$)', value: (v) => (v.com ? Number(v.com.valor) : '') }, { header: 'Comissão', value: (v) => (v.com ? (COM_ST[v.com.status] || [v.com.status])[0] : '') },
       { header: 'Margem (%)', value: (v) => (v.margem == null ? '' : Math.round(v.margem * 10) / 10) },
     ], 'financeiro-vendas');
+  }
+
+  // ==================== VENDAS DO CARREGADOR (produto à parte, 15/12/2026) ====================
+  // Chave "Kits solares | Carregador" no alto de Vendas. Um não soma no outro: os dados vêm de
+  // carregador_propostas (list_fin_carregador) e o resultado usa o centro de custo do carregador
+  // guardado no dia em que a proposta foi gerada.
+  const CAR = { rows: [], ok: false };
+  const carPode = () => Boolean(state.isAdmin || state.canMob);
+  const carNaTela = () => carPode() && venEstado().prod === 'carregador';
+  function vendasProduto() {
+    if (!carPode()) return '';
+    const at = carNaTela() ? 'carregador' : 'kit';
+    const bt = (id, icone, txt) => `<button class="${at === id ? 'on' : ''}" aria-pressed="${at === id}" onclick="uiV2Fin.venProduto('${id}')">${ic(icone)}${txt}</button>`;
+    return `<div class="v2-seg flat vfin-prod" role="group" aria-label="Produto">${bt('kit', 'sun', 'Kits solares')}${bt('carregador', 'plug-zap', 'Carregador')}</div>`;
+  }
+  async function carregarCar() {
+    const rows = await window.finRpc('list_fin_carregador').catch(() => null);
+    if (rows) { CAR.rows = rows; CAR.ok = true; }
+  }
+  async function renderCarVendas() {
+    const meta = () => setPageMeta('fin:vendas', 'Vendas', CAR.ok ? `Carregador · ${plural(CAR.rows.length, 'venda', 'vendas')} · ${brl(CAR.rows.reduce((s, v) => s + Number(v.valor), 0))} vendido` : 'Carregando…');
+    const b = box(), wrap = b && b.querySelector('.vfin-ven'); if (!wrap) return;
+    meta();
+    if (CAR.ok) pintarCar(); else wrap.innerHTML = vendasProduto() + '<div class="v2-card v2-empty">Carregando vendas…</div>';
+    icons();
+    await carregarCar();
+    if (!naTela('vendas', '.vfin-ven') || !carNaTela()) return;
+    meta();
+    if (CAR.ok) pintarCar(); else { wrap.innerHTML = vendasProduto() + '<div class="v2-card v2-empty">Não deu para carregar as vendas do carregador. Atualize a tela.</div>'; icons(); }
+  }
+  const carSit = (v) => {
+    const t = v.tit;
+    if (!t) return ['Sem título', 't-gray'];
+    if (Number(t.saldo) <= 0) return ['Recebido', 't-green'];
+    if (diasAte(t.venc_iso) < 0) return ['Vencido', 't-red'];
+    return Number(t.pago) > 0 ? ['Recebido em parte', 't-orange'] : ['A receber', 't-blue'];
+  };
+  // linhas do resultado de uma venda ou da soma de várias
+  function carResultado(vs) {
+    const s = (f) => vs.reduce((t, v) => t + (Number(f(v)) || 0), 0), c = (k) => s((v) => (v.custos || {})[k]);
+    const vendido = s((v) => v.valor), sobra = c('sobra');
+    const l = [['Vendido', vendido], ['Carregador com frete', -c('carregador')], ['Custos da instalação', -c('instalacao')], ['Outros custos', -c('outros')],
+      ['Imposto', -c('imposto')], ['Comissão', -c('comissao')], ['Deduções', -c('deducoes')]].filter((x, i) => i < 2 || x[1]);
+    return { margem: vendido ? sobra / vendido * 100 : null, html: `<div class="vfin-res">${l.map((x) => `<div><span>${x[0]}</span><b>${x[1] < 0 ? '− ' : ''}${brl(Math.abs(x[1]))}</b></div>`).join('')}<div class="res"><span>Sobra</span><b>${brl(sobra)}</b></div></div>` };
+  }
+  function pintarCar() {
+    const b = box(), wrap = b && b.querySelector('.vfin-ven'); if (!wrap) return;
+    const st = venEstado();
+    const vends = [...new Set(CAR.rows.map((v) => v.vendedor))].sort();
+    const vendSel = vends.includes(st.vend) ? st.vend : 'Todos';
+    const opt = (val, txt, cur) => `<option value="${esc(val)}" ${val === cur ? 'selected' : ''}>${esc(txt)}</option>`;
+    const lista = CAR.rows.filter((v) => (vendSel === 'Todos' || v.vendedor === vendSel) && porPeriodo(v, st.per));
+    const r = carResultado(lista);
+    wrap.innerHTML = `${vendasProduto()}
+      <div class="v2-toolbar">
+        <select class="v2-select ${vendSel !== 'Todos' ? 'on' : ''}" onchange="uiV2Fin.venSet('vend', this.value)">${opt('Todos', 'Todos os vendedores', vendSel)}${vends.map((n) => opt(n, n, vendSel)).join('')}</select>
+        <select class="v2-select ${st.per !== 'tudo' ? 'on' : ''}" onchange="uiV2Fin.venSet('per', this.value)">${opt('tudo', 'Todo o período', st.per)}${opt('mes', 'Este mês', st.per)}${opt('3m', 'Últimos 3 meses', st.per)}${opt('ano', 'Este ano', st.per)}</select>
+      </div>
+      <div class="vfin-car">
+        <div class="v2-card v2-lista" style="padding:14px 16px"><div class="v2-ch" style="margin-bottom:6px"><div><h3>Vendas de carregador</h3><small>${plural(lista.length, 'venda', 'vendas')}</small></div></div>
+          ${lista.length ? `<div class="v2-tscroll"><table class="v2-table"><thead><tr><th>Cliente</th><th class="hide-m">Recebimento</th><th class="hide-m">Vendido</th><th class="hide-m">Margem</th><th></th></tr></thead><tbody>${lista.map((v) => {
+    const s = carSit(v), m = Number((v.custos || {}).margem), baixa = m < Number((v.custos || {}).margem_min);
+    return `<tr onclick="uiV2Fin.carFicha('${esc(v.id)}')"><td><div class="v2-who">${avatar(v.cli)}<div style="min-width:0"><span class="v2-nmrow"><span class="v2-nm">${esc(v.cli)}</span><b class="v2-mval">${brl(v.valor)}</b></span><small class="vfin-kit">${esc(v.numero)} · ${esc(v.item)} · ${esc(nomeVend(v.vendedor))}</small><span class="show-m v2-mline"><span class="v2-chip dot ${s[1]}">${s[0]}</span></span></div></div></td>
+            <td class="hide-m"><span class="v2-chip dot ${s[1]}">${s[0]}</span></td><td class="hide-m"><b class="vfin-v">${brl(v.valor)}</b><small class="vfin-s">${v.data ? 'vendido em ' + dataBR(v.data) : ''}</small></td>
+            <td class="hide-m"><b class="vfin-mg ${baixa ? 'baixa' : ''}">${pct(m)}</b></td><td><div class="v2-acts"><button class="v2-sq" title="Abrir a venda" onclick="event.stopPropagation(); uiV2Fin.carFicha('${esc(v.id)}')">${ic('chevron-right')}</button></div></td></tr>`;
+  }).join('')}</tbody></table></div>` : `<div class="v2-empty">${CAR.rows.length ? 'Nenhuma venda com esses filtros.' : 'Nenhuma venda de carregador ainda. Ela aparece aqui quando o cliente aprova a proposta ou o vendedor registra na ficha.'}</div>`}</div>
+        ${lista.length ? `<div class="v2-card"><div class="v2-ch" style="margin-bottom:6px"><div><h3>Resultado do carregador</h3><small>Pelo centro de custo do carregador</small></div><span class="v2-chip ${r.margem < 0 ? 't-red' : 't-green'}">Margem ${pct(r.margem)}</span></div>${r.html}</div>` : ''}
+      </div>`;
+    icons();
+  }
+  function carFicha(id) {
+    const v = CAR.rows.find((x) => x.id === id); if (!v) return;
+    const s = carSit(v), r = carResultado([v]), t = v.tit, com = v.com, cs = com ? (COM_ST[com.status] || [com.status, 't-gray']) : null;
+    const forma = (window.CarregadorVenda && CarregadorVenda.PAG[v.forma_pagamento]) || '';
+    const passo = (ok, icone, tit, linha, acao) => `<div class="vfin-p ${ok ? 'ok' : ''}"><i class="b">${ic(ok ? 'check' : icone)}</i><div class="tx"><b>${tit}</b><small>${linha}</small>${acao || ''}</div></div>`;
+    const pago = t && Number(t.saldo) <= 0;
+    const d = document.createElement('div');
+    d.id = 'vfin-ficha';
+    d.innerHTML = `<div class="sc" onclick="uiV2Fin.fecharFicha()"></div><aside class="v2s" role="dialog" aria-label="Venda de ${esc(v.cli)}">
+      <header><div><small>Carregador · ${esc(v.numero)}${v.data ? ' · ' + dataBR(v.data) : ''} · ${esc(nomeVend(v.vendedor))}</small><h3>${esc(v.cli)}</h3><span>${esc(v.item)}</span></div><button class="v2-sq" title="Fechar" onclick="uiV2Fin.fecharFicha()">${ic('x')}</button></header>
+      <div class="vfin-passos">
+        ${passo(pago, 'wallet', 'Recebimento', t ? `${brl(t.pago)} de ${brl(t.valor)}${pago ? '' : ' · vence ' + dataBR(t.venc_iso)}${forma ? ' · ' + forma : ''} · <span class="v2-chip ${s[1]}">${s[0]}</span>` : 'O título desta venda foi cancelado ou apagado em A receber.',
+    t && !pago ? `<button class="v2-btn2" onclick="uiV2Fin.carTitulo('${esc(v.id)}')">${ic('arrow-down-left')}Ver em A receber</button>` : '')}
+        ${com ? passo(com.status === 'pago', 'user', 'Comissão', `${esc(nomeVend(v.vendedor))} · ${brl(com.valor)} · <span class="v2-chip ${cs[1]}">${cs[0]}</span>`,
+    com.status === 'a_liberar' ? `<button class="v2-btn2" onclick="uiV2Fin.carCom('${esc(v.id)}','${esc(com.id)}','liberado')">${ic('unlock')}Liberar comissão</button>`
+      : com.status === 'liberado' ? `<button class="v2-btn2" onclick="uiV2Fin.carCom('${esc(v.id)}','${esc(com.id)}','pago')">${ic('check')}Marcar como paga</button>` : '')
+    : passo(true, 'user', 'Comissão', 'Esta venda não tem comissão')}
+      </div>
+      <div class="v2-card vfin-resv"><div class="v2-ch" style="margin-bottom:6px"><div><h3>Resultado da venda</h3><small>Previsto pelo centro de custo do carregador</small></div><span class="v2-chip ${Number(v.custos.margem) < Number(v.custos.margem_min) ? 't-red' : 't-green'}">Margem ${pct(Number(v.custos.margem))}</span></div>${r.html}</div>
+      ${typeof openCrm360 === 'function' && v.cliente_id ? `<button class="v2-btn2" style="width:100%;justify-content:center;height:42px" onclick="uiV2Fin.fecharFicha(); openCrm360('${esc(v.cliente_id)}', 'vendas')">${ic('external-link')}Abrir a ficha do cliente</button>` : ''}
+    </aside>`;
+    fecharFicha();
+    document.body.appendChild(d);
+    requestAnimationFrame(() => d.classList.add('in'));
+    icons();
+  }
+  function carTitulo(id) {
+    const v = CAR.rows.find((x) => x.id === id); if (!v) return;
+    fecharFicha();
+    state.finRecV2 = { f: 'todos', q: '', o: 'carregador' };
+    state.finFoco = { cliente_id: v.cliente_id, nome: v.cli, sub: 'titulos', grupo: 'recebiveis' };
+    state.finSub = state.finSub || {}; state.finSub.recebiveis = 'titulos';
+    setTab('recebiveis'); window.scrollTo(0, 0);
   }
 
   // ficha financeira da venda (painel lateral)
@@ -913,7 +1023,8 @@
   async function depoisDaAcao(fichaId) {
     await carregarVendas();
     const t = state.finActiveTab;
-    if (t === 'vendas' && naTela('vendas', '.vfin-ven')) { setPageMeta('fin:vendas', 'Vendas', resumoVendas()); pintarVendas(); }
+    if (t === 'vendas' && naTela('vendas', '.vfin-ven') && carNaTela()) { await carregarCar(); pintarCar(); }
+    else if (t === 'vendas' && naTela('vendas', '.vfin-ven')) { setPageMeta('fin:vendas', 'Vendas', resumoVendas()); pintarVendas(); }
     else if (t === 'apagar' && naTela('apagar', '.vfin-pag')) await pintarAPagar();
     else if (t === 'visao' && naTela('visao', '.vfin-visao')) renderContent();
     if (fichaId && document.getElementById('vfin-ficha')) ficha(fichaId);
@@ -1400,7 +1511,7 @@
       ${lista.length ? `<div class="v2-card v2-lista" style="padding:14px 16px"><div class="v2-tscroll"><table class="v2-table">
         <thead><tr><th>Vendedor e cliente</th><th class="hide-m">Venda</th><th class="hide-m">%</th><th class="hide-m">Comissão</th><th class="hide-m">Situação</th><th></th></tr></thead>
         <tbody>${lista.map((x) => { const s = COM_ST[x.st] || [x.st, 't-gray']; return `<tr>
-          <td><div class="v2-who"><i class="v2-ini round">${esc(x.vend.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase())}</i><div style="min-width:0"><span class="v2-nmrow"><span class="v2-nm">${esc(x.vend)}</span><b class="v2-mval">${brl(x.valor)}</b></span><small>${esc(x.cliente)}</small><span class="show-m v2-mline"><span class="v2-chip dot ${s[1]}">${s[0]}</span><span class="v2-minfo" style="color:var(--v2-gray)">${pct(Number(x.pct))} de ${curto(x.base)}</span></span></div></div></td>
+          <td><div class="v2-who"><i class="v2-ini round">${esc(x.vend.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase())}</i><div style="min-width:0"><span class="v2-nmrow"><span class="v2-nm">${esc(x.vend)}</span><b class="v2-mval">${brl(x.valor)}</b></span><small>${x.carregador ? chipCar() : ''}${esc(x.cliente)}</small><span class="show-m v2-mline"><span class="v2-chip dot ${s[1]}">${s[0]}</span><span class="v2-minfo" style="color:var(--v2-gray)">${pct(Number(x.pct))} de ${curto(x.base)}</span></span></div></div></td>
           <td class="hide-m muted">${brl(x.base)}</td><td class="hide-m muted">${pct(Number(x.pct))}</td>
           <td class="hide-m" style="font-weight:800">${brl(x.valor)}</td>
           <td class="hide-m"><span class="v2-chip dot ${s[1]}">${s[0]}</span></td>
@@ -1441,7 +1552,7 @@
     const soma = (a, f) => a.reduce((s, x) => s + (Number(f(x)) || 0), 0);
     // o que falta receber, título por título e parcela por parcela (título parcelado aparece pelas parcelas)
     const itens = [
-      ...tits.filter((t) => t.st !== 'pago' && !planoDoTitulo(t.id, t.cli)).map((t) => ({ tipo: 'tit', id: t.id, cli: t.cli, desc: descricao(t), venc: t.venc_iso, valor: Number(t.saldo) || 0, om: ehOM(t) })),
+      ...tits.filter((t) => t.st !== 'pago' && !planoDoTitulo(t.id, t.cli)).map((t) => ({ tipo: 'tit', id: t.id, cli: t.cli, desc: descricao(t), venc: t.venc_iso, valor: Number(t.saldo) || 0, om: ehOM(t), car: ehCar(t) })),
       ...PARC.rows.filter((p) => p.situ !== 'quitado').flatMap((p) => p.abertas.map((x) => ({ tipo: 'parc', id: x.id, cli: p.cli, desc: ordinal(x.numero) + ' de ' + p.n + ' parcelas', venc: x.venc, valor: x.valor }))),
     ].filter((i) => i.venc).sort((a, b2) => a.venc.localeCompare(b2.venc));
     // O&M fica fora das linhas das vendas: ganha uma linha só, sempre a última
@@ -1482,11 +1593,13 @@
     const aPagar = kitsVal + (Number(k.comissoes_a_pagar) || 0) + eqVal + omCusVal0;
     const omAb = tits.filter((t) => ehOM(t) && t.st !== 'pago');
     const omAbVal = soma(omAb, (t) => t.saldo), omVencVal = soma(omAb.filter((t) => t.st === 'vencido'), (t) => t.saldo);
-    const deOM = (v) => (v > 0 ? ` · ${brl(v)} é O&amp;M` : '');
+    const carAb = tits.filter((t) => ehCar(t) && t.st !== 'pago');
+    const carAbVal = soma(carAb, (t) => t.saldo), carVencVal = soma(carAb.filter((t) => t.st === 'vencido'), (t) => t.saldo);
+    const deOM = (v, c) => (v > 0 ? ` · ${brl(v)} é O&amp;M` : '') + (c > 0 ? ` · ${brl(c)} é carregador` : '');
     const kpis = `<div class="v2-kpis">
-      ${kpi({ hero: 1, label: 'A receber', v: curto(k.saldo_a_receber), icon: 'arrow-down-left', cor: '#008FD4', sub: plural(Number(k.titulos_abertos) || 0, 'título em aberto', 'títulos em aberto') + deOM(omAbVal), run: "uiV2Fin.irRec('todos')" })}
+      ${kpi({ hero: 1, label: 'A receber', v: curto(k.saldo_a_receber), icon: 'arrow-down-left', cor: '#008FD4', sub: plural(Number(k.titulos_abertos) || 0, 'título em aberto', 'títulos em aberto') + deOM(omAbVal, carAbVal), run: "uiV2Fin.irRec('todos')" })}
       ${kpi({ label: 'Recebido no mês', v: curto(k.recebido_mes), icon: 'circle-check', cor: '#1FA971', sub: 'baixas registradas neste mês', run: "uiV2Fin.irRec('pago')" })}
-      ${kpi({ label: 'Vencido', v: curto(k.vencido), icon: 'triangle-alert', cor: '#D14343', sub: (Number(k.vencido_count) ? plural(Number(k.vencido_count), 'título em atraso', 'títulos em atraso') : 'nada em atraso') + deOM(omVencVal), run: "uiV2Fin.irRec('vencido')" })}
+      ${kpi({ label: 'Vencido', v: curto(k.vencido), icon: 'triangle-alert', cor: '#D14343', sub: (Number(k.vencido_count) ? plural(Number(k.vencido_count), 'título em atraso', 'títulos em atraso') : 'nada em atraso') + deOM(omVencVal, carVencVal), run: "uiV2Fin.irRec('vencido')" })}
       ${kpi({ label: 'A pagar', v: curto(aPagar), icon: 'arrow-up-right', cor: '#FAA519', sub: `${plural(kitsAC.length, 'kit a comprar', 'kits a comprar')}${kitsSem ? ` (${kitsSem} sem custo)` : ''} + comissões${eqAb.length ? ' + equipes' : ''}${omCusAb.length ? ' + O&amp;M' : ''}`, run: "uiV2Fin.irPag('compras')" })}
     </div>`;
 
@@ -1522,7 +1635,7 @@
     const proxCard = '<div class="v2-card vfin-prox"><div class="v2-ch"><div><h3>Próximos vencimentos</h3><small>Títulos e parcelas dos próximos 15 dias, atrasados primeiro</small></div>'
       + '<button class="v2-btn2" onclick="uiV2Fin.irRec(\'todos\')">A receber' + ic('arrow-right') + '</button></div>'
       + (prox.length ? prox.map((i) => '<div class="v2-lst">' + avatar(i.cli) + '<div class="tx"><b>' + esc(i.cli) + '</b><small>'
-          + (i.tipo === 'parc' ? ic('calendar-range', 'class="vfin-mini"') : '') + (i.om ? chipOM() : '') + esc(i.desc) + ' · ' + dataBR(i.venc) + '</small></div>'
+          + (i.tipo === 'parc' ? ic('calendar-range', 'class="vfin-mini"') : '') + (i.om ? chipOM() : i.car ? chipCar() : '') + esc(i.desc) + ' · ' + dataBR(i.venc) + '</small></div>'
           + '<div class="vfin-prox-v"><span class="val">' + brl(i.valor) + '</span>' + quandoItem(i) + '</div>'
           + '<button class="v2-btnp vfin-receber vfin-receber-sm" title="Receber" onclick="' + receberItem(i) + '">' + ic('check') + '<span class="hide-m">Receber</span></button></div>').join('')
         : '<div class="v2-empty">Nada vence nos próximos 15 dias.</div>')
@@ -1611,6 +1724,9 @@
     },
     venEtapa(i) { const st = venEstado(); st.f = st.f === i ? null : i; pintarVendasCorpo(); },
     venExportar,
+    venProduto(p) { const st = venEstado(); st.prod = p; st.vend = 'Todos'; fecharFicha(); renderVendas(box()); },
+    carFicha, carTitulo,
+    async carCom(id, comId, st) { await comAcao(comId, st); if (CAR.rows.some((v) => v.id === id)) carFicha(id); },
     ficha, fecharFicha, verTitulos, compra, compraSalvar, chegou, naoChegou, comAcao, fecharDlg, anexoNome, anexarDaFicha,
     // a pagar
     pagAberta,
@@ -1623,7 +1739,7 @@
     // atalhos (Visão geral)
     irRec(f, o) { state.finRecV2 = { f: f || 'todos', q: '', o: o || 'tudo' }; state.finFoco = null; state.finSub = state.finSub || {}; state.finSub.recebiveis = 'titulos'; setTab('recebiveis'); window.scrollTo(0, 0); },
     irPag(sub, filtro) { fecharFicha(); state.finFoco = null; state.finSub = state.finSub || {}; state.finSub.apagar = sub; if (filtro && sub === 'comissoes') pagEstado().com = filtro; if (filtro && sub === 'equipes') pagEstado().eq = filtro; if (filtro && sub === 'om') pagEstado().om = filtro; setTab('apagar'); window.scrollTo(0, 0); },
-    irVendas(i) { const st = venEstado(); st.f = i == null ? null : i; setTab('vendas'); window.scrollTo(0, 0); },
+    irVendas(i) { const st = venEstado(); st.prod = 'kit'; st.f = i == null ? null : i; setTab('vendas'); window.scrollTo(0, 0); },
     recSet(k, v) {
       recEstado()[k] = v;
       if (k === 'q') {

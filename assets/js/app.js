@@ -815,7 +815,7 @@ async function conteudoRefreshAccess() {
   docsRefreshPendentes();
 }
 
-// Mobilidade elétrica (carregador veicular e scooter/bike como adicionais da proposta solar):
+// Mobilidade elétrica (venda separada do carregador veicular; scooter/bike como adicional da proposta solar):
 // chave user_accounts.mob_enabled no cadastro (Admin → editar usuário). Admin sempre.
 async function mobRefreshAccess() {
   if (state.isAdmin) { state.canMob = true; return; }

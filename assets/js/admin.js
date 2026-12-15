@@ -1094,7 +1094,7 @@ async function openAdminUsuarioForm(userId) {
           ${_aumSw('au-fin-enabled', 'wallet', 'Financeiro', 'Vê o ambiente Financeiro.', defaultFinEnabled, ' aum-parc')}
           ${_aumSw('au-mkt-enabled', 'megaphone', 'Marketing', 'Artes e campanhas.', defaultMktEnabled)}
           ${_aumSw('au-docs-enabled', 'folder-open', 'Arquivos', 'Documentações e treinamentos.', defaultDocsEnabled)}
-          ${_aumSw('au-mob-enabled', 'plug-zap', 'Mobilidade elétrica', 'Carregador veicular e scooter/bike como adicionais da proposta solar.', defaultMobEnabled)}
+          ${_aumSw('au-mob-enabled', 'plug-zap', 'Mobilidade elétrica', 'Vende carregador veicular (proposta própria) e inclui scooter/bike na proposta solar.', defaultMobEnabled)}
         </div>
         <p class="aum-note"><i data-lucide="shield-check"></i><span>Admin vê todos os ambientes, com ou sem essas chaves.</span></p>
       </section>

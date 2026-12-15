@@ -14,6 +14,10 @@
       "destination": "/proposta-corretiva.html"
     },
     {
+      "source": "/v/:codigo",
+      "destination": "/proposta-carregador.html"
+    },
+    {
       "source": "/e/:token",
       "destination": "/os-equipe.html"
     },
@@ -227,6 +231,32 @@
     },
     {
       "source": "/c/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store, max-age=0"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive"
+        }
+      ]
+    },
+    {
+      "source": "/v/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store, max-age=0"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive"
+        }
+      ]
+    },
+    {
+      "source": "/proposta-carregador.html",
       "headers": [
         {
           "key": "Cache-Control",

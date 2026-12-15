@@ -347,10 +347,11 @@ async function crmAtualizarClienteFresco(clientId) {
     const qVend = supabaseClient.from('vendas').select('*').eq('cliente_id', clientId);
     applyOperationalScopeToQuery(qProp);
     applyOperationalScopeToQuery(qVend);
-    const [cli, prop, vend] = await Promise.all([
+    const [cli, prop, vend, carreg] = await Promise.all([
       supabaseClient.from('clientes').select('*').eq('id', clientId).maybeSingle(),
       qProp,
       qVend,
+      window.CarregadorVenda ? CarregadorVenda.buscar(clientId).catch(() => null) : null, // carregador-venda.js
     ]);
 
     const antes = JSON.stringify(_crm360Snapshot(clientId));
@@ -371,6 +372,8 @@ async function crmAtualizarClienteFresco(clientId) {
         .concat(vend.data || []).sort(porData);
     }
 
+    if (carreg) (state.carregadorVendas = state.carregadorVendas || {})[clientId] = carreg;
+
     if (_crm360ClientId !== clientId) return;
     if (JSON.stringify(_crm360Snapshot(clientId)) === antes) return;
     // redesenha sem perder a anotação que está sendo escrita
@@ -388,6 +391,7 @@ function _crm360Snapshot(clientId) {
     c: (state.clientes || []).find((c) => c.id === clientId) || null,
     p: (state.propostas || []).filter((p) => p.cliente_id === clientId),
     v: (state.vendas || []).filter((x) => x.cliente_id === clientId),
+    cv: (state.carregadorVendas || {})[clientId] || [],
   };
 }
 
@@ -1259,12 +1263,20 @@ function renderCrm360TabContent(client, propostas, vendas) {
       ? `<button onclick="openProposalBuilder('${client.id}')" class="btn btn-primary btn-sm"><i data-lucide="file-plus-2"></i> Nova proposta</button>`
       : '';
 
+    // venda do carregador: produto à parte, com proposta própria (carregador-venda.js)
+    const CV = window.CarregadorVenda || null;
+    const carBtn = CV ? CV.botao(client) : '';
+    const carHTML = CV ? CV.propostasHTML(client.id) : '';
+
+    if (propostas.length === 0 && carHTML) {
+      return `<div class="crm-pa-cab"><div><h3>Propostas do cliente</h3></div><div class="cvd-cab">${carBtn}${novaBtn}</div></div>${carHTML}`;
+    }
     if (propostas.length === 0) {
       return `
         <div class="py-14 text-center border border-dashed border-neutral-800/60 bg-neutral-950/40">
           <i data-lucide="file-clock" class="w-10 h-10 mx-auto mb-3 opacity-30"></i>
           <p class="text-neutral-600 font-bold uppercase tracking-widest text-xs ${novaBtn ? 'mb-4' : ''}">Nenhuma proposta para este cliente</p>
-          ${novaBtn}
+          <div class="cvd-vazio">${novaBtn}${carBtn}</div>
         </div>`;
     }
 
@@ -1272,9 +1284,9 @@ function renderCrm360TabContent(client, propostas, vendas) {
     return `
       <div class="crm-pa-cab">
         <div><h3>Propostas do cliente</h3><small>${n} proposta${n > 1 ? 's' : ''}${n > 1 ? ' · a mais nova fica em cima' : ''}</small></div>
-        ${novaBtn}
+        ${carBtn ? `<div class="cvd-cab">${carBtn}${novaBtn}</div>` : novaBtn}
       </div>
-      ${propostas.map((p) => crmPropostaCartaoHTML(p, client)).join('')}`;
+      ${propostas.map((p) => crmPropostaCartaoHTML(p, client)).join('')}${carHTML}`;
   }
 
   // Pós-venda (vendas-andamento.js): pagamento → monitoramento de cada venda
@@ -1291,6 +1303,10 @@ function renderCrm360TabContent(client, propostas, vendas) {
       ? `<button onclick="openFechaVenda('${client.id}')" class="btn btn-primary btn-sm"><i data-lucide="trophy"></i> Registrar venda</button>`
       : '';
 
+    const carHTML = window.CarregadorVenda ? CarregadorVenda.vendasHTML(client.id) : '';
+    if (vendas.length === 0 && carHTML) {
+      return `${novaBtn ? `<div class="flex justify-end mb-2">${novaBtn}</div>` : ''}${carHTML}`;
+    }
     if (vendas.length === 0) {
       return `
         <div class="py-14 text-center border border-dashed border-neutral-800/60 bg-neutral-950/40">
@@ -1301,7 +1317,7 @@ function renderCrm360TabContent(client, propostas, vendas) {
     }
     return `
       ${novaBtn ? `<div class="flex justify-end mb-2">${novaBtn}</div>` : ''}
-      <div class="space-y-2">${vendas.map(crmVendaCardHTML).join('')}</div>`;
+      <div class="space-y-2">${vendas.map(crmVendaCardHTML).join('')}</div>${carHTML}`;
   }
 
   if (_crm360Tab === 'arquivos' && typeof renderCrmArquivosTab === 'function') {
