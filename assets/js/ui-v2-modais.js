@@ -78,7 +78,7 @@
   // O profile.js escreve rótulos em CAIXA ALTA ("SALVAR DADOS") e em Título
   // ("Nome de Exibição"). No v2 reescreve só o texto exibido, sem tocar em ids,
   // valores ou handlers. O cabeçalho (nome/e-mail do usuário) fica de fora.
-  const KEEP = { KWP: 'kWp', WP: 'Wp', URL: 'URL', CSS: 'CSS', PDF: 'PDF', UC: 'UC', CPF: 'CPF', CNPJ: 'CNPJ', '2FA': '2FA', WHATSAPP: 'WhatsApp', PIN: 'PIN', ID: 'ID', QR: 'QR', JPG: 'JPG', PNG: 'PNG', MB: 'MB', '2MB': '2MB' };
+  const KEEP = { KWP: 'kWp', KW: 'kW', WP: 'Wp', URL: 'URL', CSS: 'CSS', PDF: 'PDF', UC: 'UC', CPF: 'CPF', CNPJ: 'CNPJ', '2FA': '2FA', WHATSAPP: 'WhatsApp', PIN: 'PIN', ID: 'ID', QR: 'QR', JPG: 'JPG', PNG: 'PNG', MB: 'MB', '2MB': '2MB' };
   function frase(txt) {
     let first = /^[^\p{L}\p{N}]*\p{Lu}/u.test(txt); // "(não editável)" continua minúsculo
     return txt.replace(/[\p{L}\p{N}]+/gu, (w) => {

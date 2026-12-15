@@ -49,6 +49,7 @@
   const toast = (msg, tipo) => { if (typeof showToast === 'function') showToast(msg); else console.log('[centro de custo]', tipo || '', msg); };
   const icons = () => { if (window.lucide) lucide.createIcons(); };
   const host = () => document.getElementById('fin-cc');
+  const carregadorAberto = () => Boolean(window.CentroCustoCarregador && window.CentroCustoCarregador.ativo());
   const temModo = () => !!(cc && cc.data && 'modo_preco' in cc.data);
   const temNovasBases = () => !!(cc && cc.data && cc.data.linhas && 'eletrica_fixa' in cc.data.linhas);
 
@@ -78,6 +79,8 @@
     if (!(state.isAdmin || state.isGestor)) { el.remove(); return; }
     const alvo = state.isAdmin ? (fid || (cc && cc.fid) || state.franquiaId) : state.franquiaId;
     if (!alvo) { el.innerHTML = '<p class="cc-hint">Seu usuário não está ligado a uma unidade.</p>'; return; }
+    // Aba do carregador aberta: outro produto, outra tela (centro-custo-carregador.js)
+    if (carregadorAberto()) { await window.CentroCustoCarregador.render(alvo); return; }
     const { data, error } = await supabaseClient.rpc('get_centro_custo', { p_franquia_id: alvo });
     if (error || !data) { el.innerHTML = '<p class="cc-hint">Centro de custo indisponível.</p>'; return; }
     const linhas = {};
@@ -224,7 +227,7 @@
   }
 
   function pintar() {
-    const el = host(); if (!el || !cc) return;
+    const el = host(); if (!el || !cc || carregadorAberto()) return;
     const d = cc.data;
     const unidades = (state.franquiasCatalog || []).filter((f) => f.ativo !== false);
     const seletor = state.isAdmin && unidades.length
@@ -248,7 +251,7 @@
         ${g.extras && temNovasBases() && extras().length < MAX_EXTRAS ? `<button type="button" class="cc-link" onclick="CentroCustoTela.adicionar()"><i data-lucide="plus"></i>Adicionar custo</button>` : ''}
       </section>`;
     const kits = kitsCatalogo();
-    el.innerHTML = `<div class="cc">
+    el.innerHTML = `${window.CentroCustoCarregador ? window.CentroCustoCarregador.abas() : ''}<div class="cc">
       <div class="cc-top">
         <div><h2>Centro de custo</h2><p class="cc-hint">${salvo}</p></div>
         ${seletor}
@@ -370,6 +373,9 @@
 
   // ---------------------------------------------------------------- ações
   const acoes = {
+    unidadeAtual() { return cc && cc.fid; },
+    // Volta da aba do carregador: mesma unidade mantém o que estava digitado
+    voltar(fid) { if (cc && cc.sujo && String(cc.fid) === String(fid)) pintar(); else render(fid); },
     unidade(fid) { if (state.isAdmin) render(fid); },
     modo(m) { cc.modo = m === 'custos' ? 'custos' : 'markup'; marcarSujo(true); pintar(); },
     valor(k, v) { const l = alvo(k); if (l) { l.v = Math.max(0, parseFloat(v) || 0); mudou(); } },

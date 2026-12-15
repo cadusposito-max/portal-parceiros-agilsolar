@@ -26,6 +26,8 @@ const EQUIP_CATEGORIAS = [
   { v: 'modulo',    label: 'Módulo' },
   { v: 'inversor',  label: 'Inversor' },
   { v: 'bateria',   label: 'Bateria' },
+  { v: 'carregador', label: 'Carregador veicular' },
+  { v: 'veiculo',   label: 'Veículo elétrico' },
   { v: 'estrutura', label: 'Estrutura' },
   { v: 'cabo',      label: 'Cabos' },
   { v: 'servico',   label: 'Serviço' },
@@ -298,6 +300,11 @@ function renderCatalogoEquipamentos(container) {
     return;
   }
 
+  // custo do carregador/veículo vem da oferta da distribuidora
+  if (!_catalogoDistrib.carregado && !_catalogoDistrib.erro) {
+    carregarCatalogoDistribuidoras().then((d) => { if (d.carregado && _produtosSecao === 'equipamentos' && document.getElementById('v2-equip-search') === null) renderContent(); });
+  }
+
   const todos = Array.isArray(state.equipamentos) ? state.equipamentos : [];
   let lista = [...todos];
   if (_equipCategoria !== 'all') lista = lista.filter(e => (e.tipo || 'outro') === _equipCategoria);
@@ -375,6 +382,7 @@ function renderCatalogoEquipamentos(container) {
     const safeNome  = escapeHTML(item.nome || '');
     const safeMarca = escapeHTML(item.marca || '');
     const unidade   = escapeHTML(item.unidade || 'un');
+    const oferta    = equipOfertaMobilidade(item);
     const temCusto  = item.custo !== null && item.custo !== undefined && item.custo !== '';
     return `
       <div class="border ${inativo ? 'border-neutral-800/60 opacity-60' : 'border-neutral-800'} bg-[#0d0d0f] hover:border-orange-500/40 p-4 flex flex-wrap items-center gap-x-6 gap-y-3 transition-all">
@@ -393,8 +401,8 @@ function renderCatalogoEquipamentos(container) {
           </div>
         </div>
         <div class="text-right shrink-0 ml-auto">
-          <div class="text-xl font-black text-transparent bg-clip-text bg-gradient-to-r from-orange-500 to-yellow-400 tracking-tighter pb-0.5 pr-1">${formatCurrency(item.preco_unitario)}</div>
-          <div class="text-[9px] text-neutral-600 font-bold uppercase tracking-widest">/ ${unidade}</div>
+          <div class="text-xl font-black text-transparent bg-clip-text bg-gradient-to-r from-orange-500 to-yellow-400 tracking-tighter pb-0.5 pr-1">${formatCurrency(oferta ? oferta.preco_unitario : item.preco_unitario)}</div>
+          <div class="text-[9px] text-neutral-600 font-bold uppercase tracking-widest">${oferta ? `custo · ${escapeHTML(oferta.nome)}` : `/ ${unidade}`}</div>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
           <button data-eq-id="${item.id}" onclick="openEquipModalById(this.dataset.eqId)" title="Editar" class="btn btn-secondary btn-icon"><i data-lucide="pencil"></i></button>
@@ -406,6 +414,16 @@ function renderCatalogoEquipamentos(container) {
 
   container.innerHTML = html;
   lucide.createIcons();
+}
+
+// Carregador e veículo elétrico não têm preço de venda no cadastro: mostra o custo da
+// oferta mais barata, que é a usada no cálculo do preço.
+function equipOfertaMobilidade(item) {
+  if (item.tipo !== 'carregador' && item.tipo !== 'veiculo') return null;
+  const of = (_catalogoDistrib.ofertas || [])
+    .filter((o) => String(o.componente_id) === String(item.id) && o.ativo !== false && Number(o.preco_unitario) > 0)
+    .sort((a, b) => Number(a.preco_unitario) - Number(b.preco_unitario))[0];
+  return of ? { preco_unitario: Number(of.preco_unitario), nome: catalogoDistribuidora(of.distribuidora_id)?.nome || 'distribuidora' } : null;
 }
 
 // --- Modal de equipamento (admin) ---
@@ -430,6 +448,11 @@ function openEquipModal(item = null) {
   set('equip-unidade', item?.unidade || 'un');
   set('equip-preco', item?.preco_unitario ?? '');
   set('equip-custo', item?.custo ?? '');
+  const ficha = item?.ficha || {};
+  if (item?.tipo === 'carregador') set('equip-potencia', ficha.potencia_kw ?? '');
+  set('equip-rede', ficha.rede || 'mono_220');
+  set('equip-garantia', ficha.garantia_anos ?? '');
+  set('equip-resumo', ficha.resumo || '');
   const ativoEl = document.getElementById('equip-ativo');
   if (ativoEl) ativoEl.checked = item ? item.ativo !== false : true;
   equipTipoMudou();
@@ -438,11 +461,21 @@ function openEquipModal(item = null) {
 
 // Bateria: o campo de potência guarda a capacidade em Wh (5,12 kWh = 5120).
 function equipTipoMudou() {
-  const bat = document.getElementById('equip-tipo')?.value === 'bateria';
+  const tipo = document.getElementById('equip-tipo')?.value;
+  const bat = tipo === 'bateria', car = tipo === 'carregador';
   const lb = document.getElementById('equip-potencia-lb');
-  if (lb) lb.textContent = bat ? 'Capacidade (Wh)' : 'Potência (Wp)';
+  if (lb) lb.textContent = bat ? 'Capacidade (Wh)' : car ? 'Potência (kW)' : 'Potência (Wp)';
   const inp = document.getElementById('equip-potencia');
-  if (inp) inp.placeholder = bat ? 'ex.: 5120' : 'opcional';
+  if (inp) inp.placeholder = bat ? 'ex.: 5120' : car ? 'ex.: 7,4' : 'opcional';
+  // Carregador e veículo: o custo é o da oferta da distribuidora e o preço sai da conta da
+  // unidade, então "Preço venda" e "Custo" não são preenchidos à mão.
+  const semPreco = car || tipo === 'veiculo';
+  ['equip-preco', 'equip-custo'].forEach((id) => {
+    const el = document.getElementById(id); if (!el) return;
+    el.parentElement.style.display = semPreco ? 'none' : '';
+    if (semPreco && id === 'equip-preco' && el.value === '') el.value = 0;
+  });
+  const box = document.getElementById('equip-carregador'); if (box) box.style.display = car ? '' : 'none';
 }
 
 function closeEquipModal() {
@@ -469,16 +502,26 @@ async function submitEquipModal(e) {
   if (btn) btn.disabled = true;
   const potenciaRaw = document.getElementById('equip-potencia').value;
   const custoRaw = document.getElementById('equip-custo').value;
+  const carregador = document.getElementById('equip-tipo').value === 'carregador';
   const payload = {
     tipo:           document.getElementById('equip-tipo').value || 'outro',
     nome:           nome,
     marca:          document.getElementById('equip-marca').value.trim() || null,
-    potencia_wp:    potenciaRaw !== '' ? Number(potenciaRaw) : null,
+    potencia_wp:    potenciaRaw !== '' && !carregador ? Number(potenciaRaw) : null,
     unidade:        document.getElementById('equip-unidade').value || 'un',
     preco_unitario: preco,
     custo:          custoRaw !== '' ? Number(custoRaw) : null,
     ativo:          document.getElementById('equip-ativo').checked,
   };
+  if (carregador) {
+    const garantia = document.getElementById('equip-garantia').value;
+    payload.ficha = {
+      rede: document.getElementById('equip-rede').value,
+      potencia_kw: potenciaRaw !== '' ? Number(potenciaRaw) : null,
+      garantia_anos: garantia !== '' ? Number(garantia) : null,
+      resumo: document.getElementById('equip-resumo').value.trim(),
+    };
+  }
 
   const { error } = await Promise.resolve(supabaseClient.rpc('catalogo_salvar_equipamento', {
     p_id: id || null, p_dados: payload, p_ofertas: ofertas,

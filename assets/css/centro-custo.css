@@ -5,11 +5,16 @@
 #fin-cc .cc-top h2 { font-size: 18px; font-weight: 800; line-height: 1.2; margin: 0; }
 #fin-cc .cc-hint { font-size: 12px; color: var(--v2-ink-2, #9ca3af); margin: 2px 0 0; line-height: 1.45; }
 #fin-cc .cc-chip { font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 999px; background: var(--v2-blue-50, #0c2a3d); color: var(--v2-blue-text, #7cc4f0); }
+/* Chave do produto: Kits solares | Carregador (centro-custo-carregador.js) */
+#fin-cc .cc-abas { display: inline-flex; gap: 2px; margin-bottom: 14px; padding: 3px; border: 1px solid var(--v2-line-strong, #3f3f46); border-radius: 999px; }
+#fin-cc .cc-abas button { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 13px; font-weight: 800; padding: 7px 14px; border: 0; border-radius: 999px; background: transparent; color: var(--v2-ink-2, #9ca3af); cursor: pointer; }
+#fin-cc .cc-abas button.on { background: var(--v2-blue-50, rgba(10,138,216,.12)); color: var(--v2-blue-text, #7cc4f0); }
+#fin-cc .cc-abas svg { width: 15px; height: 15px; }
 #fin-cc .cc-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(280px, 1fr); gap: 12px; align-items: start; }
 #fin-cc .cc-card { background: var(--v2-card, #0a0a0a); border: 1px solid var(--v2-line, #262626); border-radius: var(--v2-r-card, 14px); padding: 12px 14px; margin-bottom: 12px; }
 #fin-cc .cc-tt { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-size: 13px; font-weight: 800; }
 #fin-cc .cc-tt > span:first-child { display: inline-flex; align-items: center; gap: 7px; }
-#fin-cc .cc-tt svg { width: 16px; height: 16px; color: var(--v2-blue, #0a8ad8); }
+#fin-cc .cc-tt svg { flex: none; width: 16px; height: 16px; color: var(--v2-blue, #0a8ad8); }
 
 #fin-cc .cc-modos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 6px; }
 #fin-cc .cc-modo { text-align: left; padding: 10px 12px; border-radius: var(--v2-r-ctl, 10px); border: 1px solid var(--v2-line-strong, #3f3f46); background: transparent; color: inherit; cursor: pointer; }
@@ -77,6 +82,7 @@ html[data-theme="dark"] #fin-cc .cc-ok { color: #4FD49A; }
   #fin-cc .cc-sim { position: static; }
 }
 @media (max-width: 480px) {
+  #fin-cc .cc-tt { flex-wrap: wrap; gap: 2px 8px; }
   #fin-cc .cc-modos { grid-template-columns: 1fr; }
   #fin-cc .cc-l2 { width: 100%; }
   #fin-cc .cc-l2 select { flex: 1; width: auto; min-width: 0; }

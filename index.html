@@ -45,7 +45,7 @@
 
 
   <link rel="stylesheet" href="assets/css/main.css?v=20261126-venda">
-  <link rel="stylesheet" href="assets/css/centro-custo.css?v=20261125-micro">
+  <link rel="stylesheet" href="assets/css/centro-custo.css?v=20261215-carregador">
   <link rel="stylesheet" href="assets/css/theme-light.css?v=20260925-layout-c" id="theme-light-css" disabled>
   <!-- Visual novo (v2) — BETA só para admins. Desligado por padrão (media="not all"); tudo nele é
        escopado em html[data-ui="v2"] e quem liga/desliga é assets/js/ui-v2.js. -->
@@ -931,6 +931,7 @@
           <label class="text-[10px] text-orange-500/80 font-black uppercase tracking-widest">Categoria</label>
           <select id="equip-tipo" onchange="equipTipoMudou()" class="w-full bg-black border border-neutral-700 focus:border-orange-500 rounded-none px-4 py-3 text-white font-bold uppercase">
             <option value="modulo">Módulo</option><option value="inversor">Inversor</option><option value="bateria">Bateria</option>
+            <option value="carregador">Carregador veicular</option><option value="veiculo">Veículo elétrico</option>
             <option value="estrutura">Estrutura</option><option value="cabo">Cabos</option>
             <option value="servico">Serviço</option><option value="outro">Outros</option>
           </select>
@@ -969,6 +970,23 @@
           <input type="checkbox" id="equip-ativo" checked class="w-4 h-4 accent-orange-500">
           <span class="text-white font-bold text-sm uppercase">Ativo</span>
         </label>
+      </div>
+      <div id="equip-carregador" style="display:none" class="grid grid-cols-2 gap-4">
+        <div class="space-y-1">
+          <label for="equip-rede" class="text-[10px] text-orange-500/80 font-black uppercase tracking-widest">Ligação</label>
+          <select id="equip-rede" class="w-full bg-black border border-neutral-700 focus:border-orange-500 rounded-none px-4 py-3 text-white font-bold uppercase">
+            <option value="mono_220">220 V</option><option value="tri_380">380 V (não entra na venda)</option>
+          </select>
+        </div>
+        <div class="space-y-1">
+          <label for="equip-garantia" class="text-[10px] text-orange-500/80 font-black uppercase tracking-widest">Garantia (anos)</label>
+          <input type="number" min="0" step="1" id="equip-garantia" class="w-full bg-black border border-neutral-700 focus:border-orange-500 rounded-none px-4 py-3 text-white font-mono font-bold">
+        </div>
+        <div class="col-span-2 space-y-1">
+          <label for="equip-resumo" class="text-[10px] text-orange-500/80 font-black uppercase tracking-widest">Descrição para o cliente</label>
+          <input id="equip-resumo" maxlength="200" class="w-full bg-black border border-neutral-700 focus:border-orange-500 rounded-none px-4 py-3 text-white placeholder-neutral-700 font-bold transition-all" placeholder="Ex.: monofásico 220 V · 32 A · Tipo 2">
+        </div>
+        <p class="col-span-2" style="font-size:12px;opacity:.75;margin:0">O custo vem da oferta da distribuidora, abaixo. O preço de venda sai do DRE do carregador, no Financeiro.</p>
       </div>
       <section id="equip-ofertas-section" class="catalogo-fornecimento-section">
         <h3>Ofertas por distribuidora</h3>
@@ -1267,11 +1285,12 @@
   local('catalogo-distribuidoras.js', '20261215-feirao-telhado');
   local('distribuidoras-integracao.js', '20261215-belenus-tabela');
   local('kit-montado.js',     '20261203-faixa-dist');
-  local('produtos.js',         '20261118-bateria');
+  local('produtos.js',         '20261215-carregador');
   local('pb-dimensionar.js',   '20261210-mobilidade');
   local('proposta-builder.js', '20261210-nome-auto');
   local('centro-custo-calc.js', '20261125-micro');
-  local('centro-custo-tela.js', '20261210-mobilidade');
+  local('centro-custo-tela.js', '20261215-carregador');
+  local('centro-custo-carregador.js', '20261215-carregador');
   local('orcamento-dre.js',    '20261125-micro');
   local('vendas.js',           '20261209-filtro-vend');
   local('vendas-andamento.js', '20261118-lib-aviso');
@@ -1301,13 +1320,13 @@
   local('app.js',              '20261210-mobilidade');
   local('ui-v2.js',            '20260929-rel6');
   local('ui-v2-shell.js',      '20261207-conectar-ia');
-  local('ui-v2-screens.js',    '20261210-sem-mes');
+  local('ui-v2-screens.js',    '20261215-carregador');
   local('ui-v2-om.js',         '20261210-om-vendedor');
   local('om-crm.js',           '20261210-om-celular');
   local('ui-v2-select.js',     '20261006-listas');
   local('ui-v2-filtros.js',    '20261210-etapas-multi');
   local('ui-v2-ficha.js',      '20261210-veio-om');
-  local('ui-v2-modais.js',     '20261006-fluxo');
+  local('ui-v2-modais.js',     '20261215-carregador');
   local('ui-v2-admin.js',      '20261118-tarefas-auto');
   local('orcamento-tela.js',   '20261215-mob-dist');
   local('mobilidade.js',       '20261215-mob-dist');

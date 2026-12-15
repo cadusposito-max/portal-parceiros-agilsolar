@@ -1294,6 +1294,10 @@
       if (window.lucide) window.lucide.createIcons();
       return;
     }
+    // custo do carregador/veículo vem da oferta da distribuidora
+    if (!_catalogoDistrib.carregado && !_catalogoDistrib.erro) {
+      carregarCatalogoDistribuidoras().then((d) => { if (d.carregado && _produtosSecao === 'equipamentos' && document.body.dataset.v2screen === 'produtos') renderContent(); });
+    }
     let base = [...todos];
     if (_equipStatus === 'ativos') base = base.filter((e) => e.ativo !== false);
     if (_equipStatus === 'inativos') base = base.filter((e) => e.ativo === false);
@@ -1303,17 +1307,21 @@
     const lista = _equipCategoria === 'all' ? base : base.filter((e) => (e.tipo || 'outro') === _equipCategoria);
     const nInativos = todos.filter((e) => e.ativo === false).length;
     setPageMeta('comercial:produtos', 'Produtos', `${todos.length} equipamento${todos.length === 1 ? '' : 's'} avulso${todos.length === 1 ? '' : 's'}${nInativos ? ` · ${nInativos} inativo${nInativos === 1 ? '' : 's'}` : ''}`);
-    const EQ_IC = { modulo: 'grid-3x3', inversor: 'cpu', estrutura: 'home', cabo: 'cable', servico: 'wrench', outro: 'box' };
+    const EQ_IC = { modulo: 'grid-3x3', inversor: 'cpu', estrutura: 'home', cabo: 'cable', servico: 'wrench', bateria: 'battery', carregador: 'plug-zap', veiculo: 'bike', outro: 'box' };
+    // carregador e veículo: custo da oferta da distribuidora; o preço sai da conta da unidade
+    const potEq = (e) => (e.tipo === 'carregador' ? (Number(e.ficha?.potencia_kw) > 0 ? `${Number(e.ficha.potencia_kw).toLocaleString('pt-BR')} kW` : '') : Number(e.potencia_wp) > 0 ? `${e.potencia_wp} Wp` : '');
+    const precoEq = { carregador: 'pelo DRE do carregador', veiculo: 'pelo preço da unidade' };
 
     const row = (e) => {
       const inativo = e.ativo === false;
       const id = esc(e.id);
       const temCusto = e.custo !== null && e.custo !== undefined && e.custo !== '';
+      const oferta = equipOfertaMobilidade(e);
       return `<tr class="${inativo ? 'off' : ''}" onclick="openEquipModalById('${id}')">
         <td><div class="v2-eqn"><span class="v2-eqic">${ic(EQ_IC[e.tipo] || 'box')}</span><div><b>${esc(e.nome || 'Sem nome')}</b><small>${esc(equipCategoriaLabel(e.tipo))}${e.marca ? ' · ' + esc(e.marca) : ''}${inativo ? ' · inativo' : ''}</small></div></div></td>
-        <td class="hide-sm">${Number(e.potencia_wp) > 0 ? esc(String(e.potencia_wp)) + ' Wp' : '<span class="muted">—</span>'}</td>
-        <td class="hide-sm">${temCusto ? money(e.custo) : '<span class="muted">—</span>'}</td>
-        <td><b>${money(e.preco_unitario)}</b> <small class="muted">/ ${esc(e.unidade || 'un')}</small></td>
+        <td class="hide-sm">${esc(potEq(e)) || '<span class="muted">—</span>'}</td>
+        <td class="hide-sm">${oferta ? `${money(oferta.preco_unitario)} <small class="muted">${esc(oferta.nome)}</small>` : temCusto ? money(e.custo) : '<span class="muted">—</span>'}</td>
+        <td>${precoEq[e.tipo] ? `<small class="muted">${precoEq[e.tipo]}</small>` : `<b>${money(e.preco_unitario)}</b> <small class="muted">/ ${esc(e.unidade || 'un')}</small>`}</td>
         <td>${eqAcoes(e)}</td></tr>`;
     };
     const eqAcoes = (e) => {
@@ -1329,10 +1337,11 @@
     const eqCard = (e) => {
       const inativo = e.ativo === false;
       const temCusto = e.custo !== null && e.custo !== undefined && e.custo !== '';
+      const oferta = equipOfertaMobilidade(e);
       return `<div class="v2-card v2-pcard v2-kit ${inativo ? 'off' : ''}" onclick="openEquipModalById('${esc(e.id)}')">
         <div class="hd"><span class="v2-eqic" style="background:var(--v2-blue-50)">${ic(EQ_IC[e.tipo] || 'box')}</span><div class="tx"><b title="${esc(e.nome)}">${esc(e.nome || 'Sem nome')}</b><small>${esc(equipCategoriaLabel(e.tipo))}${e.marca ? ' · ' + esc(e.marca) : ''}</small></div>${inativo ? '<span class="v2-chip t-gray">Inativo</span>' : ''}</div>
-        <div class="specs"><div><small>Potência</small><b>${Number(e.potencia_wp) > 0 ? esc(String(e.potencia_wp)) + ' Wp' : '—'}</b></div><div><small>Custo</small><b>${temCusto ? money(e.custo) : '—'}</b></div><div><small>Unidade</small><b>${esc(e.unidade || 'un')}</b></div></div>
-        <div class="ft"><div class="price">${money(e.preco_unitario)}<small>preço por ${esc(e.unidade || 'un')}</small></div>${eqAcoes(e)}</div>
+        <div class="specs"><div><small>Potência</small><b>${esc(potEq(e)) || '—'}</b></div><div><small>Custo</small><b>${oferta ? money(oferta.preco_unitario) : temCusto ? money(e.custo) : '—'}</b></div><div><small>Unidade</small><b>${esc(e.unidade || 'un')}</b></div></div>
+        <div class="ft"><div class="price">${precoEq[e.tipo] ? `<small>preço ${precoEq[e.tipo]}</small>` : `${money(e.preco_unitario)}<small>preço por ${esc(e.unidade || 'un')}</small>`}</div>${eqAcoes(e)}</div>
       </div>`;
     };
     const filtros = [_equipCategoria !== 'all', _equipStatus !== 'all', Boolean(_equipBusca)].filter(Boolean).length;

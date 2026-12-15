@@ -8,14 +8,14 @@ async function fixture(role,modoUnidade=null,fail=false,corpo={}){
  fetch:async(url,init)=>{
   const route=url.split('/rest/v1/')[1],body=init.body&&JSON.parse(init.body);
   if(route.startsWith('user_accounts'))return Response.json([{role,ativo:true,franquia_id:'f'}]);
-  if(route==='rpc/integracao_credencial')return Response.json({usuario:'qa',senha:'synthetic',ativo:true});
+  if(route==='rpc/integracao_credencial')return Response.json({distribuidora_id:'d',ativo:true});
   if(route.startsWith('fin_centro_custo?')){modos.push(route);return Response.json(modoUnidade?[{modo_preco:modoUnidade}]:[]);}
   if(route==='rpc/cc_preco_dimensionado'){prices.push(body);return fail?Response.json({message:'Centro de custo inválido'},{status:400}):Response.json({venda:12345.67,margem_alvo:22,modo:'custos',linhas:{instalacao:{t:'brl',v:70,b:'modulo'}}});}
   if(route==='cotacoes_distribuidora'){writes.push(body);return Response.json([{...body,id:'cot-qa'}]);}
   throw Error('Unexpected fetch '+route);
  }});
  vm.runInContext(stripTypeScriptTypes(src,{mode:'transform'}),ctx);
- vm.runInContext(`catalogo=async()=>({});Belenus.prototype.login=async()=>({});Belenus.prototype.zerarRecusas=async()=>{};cotarBelenus=async()=>[{custo:6800,micro:false,kwp:6.2,qtdInv:1,mod:{potencia:620,fabricante:'QA',item:'mod'},inv:{fabricante:'QA',potenciaNominalSaida:5},itens:[],detalhe:{frete:100}}];`,ctx);
+ vm.runInContext(`catalogo=async()=>({});cotarBelenus=async()=>[{custo:6800,micro:false,kwp:6.2,qtdInv:1,mod:{potencia:620,fabricante:'QA',item:'mod'},inv:{fabricante:'QA',potenciaNominalSaida:5},itens:[],detalhe:{frete:100}}];`,ctx);
  const jwt='x.'+Buffer.from(JSON.stringify({sub:'user'})).toString('base64url')+'.x';
  const res=await handler(new Request('https://qa.invalid',{method:'POST',headers:{Authorization:'Bearer '+jwt},body:JSON.stringify({acao:'cotar',provedor:'belenus',placas:10,...corpo})}));
  return {status:res.status,data:await res.json(),writes,prices,modos};
