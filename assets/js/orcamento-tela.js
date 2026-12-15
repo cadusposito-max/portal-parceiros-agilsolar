@@ -363,6 +363,7 @@ function orcamentoAtualizarResumo() {
     }
   });
 
+  if (typeof mobVendaRender === 'function') mobVendaRender(); // carregador/scooter, embaixo do consumo
   const lado = document.getElementById('orcamento-lado');
   if (lado) {
     lado.innerHTML = personalizada ? '' : _orcamentoLadoHTML(r, kit);
@@ -475,7 +476,7 @@ function _orcamentoLadoHTML(r, kit) {
     if (camp) html += `<div class="orc-camp-val"><i data-lucide="calendar-clock"></i><span>${escapeHTML(Campanhas.validadeTexto(camp))}</span></div>`;
   }
 
-  // Adicionais de mobilidade elétrica (mobilidade.js): só com kit escolhido e com a chave.
+  // Adicionais escolhidos no bloco do veículo elétrico (mobilidade.js): aqui só o resumo.
   if (kit && typeof mobLadoHTML === 'function') html += mobLadoHTML();
   const adic = kit && typeof mobTotalOrcamento === 'function' ? mobTotalOrcamento() : 0;
   html += `<button type="button" id="orcamento-lado-gerar" class="btn btn-primary orc-gerar" onclick="orcamentoGerar(event)" ${kit && !_orcamentoGerando ? '' : 'disabled'}>

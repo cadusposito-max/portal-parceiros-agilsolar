@@ -249,13 +249,6 @@ html[data-ui="v2"] body #orcamento-gerar:disabled { opacity: .5; cursor: not-all
    Carregador veicular e scooter/bike dentro da proposta solar. Só tokens v2.
    ========================================== */
 html[data-ui="v2"] .orc-sec .mob-sub { font-size: 11px; font-weight: 700; color: var(--v2-ink-2); }
-html[data-ui="v2"] body .mob-abrir {
-  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 0; padding: 10px 12px;
-  border: 1px dashed var(--v2-line-strong); border-radius: 14px; background: transparent; color: var(--v2-blue-text);
-  font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; box-shadow: none; text-transform: none;
-}
-html[data-ui="v2"] body .mob-abrir:hover { background: var(--v2-hover); }
-html[data-ui="v2"] .mob-abrir svg { width: 16px; height: 16px; }
 html[data-ui="v2"] .mob-card { border: 1px solid var(--v2-line); border-radius: 16px; background: var(--v2-card); padding: 4px 12px; }
 html[data-ui="v2"] .mob-it { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; padding: 9px 0; border-top: 1px solid var(--v2-line); }
 html[data-ui="v2"] .mob-it:first-child { border-top: 0; }
@@ -271,6 +264,7 @@ html[data-ui="v2"] body .mob-qtd button {
 html[data-ui="v2"] body .mob-qtd button:hover { background: var(--v2-hover); }
 html[data-ui="v2"] .mob-qtd b { min-width: 20px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
 html[data-ui="v2"] .mob-it.is-on .mob-qtd { border-color: var(--v2-blue); }
+html[data-ui="v2"] body .mob-qtd button:disabled { opacity: .35; cursor: default; }
 html[data-ui="v2"] .mob-inst { grid-column: 2 / -1; display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--v2-ink-2); cursor: pointer; }
 html[data-ui="v2"] .mob-inst input { width: 15px; height: 15px; accent-color: var(--v2-blue); }
 html[data-ui="v2"] .mob-inst small { font-size: 11px; }
@@ -278,6 +272,32 @@ html[data-ui="v2"] .mob-total { display: flex; justify-content: space-between; a
 html[data-ui="v2"] .mob-total b { font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
 html[data-ui="v2"] .mob-nota { margin: 0 0 8px; font-size: 11px; color: var(--v2-ink-2); line-height: 1.4; }
 html[data-ui="v2"] .orc-vazio svg { width: 14px; height: 14px; vertical-align: -2px; }
+
+/* Resumo do que entrou, na coluna da direita */
+html[data-ui="v2"] .mob-res { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--v2-line); }
+html[data-ui="v2"] .mob-res:first-child { border-top: 0; }
+html[data-ui="v2"] .mob-res b { display: block; font-size: 12.5px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+html[data-ui="v2"] .mob-res small { display: block; font-size: 11.5px; color: var(--v2-ink-2); }
+
+/* "Incluir na proposta": escolha do carregador e da scooter/bike, no bloco do veículo */
+#pb-embedded-panel .mob-venda:empty { display: none; }
+#pb-embedded-panel .mob-venda { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--v2-line); color: var(--v2-ink); }
+#pb-embedded-panel .mob-venda-t { font-size: 13px; font-weight: 800; }
+#pb-embedded-panel .mob-venda-t + .mob-it { border-top: 0; }
+html[data-ui="v2"] body #pb-embedded-panel #pbd-mob-venda .mob-grupo {
+  display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; width: 100%; min-height: 0;
+  padding: 9px 0; border: 0; border-top: 1px solid var(--v2-line); border-radius: 0 !important; background: transparent; color: var(--v2-ink);
+  font: inherit; text-align: left; text-transform: none; cursor: pointer; box-shadow: none;
+}
+html[data-ui="v2"] body #pb-embedded-panel .mob-grupo:hover .mob-tx b { color: var(--v2-blue-text); }
+#pb-embedded-panel .mob-grupo-f { display: inline-flex; align-items: center; gap: 8px; color: var(--v2-ink-2); }
+#pb-embedded-panel .mob-grupo-f svg { width: 18px; height: 18px; }
+#pb-embedded-panel .mob-grupo-f em { font-style: normal; font-size: 12px; font-weight: 800; color: var(--v2-blue-text); }
+#pb-embedded-panel .mob-lista { padding-left: 42px; }
+@media (max-width: 640px) {
+  #pb-embedded-panel .mob-lista { padding-left: 0; }
+  html[data-ui="v2"] body #pb-embedded-panel .mob-qtd button { width: 36px; height: 36px; }
+}
 
 /* "Tem ou vai ter veículo elétrico?" embaixo do consumo (pb-dimensionar.js) */
 #pb-embedded-panel .mob-veic-box:empty { display: none; }

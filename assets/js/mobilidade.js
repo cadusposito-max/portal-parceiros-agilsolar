@@ -10,8 +10,10 @@
 // carregador é o valor fixo da unidade (Precificação). O navegador manda só
 // id, quantidade e "com instalação"; o banco recalcula ao gravar a proposta.
 //
-// "Tem ou vai ter veículo elétrico?" no consumo soma os kWh da recarga à média
-// (pb-dimensionar.js chama mobVeiculosKwh).
+// Tudo fica num bloco só, embaixo do consumo (15/12: na coluna da direita ficava
+// escondido): "Tem ou vai ter veículo elétrico?" soma os kWh da recarga à média
+// (pb-dimensionar.js chama mobVeiculosKwh) e "Incluir na proposta" escolhe carregador
+// e scooter/bike. A coluna da direita só resume o que foi escolhido.
 
 const MOB_VEIC_TIPOS = [
   { v: 'carro', label: 'Carro elétrico', kwh: 200 },
@@ -21,7 +23,7 @@ const MOB_VEIC_TIPOS = [
 
 const _mob = {
   clienteId: null,
-  aberto: false,           // cartão aberto sem nada escolhido
+  veicAberto: false,       // lista de scooters/bikes aberta
   sel: {},                 // componente_id → { qtd, instalacao }
   cat: null,               // { franquia, itens, instalacao } | null
   catCarregando: null,
@@ -57,7 +59,8 @@ function mobClienteSetup(client) {
   if (_mob.clienteId === id) return;
   _mob.clienteId = id;
   _mob.sel = {};
-  _mob.aberto = false;
+  _mob.veicAberto = false;
+  _mob.catErro = false;
   _mob.cot = null;
   if (_mob.veic.clienteId !== id) _mob.veic = { clienteId: id, on: false, itens: [] };
 }
@@ -155,50 +158,99 @@ function mobInstalacao(id, on) {
   if (typeof orcamentoAtualizarResumo === 'function') orcamentoAtualizarResumo();
 }
 
-function mobAbrir(on = true) {
-  _mob.aberto = Boolean(on);
-  if (!on) { _mob.sel = {}; _mob.cot = null; }
+function mobTirar(id) {
+  if (id) delete _mob.sel[id]; else _mob.sel = {};
+  _mobCotar();
   if (typeof orcamentoAtualizarResumo === 'function') orcamentoAtualizarResumo();
+}
+
+function mobVeicLista() {
+  _mob.veicAberto = !_mob.veicAberto;
+  mobVendaRender();
+}
+
+function mobCatDeNovo() {
+  _mob.catErro = false;
+  mobVendaRender();
 }
 
 function _mobIcone(item) {
   return item.tipo === 'carregador' ? 'plug-zap' : 'bike';
 }
 
-// Cartão "Adicionais" na coluna da direita do orçamento (orcamento-tela.js).
-function mobLadoHTML() {
+// Uma linha da escolha: ícone, nome, preço e quantidade (+ instalação no carregador).
+function _mobItemHTML(it) {
+  const id = escapeHTML(String(it.componente_id));
+  const s = _mob.sel[String(it.componente_id)] || { qtd: 0, instalacao: true };
+  const nome = escapeHTML(it.nome || '');
+  const inst = it.tipo === 'carregador' && s.qtd > 0
+    ? `<label class="mob-inst"><input type="checkbox" data-mob-f="i${id}" ${s.instalacao !== false ? 'checked' : ''} onchange="mobInstalacao('${id}', this.checked)">
+        <span>Com instalação${_mob.cat.instalacao > 0 ? ` · ${formatCurrency(_mob.cat.instalacao)}` : ' <small>(valor não definido na Precificação)</small>'}</span></label>` : '';
+  return `<div class="mob-it${s.qtd > 0 ? ' is-on' : ''}">
+    <span class="mob-ic"><i data-lucide="${_mobIcone(it)}"></i></span>
+    <span class="mob-tx"><b>${nome}</b><small>${formatCurrency(Number(it.preco_unit) || 0)}${it.tipo === 'veiculo' ? ' · frete incluso' : ''}</small></span>
+    <span class="mob-qtd"><button type="button" data-mob-f="m${id}" aria-label="Menos ${nome}" ${s.qtd > 0 ? '' : 'disabled'} onclick="mobQtd('${id}', -1)">−</button><b>${s.qtd || 0}</b><button type="button" data-mob-f="p${id}" aria-label="Mais ${nome}" onclick="mobQtd('${id}', 1)">+</button></span>
+    ${inst}
+  </div>`;
+}
+
+// "Incluir na proposta": carregador sempre à vista; scooters/bikes numa linha que abre a lista.
+function _mobVendaHTML() {
   if (!mobAtivoNoOrcamento()) return '';
   const franquia = _mobFranquia();
-  if (!_mob.cat || _mob.cat.franquia !== franquia) _mobCarregarCatalogo();
+  const temCat = _mob.cat && _mob.cat.franquia === franquia;
+  if (!temCat && !_mob.catErro) _mobCarregarCatalogo();
+  const cab = '<div class="mob-venda-t">Incluir na proposta</div>';
+  if (!temCat) {
+    return cab + (_mob.catErro
+      ? '<div class="orc-vazio">Não foi possível carregar o carregador e as scooters. <button type="button" class="orc-link" onclick="mobCatDeNovo()">tentar de novo</button></div>'
+      : '<div class="orc-vazio"><i data-lucide="loader-2" class="animate-spin"></i> Carregando…</div>');
+  }
+  if (!_mob.cat.itens.length) return `${cab}<div class="orc-vazio">Nenhum item com preço no momento.</div>`;
+  const carregadores = _mob.cat.itens.filter((i) => i.tipo === 'carregador');
+  const veiculos = _mob.cat.itens.filter((i) => i.tipo !== 'carregador');
+  const noPedido = veiculos.reduce((n, i) => n + ((_mob.sel[String(i.componente_id)] || {}).qtd || 0), 0);
+  let html = cab + carregadores.map(_mobItemHTML).join('');
+  if (veiculos.length) {
+    const menor = Math.min(...veiculos.map((i) => Number(i.preco_unit) || 0));
+    html += `<button type="button" class="mob-grupo${noPedido ? ' is-on' : ''}" data-mob-f="grupo" aria-expanded="${_mob.veicAberto}" onclick="mobVeicLista()">
+        <span class="mob-ic"><i data-lucide="bike"></i></span>
+        <span class="mob-tx"><b>Scooter ou bicicleta elétrica</b><small>${veiculos.length} ${veiculos.length === 1 ? 'modelo' : 'modelos'} · a partir de ${formatCurrency(menor)}</small></span>
+        <span class="mob-grupo-f">${noPedido ? `<em>${noPedido} na proposta</em>` : ''}<i data-lucide="${_mob.veicAberto ? 'chevron-up' : 'chevron-down'}"></i></span>
+      </button>
+      ${_mob.veicAberto ? `<div class="mob-lista">${veiculos.map(_mobItemHTML).join('')}</div>` : ''}`;
+  }
+  return html;
+}
+
+// Redesenha só a escolha (os campos de kWh ao lado não perdem o que está sendo digitado).
+// orcamentoAtualizarResumo chama a cada mudança de kit, modo, catálogo ou cotação.
+let _mobVendaUlt = null;
+function mobVendaRender() {
+  const box = document.getElementById('pbd-mob-venda');
+  if (!box) return;
+  const html = _mobVendaHTML();
+  if (html === _mobVendaUlt) return;
+  const foco = box.contains(document.activeElement) ? document.activeElement.dataset.mobF : null;
+  _mobVendaUlt = html;
+  box.innerHTML = html;
+  if (window.lucide) lucide.createIcons();
+  if (foco) box.querySelector(`[data-mob-f="${foco}"]`)?.focus({ preventScroll: true });
+}
+
+// Coluna da direita do orçamento (orcamento-tela.js): resumo do que entrou. Vazio = nada.
+function mobLadoHTML() {
+  if (!mobAtivoNoOrcamento()) return '';
   const pedido = _mobPedido();
-  const cab = `<div class="orc-sec"><i data-lucide="plug-zap"></i> Adicionais <span class="mob-sub">mobilidade elétrica</span>${pedido.length || _mob.aberto
-    ? '<button type="button" class="orc-link" onclick="mobAbrir(false)">tirar</button>' : ''}</div>`;
-  if (!pedido.length && !_mob.aberto) {
-    return `${cab}<button type="button" class="mob-abrir" onclick="mobAbrir(true)"><i data-lucide="plus"></i>Carregador veicular ou scooter/bike</button>`;
-  }
-  let corpo;
-  if (_mob.catErro) corpo = '<div class="orc-vazio">Não foi possível carregar os adicionais. Tente de novo.</div>';
-  else if (!_mob.cat) corpo = '<div class="orc-vazio"><i data-lucide="loader-2" class="animate-spin"></i> Carregando…</div>';
-  else if (!_mob.cat.itens.length) corpo = '<div class="orc-vazio">Nenhum adicional com preço no momento.</div>';
-  else {
-    corpo = _mob.cat.itens.map((it) => {
-      const id = String(it.componente_id);
-      const s = _mob.sel[id] || { qtd: 0, instalacao: true };
-      const inst = it.tipo === 'carregador' && s.qtd > 0
-        ? `<label class="mob-inst"><input type="checkbox" ${s.instalacao !== false ? 'checked' : ''} onchange="mobInstalacao('${escapeHTML(id)}', this.checked)">
-            <span>Com instalação${_mob.cat.instalacao > 0 ? ` · ${formatCurrency(_mob.cat.instalacao)}` : ' <small>(valor não definido na Precificação)</small>'}</span></label>` : '';
-      return `<div class="mob-it${s.qtd > 0 ? ' is-on' : ''}">
-        <span class="mob-ic"><i data-lucide="${_mobIcone(it)}"></i></span>
-        <span class="mob-tx"><b>${escapeHTML(it.nome || '')}</b><small>${formatCurrency(Number(it.preco_unit) || 0)}${it.tipo === 'veiculo' ? ' · frete incluso' : ''}</small></span>
-        <span class="mob-qtd"><button type="button" aria-label="Menos" onclick="mobQtd('${escapeHTML(id)}', -1)">−</button><b>${s.qtd || 0}</b><button type="button" aria-label="Mais" onclick="mobQtd('${escapeHTML(id)}', 1)">+</button></span>
-        ${inst}
-      </div>`;
-    }).join('');
-  }
-  const total = mobTotalOrcamento();
-  const rod = total > 0 ? `<div class="mob-total"><span>Adicionais</span><b>${formatCurrency(total)}</b></div>
-    <p class="mob-nota">O preço do kit não muda. Na proposta do cliente aparece só o total, com os adicionais marcados "Incluso".</p>` : '';
-  return `${cab}<div class="mob-card">${corpo}${rod}</div>`;
+  if (!pedido.length) return '';
+  const linhas = pedido.map((p) => {
+    const it = _mobItemCat(p.componente_id);
+    return `<div class="mob-res"><span><b>${p.qtd}× ${escapeHTML(it.nome || '')}</b>${p.instalacao ? '<small>com instalação</small>' : ''}</span>
+      <button type="button" class="orc-link" aria-label="Tirar ${escapeHTML(it.nome || '')}" onclick="mobTirar('${escapeHTML(String(p.componente_id))}')">tirar</button></div>`;
+  }).join('');
+  return `<div class="orc-sec"><i data-lucide="plug-zap"></i> Adicionais <span class="mob-sub">mobilidade elétrica</span></div>
+    <div class="mob-card">${linhas}<div class="mob-total"><span>Adicionais</span><b>${formatCurrency(mobTotalOrcamento())}</b></div>
+    <p class="mob-nota">O preço do kit não muda. Na proposta do cliente aparece só o total, com os adicionais marcados "Incluso".</p></div>`;
 }
 
 // ---------- consumo do veículo (Dimensionar) ----------
@@ -265,7 +317,10 @@ function mobVeicRender() {
       <span><b>Tem ou vai ter veículo elétrico?</b><small>Soma o consumo da recarga, pra o sistema já gerar a energia do veículo.</small></span></label>
     ${on ? `${linhas}<button type="button" class="orc-link" onclick="mobVeicAdd()">+ outro veículo</button>
       ${soma > 0 ? `<p class="mob-veic-soma"><i data-lucide="plus-circle"></i>+${Math.round(soma).toLocaleString('pt-BR')} kWh/mês de recarga somados à média</p>` : ''}
-      <p class="pbd-hint">Referência (dá pra mudar): carro 150 a 250 kWh/mês, scooter 15 a 30, bicicleta 5 a 10.</p>` : ''}`;
+      <p class="pbd-hint">Referência (dá pra mudar): carro 150 a 250 kWh/mês, scooter 15 a 30, bicicleta 5 a 10.</p>` : ''}
+    <div id="pbd-mob-venda" class="mob-venda"></div>`;
+  _mobVendaUlt = null;
+  mobVendaRender();
   if (foco) box.querySelector(`[data-mob-f="${foco}"]`)?.focus();
   if (window.lucide) lucide.createIcons();
 }
