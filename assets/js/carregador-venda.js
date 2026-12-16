@@ -57,13 +57,15 @@
   let O = null; // orçamento aberto
   let seq = 0, timer = null;
 
-  async function abrir(clienteId) {
+  // host = dentro da tela do orçamento (aba Carregador); sem host = janela, a partir da ficha.
+  async function abrir(clienteId, host) {
     const client = (state.clientes || []).find((c) => String(c.id) === String(clienteId));
     if (!pode(client)) { toast('SEM PERMISSÃO PARA ESTE CLIENTE'); return; }
-    O = { client, itens: null, comp: null, qtd: 1, inst: true, forma: 'avista', det: '', obs: '', val: emDias(7), valor: 0, cot: null, erro: '', calculando: false, gerando: false };
+    // a tela do orçamento redesenha sozinha: volta o que já estava preenchido
+    if (host && O && O.host && O.client.id === client.id) { O.host = host; redesenhar(); return; }
+    O = { host: host || null, client, itens: null, comp: null, qtd: 1, inst: true, forma: 'avista', det: '', obs: '', val: emDias(7), valor: 0, cot: null, erro: '', calculando: false, gerando: false };
     const meu = O;
-    janela('cvd-orc', corpo());
-    pintar();
+    if (host) redesenhar(); else { janela('cvd-orc', corpo()); pintar(); }
     try {
       const { data, error } = await supabaseClient.rpc('carregador_catalogo', { p_franquia: client.franquia_id });
       if (error) throw error;
@@ -97,9 +99,9 @@
     const item = (O.itens || []).find((x) => x.id === O.comp);
     const cidade = [c.cidade, c.uf].filter(Boolean).join('/');
     const itens = O.itens || [];
-    return `
+    return `${O.host ? '' : `
       <header class="cvd-h"><div><h3>Proposta do carregador</h3><small>${esc(c.nome)}${cidade ? ' · ' + esc(cidade) : ''}</small></div>
-        <button type="button" class="v2-sq" onclick="CarregadorVenda.fechar()" aria-label="Fechar">${ic('x')}</button></header>
+        <button type="button" class="v2-sq" onclick="CarregadorVenda.fechar()" aria-label="Fechar">${ic('x')}</button></header>`}
       <div class="cvd-g">
         <div class="cvd-col">
           <section class="cvd-card"><h4>${ic('plug-zap')}Carregador</h4>
@@ -189,9 +191,11 @@
         forma_pagamento: meu.forma, pagamento_detalhes: meu.forma === 'avista' ? '' : meu.det, observacao: meu.obs, validade: meu.val,
       } });
       if (error) throw error;
+      const naTela = O === meu && meu.host;
       if (O === meu) fechar();
+      if (naTela) await openCrm360(meu.client.id, 'propostas'); // sai do orçamento e mostra a ficha
       await recarregarFicha(meu.client.id);
-      crmSet360Tab('propostas');
+      if (_crm360ClientId === meu.client.id) crmSet360Tab('propostas');
       pronta(acha(data.id) || { ...data, qtd: meu.qtd, cliente: meu.client.id }, meu.client);
     } catch (e) {
       meu.gerando = false;
@@ -337,7 +341,7 @@
     document.addEventListener('keydown', tecla);
     icones();
   }
-  function redesenhar() { const j = document.querySelector('#cvd-scrim .cvd-jan'); if (j && O) { j.innerHTML = corpo(); pintar(); } }
+  function redesenhar() { const j = O && (O.host || document.querySelector('#cvd-scrim .cvd-jan')); if (j) { j.innerHTML = corpo(); pintar(); } }
   function tecla(e) { if (e.key === 'Escape') fechar(); }
   function fechar() {
     O = null; seq++; clearTimeout(timer);
