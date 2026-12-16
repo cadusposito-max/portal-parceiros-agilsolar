@@ -428,20 +428,31 @@ async function fetchCrmLastAtividades() {
 
 async function fetchPropostas() {
   if (!state.currentUser) return;
-  const query = supabaseClient
-    .from('propostas')
-    .select('*')
-    .order('created_at', { ascending: false });
+  // A API entrega no máximo 1.000 linhas por consulta: busca em páginas, senão
+  // as propostas mais antigas somem da lista e do filtro de data.
+  const PAGINA = 1000;
+  const todas = new Map(); // por id: proposta nova no meio da busca empurra a página e repetiria uma linha
+  for (let de = 0; ; de += PAGINA) {
+    const query = supabaseClient
+      .from('propostas')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(de, de + PAGINA - 1);
 
-  applyOperationalScopeToQuery(query);
+    applyOperationalScopeToQuery(query);
 
-  const { data, error } = await query;
-  if (error) {
-    console.error('[fetchPropostas] Falha ao carregar propostas.', error);
-    if (typeof showToast === 'function') showToast('Não foi possível carregar as propostas. Tente atualizar.');
-    return;
+    const { data, error } = await query;
+    if (error) {
+      console.error('[fetchPropostas] Falha ao carregar propostas.', error);
+      if (typeof showToast === 'function') showToast(de ? 'As propostas mais antigas não carregaram. Tente atualizar.' : 'Não foi possível carregar as propostas. Tente atualizar.');
+      if (!de) return;
+      break; // fica com as páginas que chegaram (as mais recentes)
+    }
+    (data || []).forEach((p) => todas.set(p.id, p));
+    if (!data || data.length < PAGINA) break;
   }
-  state.propostas = data || [];
+  state.propostas = [...todas.values()];
 }
 
 async function fetchVendas() {

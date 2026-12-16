@@ -364,7 +364,7 @@ const APP_UI_STATE_KEYS = [
   // Comercial
   'dashPeriod', 'dashVendedor', 'dashComunicadosPage', 'gestorViewAll',
   'searchTerm', 'clienteFilter', 'viewMode', 'vendasPeriod',
-  'propostasSearch', 'propostasVendedor', 'propostasMes', 'propostasStatus',
+  'propostasSearch', 'propostasVendedor', 'propostasMes', 'propostasPeriodo', 'propostasStatus',
   // Financeiro
   'finSub', 'finPagSub',
   // O&M
@@ -1650,8 +1650,9 @@ function handlePropostasSearchInput(value) {
   _propostasSearchDebounced(value);
 }
 
-// Filtros da aba Propostas. Vendedor e mês mudam também os números do topo
-// (ver os resultados de um vendedor/mês); status e busca só filtram a lista —
+// Filtros da aba Propostas. Vendedor e período (data em que a proposta foi
+// criada, De/Até igual ao Cadastro de Clientes) mudam também os números do topo
+// (ver os resultados de um vendedor/período); status e busca só filtram a lista —
 // senão "Vistas"/"Aceitas" zerariam ao filtrar por outro status.
 function setPropostasFiltro(chave, valor) {
   const v = String(valor || 'all');
@@ -1663,9 +1664,43 @@ function setPropostasFiltro(chave, valor) {
   renderContent();
 }
 
+function propostasPeriodoFaixa() {
+  const f = state.propostasPeriodo || {};
+  if (!f.on) return null;
+  const de = String(f.de || ''), ate = String(f.ate || '');
+  return de || ate ? { de, ate } : null;
+}
+
+// Personalizado: ligar abre De/Até (começa no dia 1º do mês até hoje)
+function setPropostasPeriodo(on) {
+  const hoje = new Date();
+  state.propostasPeriodo = on
+    ? { on: true, de: _cliYmd(new Date(hoje.getFullYear(), hoje.getMonth(), 1)), ate: _cliYmd(hoje) }
+    : { on: false, de: '', ate: '' };
+  resetPropostasRenderLimit();
+  renderContent();
+}
+
+function setPropostasPeriodoData(k, v) {
+  const data = /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '';
+  state.propostasPeriodo = { ...(state.propostasPeriodo || {}), on: true, [k === 'ate' ? 'ate' : 'de']: data };
+  resetPropostasRenderLimit();
+  renderContent();
+}
+
+// Mês escolhido no seletor antigo (guardado na aba do navegador) vira De/Até.
+function propostasMigrarMesAntigo() {
+  const [a, m] = String(state.propostasMes || '').split('-').map(Number);
+  if (a && m && !state.propostasPeriodo?.on) {
+    state.propostasPeriodo = { on: true, de: _cliYmd(new Date(a, m - 1, 1)), ate: _cliYmd(new Date(a, m, 0)) };
+  }
+  state.propostasMes = 'all';
+}
+
 function limparPropostasFiltros() {
   state.propostasVendedor = 'all';
   state.propostasMes = 'all';
+  state.propostasPeriodo = { on: false, de: '', ate: '' };
   state.propostasStatus = 'ALL';
   state.propostasSearch = '';
   resetPropostasRenderLimit();
@@ -1844,18 +1879,27 @@ function getPropostasFiltradas() {
   const vendedor = canUseDashVendedorFilter() ? String(state.propostasVendedor || 'all') : 'all';
   const mes = String(state.propostasMes || 'all');
   const status = String(state.propostasStatus || 'ALL');
+  const periodo = propostasPeriodoFaixa();
+  const noPeriodo = (p) => {
+    if (!periodo) return true;
+    const d = new Date(p.created_at);
+    if (Number.isNaN(d.getTime())) return false;
+    const dia = _cliYmd(d); // dia no horário local, como em Clientes
+    return (!periodo.de || dia >= periodo.de) && (!periodo.ate || dia <= periodo.ate);
+  };
 
-  // rows = base dos números do topo (escopo + vendedor + mês)
+  // rows = base dos números do topo (escopo + vendedor + mês/período)
   const rows = escopo.filter((p) =>
     (vendedor === 'all' || String(p.vendedor_email || '').trim().toLowerCase() === vendedor)
-    && (mes === 'all' || toMonthKey(p.created_at) === mes));
+    && (mes === 'all' || toMonthKey(p.created_at) === mes)
+    && noPeriodo(p));
 
   const term = String(state.propostasSearch || '').trim().toLowerCase();
   const filtered = rows.filter((p) =>
     (status === 'ALL' || propostaStatus(p) === status)
     && (!term || `${p.cliente_nome || ''} ${p.kit_nome || ''}`.toLowerCase().includes(term)));
 
-  return { escopo, rows, filtered, term, vendedor, mes, status };
+  return { escopo, rows, filtered, term, vendedor, mes, status, periodo };
 }
 
 function propostaCardHTML(p) {
@@ -1946,7 +1990,7 @@ function renderPropostasList(container) {
   const emptyState = document.getElementById('empty-state');
   if (emptyState) emptyState.classList.add('hidden');
 
-  const { escopo, rows, filtered, term, vendedor, mes, status } = getPropostasFiltradas();
+  const { escopo, rows, filtered, term, vendedor, mes, status, periodo } = getPropostasFiltradas();
 
   // Opções dos filtros saem do escopo inteiro (não do recorte), para dar para
   // trocar de vendedor/mês sem voltar antes para "todos".
@@ -1960,7 +2004,7 @@ function renderPropostasList(container) {
     .sort().reverse()
     .map((m) => ({ v: m, l: formatMonthLabel(m) }));
   const statusOpts = Object.keys(PROPOSTA_STATUS_STYLE).map((s) => ({ v: s, l: s }));
-  const filtrosAtivos = [vendedor !== 'all', mes !== 'all', status !== 'ALL', Boolean(term)].filter(Boolean).length;
+  const filtrosAtivos = [vendedor !== 'all', mes !== 'all', Boolean(periodo), status !== 'ALL', Boolean(term)].filter(Boolean).length;
 
   // Resumo agregado (sobre o escopo completo, não afetado pela busca).
   const now = new Date();

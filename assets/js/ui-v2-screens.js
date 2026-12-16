@@ -529,17 +529,25 @@
       </div>
     </div>`;
   }
-  // Cadastro: só o Personalizado (De/Até), como no O&M
-  function periodoCampo() {
-    const f = state.adminClientesFilters;
-    const on = !!f.per_on;
-    const faixa = clientesPeriodoFaixa();
+  // Só o Personalizado (De/Até), como no O&M. O mesmo campo serve Clientes
+  // (data de cadastro) e Propostas (data em que foi criada).
+  // o = { titulo, on, de, ate, faixa, dica, fnLiga, fnData }
+  function periodoCampo(o) {
+    const { titulo, on, faixa } = o;
     const dm = (s) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}` : '…');
-    const chip = faixa ? `Cadastro: ${dm(faixa.de)} a ${dm(faixa.ate)}` : '';
-    return `<div class="v2-cliper v2-fx" data-titulo="Cadastro" ${chip ? `data-chip="${esc(chip)}"` : ''}>
-      <div class="v2-seg"><button type="button" class="${on ? 'on' : ''}" onclick="setClientesPeriodo(${on ? 'false' : 'true'})" title="${on ? 'Tirar o filtro de datas' : 'Filtrar pela data de cadastro'}">${ic('calendar-range')}Personalizado</button></div>
-      ${on ? `<div class="v2-clidatas"><input type="date" value="${esc(f.per_de || '')}" onchange="setClientesPeriodoData('de', this.value)" aria-label="Cadastro de"><span>até</span><input type="date" value="${esc(f.per_ate || '')}" onchange="setClientesPeriodoData('ate', this.value)" aria-label="Cadastro até"><button type="button" class="x" data-tirar onclick="setClientesPeriodo(false)" title="Tirar o filtro de datas" aria-label="Tirar o filtro de datas">${ic('x')}</button></div>` : ''}
+    const chip = faixa ? `${titulo}: ${dm(faixa.de)} a ${dm(faixa.ate)}` : '';
+    return `<div class="v2-cliper v2-fx" data-titulo="${titulo}" ${chip ? `data-chip="${esc(chip)}"` : ''}>
+      <div class="v2-seg"><button type="button" class="${on ? 'on' : ''}" onclick="${o.fnLiga}(${on ? 'false' : 'true'})" title="${on ? 'Tirar o filtro de datas' : o.dica}">${ic('calendar-range')}Personalizado</button></div>
+      ${on ? `<div class="v2-clidatas"><input type="date" value="${esc(o.de || '')}" onchange="${o.fnData}('de', this.value)" aria-label="${titulo} de"><span>até</span><input type="date" value="${esc(o.ate || '')}" onchange="${o.fnData}('ate', this.value)" aria-label="${titulo} até"><button type="button" class="x" data-tirar onclick="${o.fnLiga}(false)" title="Tirar o filtro de datas" aria-label="Tirar o filtro de datas">${ic('x')}</button></div>` : ''}
     </div>`;
+  }
+  function periodoClientes() {
+    const f = state.adminClientesFilters;
+    return periodoCampo({ titulo: 'Cadastro', on: !!f.per_on, de: f.per_de, ate: f.per_ate, faixa: clientesPeriodoFaixa(), dica: 'Filtrar pela data de cadastro', fnLiga: 'setClientesPeriodo', fnData: 'setClientesPeriodoData' });
+  }
+  function periodoPropostas() {
+    const f = state.propostasPeriodo || {};
+    return periodoCampo({ titulo: 'Criada', on: !!f.on, de: f.de, ate: f.ate, faixa: propostasPeriodoFaixa(), dica: 'Filtrar pela data em que a proposta foi criada', fnLiga: 'setPropostasPeriodo', fnData: 'setPropostasPeriodoData' });
   }
   function searchBox(placeholder) {
     return `<label class="v2-sbox">${ic('search')}<input id="v2-cli-search" type="text" value="${esc(searchValue())}" oninput="handleFunilSearchInput(this.value)" placeholder="${placeholder}" autocomplete="off"></label>`;
@@ -567,7 +575,7 @@
       ${sel('origem', 'Todas as origens', o.origens.map((x) => `<option value="${esc(x.v)}" ${f.origem === x.v ? 'selected' : ''}>${esc(origemNome(x.v, x.l))}${nOpt(x.n)}</option>`).join(''), f.origem)}
       ${state.isAdmin && state.adminViewAll ? sel('franquia_id', 'Todas as franquias', o.franquias.map((x) => `<option value="${esc(x.id)}" ${String(f.franquia_id) === String(x.id) ? 'selected' : ''}>${esc(x.nome)}${nOpt(fc.franquia[String(x.id)])}</option>`).join(''), f.franquia_id) : ''}
       ${sel('cidade', 'Todas as cidades', o.cidades.map((c) => `<option value="${esc(c)}" ${f.cidade === c ? 'selected' : ''}>${esc(c)}${nOpt(fc.cidade[c])}</option>`).join(''), f.cidade)}
-      ${periodoCampo()}
+      ${periodoClientes()}
       <button class="v2-pill v2-fclear" onclick="resetAdminClientesFilters()">${ic('filter-x')}Limpar</button>
     </div>`;
   }
@@ -766,9 +774,10 @@
     container.className = 'v2s';
     document.body.dataset.v2screen = 'propostas';
     if (typeof _propostasObserver !== 'undefined' && _propostasObserver) { _propostasObserver.disconnect(); _propostasObserver = null; }
-    const { escopo, rows, filtered, term, vendedor, mes, status } = getPropostasFiltradas();
+    propostasMigrarMesAntigo();
+    const { escopo, rows, filtered, term, vendedor, status, periodo } = getPropostasFiltradas();
 
-    // mesmos números do topo de app.js (escopo + vendedor + mês)
+    // mesmos números do topo de app.js (escopo + vendedor + período)
     const now = new Date();
     const soma = rows.reduce((a, p) => a + propostaPreco(p), 0);
     const ticket = rows.length ? soma / rows.length : 0;
@@ -786,8 +795,7 @@
       ? getDashboardVendedorOptions([escopo]).map((e) => ({ v: e, l: dashVendedorNome(e) })).sort((a, b) => a.l.localeCompare(b.l, 'pt-BR'))
       : [];
     if (vendedor !== 'all' && !vendOpts.some((o) => o.v === vendedor)) vendOpts.unshift({ v: vendedor, l: dashVendedorNome(vendedor) });
-    const mesOpts = [...new Set(escopo.map((p) => toMonthKey(p.created_at)).filter(Boolean))].sort().reverse();
-    const filtrosAtivos = [vendedor !== 'all', mes !== 'all', status !== 'ALL', Boolean(term)].filter(Boolean).length;
+    const filtrosAtivos = [vendedor !== 'all', Boolean(periodo), status !== 'ALL', Boolean(term)].filter(Boolean).length;
     const showSeller = canUseDashVendedorFilter();
 
     const kpi = (label, value, icon, color, sub, hero) => `<div class="v2-card v2-kpi ${hero ? 'hero' : ''}" style="cursor:default"><div class="h"><span>${label}</span><div class="ic" style="background:${color}1F;color:${color}">${ic(icon)}</div></div><div class="v">${value}</div><div class="foot"><span>${sub}</span></div></div>`;
@@ -879,7 +887,7 @@
       <div class="v2-toolbar">
         <label class="v2-sbox">${ic('search')}<input id="v2-prop-search" type="text" value="${esc(state.propostasSearch || '')}" oninput="handlePropostasSearchInput(this.value)" placeholder="Buscar por cliente ou kit" autocomplete="off"></label>
         ${vendOpts.length ? `<select class="v2-select ${vendedor !== 'all' ? 'on' : ''}" onchange="setPropostasFiltro('vendedor', this.value)"><option value="all">Todos os vendedores</option>${vendOpts.map((o) => `<option value="${esc(o.v)}" ${o.v === vendedor ? 'selected' : ''}>${esc(o.l)}</option>`).join('')}</select>` : ''}
-        <select class="v2-select ${mes !== 'all' ? 'on' : ''}" onchange="setPropostasFiltro('mes', this.value)"><option value="all">Todos os meses</option>${mesOpts.map((m) => `<option value="${m}" ${m === mes ? 'selected' : ''}>${cap(formatMonthLabel(m))}</option>`).join('')}</select>
+        ${periodoPropostas()}
         ${filtrosAtivos ? `<button class="v2-pill v2-fclear" onclick="limparPropostasFiltros()">${ic('filter-x')}Limpar · ${filtered.length} de ${escopo.length}</button>` : ''}
         <div class="v2-grow"></div>
         ${viewSeg(telaModo, vista, cel ? ['lista', 'kanban'] : ['kanban', 'lista'])}
