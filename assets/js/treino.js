@@ -163,7 +163,10 @@
     const rpc = (nome, args) => {
       if (RPC_REAL.has(nome)) return real.rpc(nome, args);
       const resposta = RPC_FALSA[nome] ? RPC_FALSA[nome](args) : (/^(list_|find_|get_crm_)/.test(nome) ? [] : null);
-      return Promise.resolve({ data: resposta, error: null });
+      const r = Promise.resolve({ data: resposta, error: null });
+      // consultas paginadas encadeiam .order().range() na RPC
+      ['order', 'range', 'limit'].forEach((k) => { r[k] = () => r; });
+      return r;
     };
     const arquivo = {
       upload: async (path) => ({ data: { path }, error: null }),

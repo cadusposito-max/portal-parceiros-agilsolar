@@ -315,19 +315,35 @@ async function fetchProducts() {
   }
 }
 
+// A API entrega no máximo 1.000 linhas por consulta: busca em páginas, senão os
+// registros mais antigos somem da tela sem aviso. `montar` devolve a consulta nova
+// a cada página e precisa de ordem fixa (desempate por id).
+// Se uma página falhar, devolve o erro junto com as linhas que já chegaram.
+async function buscarEmPaginas(montar, chave = 'id') {
+  const PAGINA = 1000;
+  const todas = new Map(); // por chave: registro novo no meio da busca empurra a página e repetiria uma linha
+  for (let de = 0; ; de += PAGINA) {
+    const { data, error } = await montar().range(de, de + PAGINA - 1);
+    if (error) return { linhas: [...todas.values()], error };
+    (data || []).forEach((l) => todas.set(l[chave], l));
+    if (!data || data.length < PAGINA) return { linhas: [...todas.values()], error: null };
+  }
+}
+
 async function fetchClientes() {
   if (!state.currentUser) return;
-  const query = supabaseClient
+  const { linhas, error } = await buscarEmPaginas(() => applyOperationalScopeToQuery(supabaseClient
     .from('clientes')
     .select('*')
     .is('merged_into', null)   // oculta perdedores de mesclagens
     .is('arquivado_em', null)  // oculta o que a higiene do funil arquivou
-    .order('created_at', { ascending: false });
-
-  applyOperationalScopeToQuery(query);
-
-  const { data, error } = await query;
-  if (!error) state.clientes = data || [];
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false })));
+  if (error) {
+    console.error('[fetchClientes] Falha ao carregar clientes.', error);
+    if (linhas.length && typeof showToast === 'function') showToast('Os clientes mais antigos não carregaram. Tente atualizar.');
+  }
+  if (!error || linhas.length) state.clientes = linhas;
 
   // Enriquecimentos do CRM (flags O&M + última atividade + nomes dos
   // vendedores) — falha silenciosa, a lista funciona sem eles.
@@ -415,11 +431,13 @@ async function fetchCrmMetas() {
 // Última atividade CRM por cliente ("atividade há 12d" nos cards)
 async function fetchCrmLastAtividades() {
   try {
-    const { data, error } = await supabaseClient.rpc('get_crm_last_atividades');
+    // uma linha por cliente: também passa de 1.000
+    const { linhas, error } = await buscarEmPaginas(() => supabaseClient.rpc('get_crm_last_atividades')
+      .order('cliente_id', { ascending: true }), 'cliente_id');
     if (error) return;
 
     const map = {};
-    (data || []).forEach((row) => { map[row.cliente_id] = row; });
+    linhas.forEach((row) => { map[row.cliente_id] = row; });
     state.crmLastAtividade = map;
   } catch (err) {
     console.warn('[fetchCrmLastAtividades] Falha silenciosa.', err);
@@ -428,31 +446,17 @@ async function fetchCrmLastAtividades() {
 
 async function fetchPropostas() {
   if (!state.currentUser) return;
-  // A API entrega no máximo 1.000 linhas por consulta: busca em páginas, senão
-  // as propostas mais antigas somem da lista e do filtro de data.
-  const PAGINA = 1000;
-  const todas = new Map(); // por id: proposta nova no meio da busca empurra a página e repetiria uma linha
-  for (let de = 0; ; de += PAGINA) {
-    const query = supabaseClient
-      .from('propostas')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .order('id', { ascending: false })
-      .range(de, de + PAGINA - 1);
-
-    applyOperationalScopeToQuery(query);
-
-    const { data, error } = await query;
-    if (error) {
-      console.error('[fetchPropostas] Falha ao carregar propostas.', error);
-      if (typeof showToast === 'function') showToast(de ? 'As propostas mais antigas não carregaram. Tente atualizar.' : 'Não foi possível carregar as propostas. Tente atualizar.');
-      if (!de) return;
-      break; // fica com as páginas que chegaram (as mais recentes)
-    }
-    (data || []).forEach((p) => todas.set(p.id, p));
-    if (!data || data.length < PAGINA) break;
+  const { linhas, error } = await buscarEmPaginas(() => applyOperationalScopeToQuery(supabaseClient
+    .from('propostas')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false })));
+  if (error) {
+    console.error('[fetchPropostas] Falha ao carregar propostas.', error);
+    if (typeof showToast === 'function') showToast(linhas.length ? 'As propostas mais antigas não carregaram. Tente atualizar.' : 'Não foi possível carregar as propostas. Tente atualizar.');
+    if (!linhas.length) return;
   }
-  state.propostas = [...todas.values()];
+  state.propostas = linhas;
 }
 
 async function fetchVendas() {
