@@ -2770,6 +2770,32 @@ addEventListener('load',function(){caber();if(document.fonts)document.fonts.read
     vistoria_solicitada: 'Concluir o projeto',
   };
   const diaMes = (s) => new Date(s).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+  // Protocolo na ficha do cliente. O campo é texto livre e quase sempre traz dois números
+  // ("Nº da Atividade 22... Nº da Nota de Serviço 88..."): cada um sai com o nome dele e o
+  // próprio botão de copiar. Formato que não dá para separar com certeza sai como foi digitado.
+  function protocoloPartes(txt) {
+    const t = String(txt || '').replace(/\s+/g, ' ').trim();
+    if (!t) return [];
+    const inteiro = [{ n: 'Protocolo', v: t }];
+    const nome = (r) => {
+      const x = r.replace(/^[\s,;|\/:–-]+|[\s:.–-]+$/g, '').replace(/^(n[º°o]\.?|n[uú]mero|num\.?)(\s+d[aeo])?(\s+|$)/i, '').trim();
+      return x ? x.charAt(0).toUpperCase() + x.slice(1) : '';
+    };
+    // "Nota de serviço/Atividade 884504727/2302338777"
+    const par = t.match(/^([^\d\/]+)\/([^\d\/]+?)[\s:]+(\d{5,})\s*\/\s*(\d{5,})$/);
+    if (par) return [{ n: nome(par[1]) || 'Protocolo', v: par[3] }, { n: nome(par[2]) || 'Protocolo', v: par[4] }];
+    const partes = [];
+    const resto = t.replace(/(^|[^\d]*[\s:])(\d[\d.-]*\d)(?=$|[\s,;|])/g, (_, r, v) => { partes.push({ n: nome(r), v }); return ''; });
+    if (!partes.length || resto.trim() || partes.some((x) => x.v.replace(/\D/g, '').length < 5)) return inteiro;
+    if (partes.length === 1) return [{ n: partes[0].n || 'Protocolo', v: partes[0].v }];
+    return partes.every((x) => x.n) ? partes : inteiro;
+  }
+  function protocoloFichaHTML(p) {
+    const ps = protocoloPartes(p.protocolo);
+    if (!ps.length) return '';
+    // o cartão inteiro abre o projeto: aqui o clique só copia ou seleciona o número
+    return `<div class="eg-et-prot" onclick="event.stopPropagation()">${ps.map((x) => `<div><span>${esc(x.n)}</span><b>${esc(x.v)}<button type="button" class="eg-cp on" data-v="${esc(x.v)}" onclick="EV.copiar(this)" title="Copiar" aria-label="Copiar ${esc(x.n)}">${ic('copy')}</button></b></div>`).join('')}${p.protocolo_em ? `<div><span>Data do protocolo</span><b>${dataBR(p.protocolo_em)}</b></div>` : ''}</div>`;
+  }
   E.etapasCarregando = {};
   function etapasFichaHTML(p) {
     const s = ST[p.status] || ST.cancelado;
@@ -2800,7 +2826,7 @@ addEventListener('load',function(){caber();if(document.fonts)document.fonts.read
          <div class="${late ? 'late' : ''}"><span>Tempo na etapa</span><b>${d} dia(s)${late ? ' · atrasado' : ''}</b></div>
          <div><span>Prazo da etapa</span><b>${s.sla ? s.sla + ' dias' : '—'}</b></div>
          <div><span>Próximo passo</span><b>${esc(PROXIMO[p.status] || '—')}</b></div>`;
-    return `<div class="eg-et" style="--c:${cor}">${etapas}</div><div class="eg-et-agora${fim ? ' fim' : ''}">${agora}</div>`;
+    return `<div class="eg-et" style="--c:${cor}">${etapas}</div><div class="eg-et-agora${fim ? ' fim' : ''}">${agora}${protocoloFichaHTML(p)}</div>`;
   }
 
   function renderEngFichaTab(client) {

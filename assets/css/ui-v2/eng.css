@@ -555,11 +555,16 @@ html[data-theme="dark"] .eg-tli.t-os { color: #B4A2F0; }
 .eg-et .c .eg-et-n { color: var(--v2-ink); font-weight: 800; }
 .eg-et-dt { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 600; color: var(--v2-gray); }
 .eg-et .c .eg-et-dt { color: var(--c); font-weight: 800; }
-.eg-et-agora { display: grid; grid-template-columns: repeat(4, auto); justify-content: start; gap: 8px 28px; margin-top: 18px; padding: 12px 14px; border-radius: 14px; background: var(--v2-soft); border: 1px solid var(--v2-line); }
+.eg-et-agora { display: grid; grid-template-columns: repeat(4, auto) 1fr; justify-content: start; gap: 8px 28px; margin-top: 18px; padding: 12px 14px; border-radius: 14px; background: var(--v2-soft); border: 1px solid var(--v2-line); }
 .eg-et-agora span { display: block; font-size: 12px; font-weight: 700; color: var(--v2-gray); }
 .eg-et-agora b { display: block; margin-top: 2px; font-size: 14px; font-weight: 800; color: var(--v2-ink); }
 .eg-et-agora .late b { color: var(--v2-red); }
-.eg-et-agora.fim { grid-template-columns: auto; }
+.eg-et-agora.fim { grid-template-columns: 1fr; }
+/* protocolo da concessionária: um número por bloco, cada um com o seu copiar */
+.eg-et-prot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 28px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--v2-line); cursor: auto; }
+.eg-et-prot > div { min-width: 0; }
+.eg-et-prot b { display: flex; align-items: center; gap: 4px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.eg-et-prot .eg-cp { padding: 6px; margin: -6px 0; }
 @media (max-width: 760px) {
   .eg-et { display: block; margin-top: 14px; }
   .eg-et > div { display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 12px; padding: 7px 0; text-align: left; }
