@@ -363,7 +363,7 @@ const APP_UI_KEY = 'app_ui_v1';
 const APP_UI_STATE_KEYS = [
   // Comercial
   'dashPeriod', 'dashVendedor', 'dashComunicadosPage', 'gestorViewAll',
-  'searchTerm', 'clienteFilter', 'viewMode', 'vendasPeriod',
+  'searchTerm', 'clienteFilter', 'viewMode', 'vendasPeriod', 'vendasPeriodo',
   'propostasSearch', 'propostasVendedor', 'propostasMes', 'propostasPeriodo', 'propostasStatus',
   // Financeiro
   'finSub', 'finPagSub',
@@ -1664,36 +1664,55 @@ function setPropostasFiltro(chave, valor) {
   renderContent();
 }
 
-function propostasPeriodoFaixa() {
-  const f = state.propostasPeriodo || {};
-  if (!f.on) return null;
+// ---------- Personalizado (De/Até), usado em Propostas e Vendas ----------
+// Guardado como { on, de, ate }, com dias 'AAAA-MM-DD'.
+function periodoFaixa(f) {
+  if (!f || !f.on) return null;
   const de = String(f.de || ''), ate = String(f.ate || '');
   return de || ate ? { de, ate } : null;
 }
-
-// Personalizado: ligar abre De/Até (começa no dia 1º do mês até hoje)
-function setPropostasPeriodo(on) {
+// ligar abre De/Até do dia 1º do mês até hoje
+function periodoInicial(on) {
+  if (!on) return { on: false, de: '', ate: '' };
   const hoje = new Date();
-  state.propostasPeriodo = on
-    ? { on: true, de: _cliYmd(new Date(hoje.getFullYear(), hoje.getMonth(), 1)), ate: _cliYmd(hoje) }
-    : { on: false, de: '', ate: '' };
+  return { on: true, de: _cliYmd(new Date(hoje.getFullYear(), hoje.getMonth(), 1)), ate: _cliYmd(hoje) };
+}
+function periodoDoMes(chaveMes) {
+  const [a, m] = String(chaveMes || '').split('-').map(Number);
+  return a && m ? { on: true, de: _cliYmd(new Date(a, m - 1, 1)), ate: _cliYmd(new Date(a, m, 0)) } : null;
+}
+function periodoComData(f, k, v) {
+  const data = /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '';
+  return { ...(f || {}), on: true, [k === 'ate' ? 'ate' : 'de']: data };
+}
+function dataNaFaixa(dataHora, faixa) {
+  if (!faixa) return true;
+  const d = new Date(dataHora);
+  if (Number.isNaN(d.getTime())) return false;
+  const dia = _cliYmd(d); // dia no horário local, como em Clientes
+  return (!faixa.de || dia >= faixa.de) && (!faixa.ate || dia <= faixa.ate);
+}
+
+function propostasPeriodoFaixa() {
+  return periodoFaixa(state.propostasPeriodo);
+}
+
+function setPropostasPeriodo(on) {
+  state.propostasPeriodo = periodoInicial(on);
   resetPropostasRenderLimit();
   renderContent();
 }
 
 function setPropostasPeriodoData(k, v) {
-  const data = /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '';
-  state.propostasPeriodo = { ...(state.propostasPeriodo || {}), on: true, [k === 'ate' ? 'ate' : 'de']: data };
+  state.propostasPeriodo = periodoComData(state.propostasPeriodo, k, v);
   resetPropostasRenderLimit();
   renderContent();
 }
 
 // Mês escolhido no seletor antigo (guardado na aba do navegador) vira De/Até.
 function propostasMigrarMesAntigo() {
-  const [a, m] = String(state.propostasMes || '').split('-').map(Number);
-  if (a && m && !state.propostasPeriodo?.on) {
-    state.propostasPeriodo = { on: true, de: _cliYmd(new Date(a, m - 1, 1)), ate: _cliYmd(new Date(a, m, 0)) };
-  }
+  const doMes = periodoDoMes(state.propostasMes);
+  if (doMes && !state.propostasPeriodo?.on) state.propostasPeriodo = doMes;
   state.propostasMes = 'all';
 }
 
@@ -1880,19 +1899,12 @@ function getPropostasFiltradas() {
   const mes = String(state.propostasMes || 'all');
   const status = String(state.propostasStatus || 'ALL');
   const periodo = propostasPeriodoFaixa();
-  const noPeriodo = (p) => {
-    if (!periodo) return true;
-    const d = new Date(p.created_at);
-    if (Number.isNaN(d.getTime())) return false;
-    const dia = _cliYmd(d); // dia no horário local, como em Clientes
-    return (!periodo.de || dia >= periodo.de) && (!periodo.ate || dia <= periodo.ate);
-  };
 
   // rows = base dos números do topo (escopo + vendedor + mês/período)
   const rows = escopo.filter((p) =>
     (vendedor === 'all' || String(p.vendedor_email || '').trim().toLowerCase() === vendedor)
     && (mes === 'all' || toMonthKey(p.created_at) === mes)
-    && noPeriodo(p));
+    && dataNaFaixa(p.created_at, periodo));
 
   const term = String(state.propostasSearch || '').trim().toLowerCase();
   const filtered = rows.filter((p) =>

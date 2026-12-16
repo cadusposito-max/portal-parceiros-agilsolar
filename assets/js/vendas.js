@@ -295,11 +295,53 @@ function applyAdminSalesPreset(rows, preset) {
   return list;
 }
 
+// ---------- Personalizado (De/Até) pela data da venda, igual a Clientes ----------
+function vendasPeriodoFaixa() {
+  return periodoFaixa(state.vendasPeriodo);
+}
+function filtrarVendasPeriodo(rows) {
+  const faixa = vendasPeriodoFaixa();
+  return faixa ? rows.filter((item) => dataNaFaixa(item?.created_at, faixa)) : rows;
+}
+function setVendasPeriodo(on) {
+  state.vendasPeriodo = periodoInicial(on);
+  renderContent();
+}
+function setVendasPeriodoData(k, v) {
+  state.vendasPeriodo = periodoComData(state.vendasPeriodo, k, v);
+  renderContent();
+}
+// Filtros antigos (Geral/Hoje/Mês atual/30 dias/mês/Sem venda) viram De/Até na
+// primeira vez que a tela nova desenha. Vendedor, gestor e franqueado continuam
+// abrindo no mês atual (até o último dia, para a venda de amanhã já entrar).
+function vendasMigrarPeriodoAntigo() {
+  const mesAtual = _cliYmd(new Date()).slice(0, 7);
+  let novo = null;
+  if (state.isAdmin) {
+    ensureAdminVendasFiltersState();
+    const f = state.adminVendasFilters;
+    const antigo = f.period && f.period !== 'all' ? String(f.period) : String(f.preset || 'all');
+    if (antigo === 'all') return;
+    const hoje = new Date();
+    if (antigo === 'today') novo = { on: true, de: _cliYmd(hoje), ate: _cliYmd(hoje) };
+    else if (antigo === '30d') novo = { on: true, de: _cliYmd(new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - 30)), ate: _cliYmd(hoje) };
+    else novo = periodoDoMes(antigo === 'month' ? mesAtual : antigo);
+    f.period = 'all';
+    f.preset = 'all';
+    persistAdminPreferences();
+  } else {
+    if (state.vendasPeriod === 'all') return;
+    novo = periodoDoMes(state.vendasPeriod || mesAtual);
+    state.vendasPeriod = 'all';
+  }
+  if (novo && !state.vendasPeriodo) state.vendasPeriodo = novo;
+}
+
 function applyAdminVendasFilters(rows) {
   ensureAdminVendasFiltersState();
 
   const filters = state.adminVendasFilters;
-  let filtered = Array.isArray(rows) ? [...rows] : [];
+  let filtered = filtrarVendasPeriodo(Array.isArray(rows) ? [...rows] : []);
 
   const search = normalizeFilterText(filters.search);
   if (search) {
@@ -353,6 +395,7 @@ function applyRegularVendasFilters(rows) {
   let filtered = state.vendasPeriod === 'all'
     ? allRows
     : allRows.filter((item) => toMonthKey(item?.created_at) === state.vendasPeriod);
+  filtered = filtrarVendasPeriodo(filtered);
 
   // gestor/franqueado na visão "Minha unidade": filtro por vendedor
   // (mesmo campo do admin, state.adminVendasFilters.vendedor_email)
@@ -751,6 +794,7 @@ function setAdminVendasPreset(preset) {
 
 function resetAdminVendasFilters() {
   state.adminVendasFilters = getDefaultAdminVendasFilters();
+  state.vendasPeriodo = periodoInicial(false);
   persistAdminPreferences();
   renderContent();
 }

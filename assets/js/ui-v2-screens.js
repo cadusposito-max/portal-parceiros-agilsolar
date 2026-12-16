@@ -529,13 +529,13 @@
       </div>
     </div>`;
   }
+  const diaMes = (s) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}` : '…');
   // Só o Personalizado (De/Até), como no O&M. O mesmo campo serve Clientes
-  // (data de cadastro) e Propostas (data em que foi criada).
+  // (data de cadastro), Propostas (data em que foi criada) e Vendas.
   // o = { titulo, on, de, ate, faixa, dica, fnLiga, fnData }
   function periodoCampo(o) {
     const { titulo, on, faixa } = o;
-    const dm = (s) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}` : '…');
-    const chip = faixa ? `${titulo}: ${dm(faixa.de)} a ${dm(faixa.ate)}` : '';
+    const chip = faixa ? `${titulo}: ${diaMes(faixa.de)} a ${diaMes(faixa.ate)}` : '';
     return `<div class="v2-cliper v2-fx" data-titulo="${titulo}" ${chip ? `data-chip="${esc(chip)}"` : ''}>
       <div class="v2-seg"><button type="button" class="${on ? 'on' : ''}" onclick="${o.fnLiga}(${on ? 'false' : 'true'})" title="${on ? 'Tirar o filtro de datas' : o.dica}">${ic('calendar-range')}Personalizado</button></div>
       ${on ? `<div class="v2-clidatas"><input type="date" value="${esc(o.de || '')}" onchange="${o.fnData}('de', this.value)" aria-label="${titulo} de"><span>até</span><input type="date" value="${esc(o.ate || '')}" onchange="${o.fnData}('ate', this.value)" aria-label="${titulo} até"><button type="button" class="x" data-tirar onclick="${o.fnLiga}(false)" title="Tirar o filtro de datas" aria-label="Tirar o filtro de datas">${ic('x')}</button></div>` : ''}
@@ -548,6 +548,20 @@
   function periodoPropostas() {
     const f = state.propostasPeriodo || {};
     return periodoCampo({ titulo: 'Criada', on: !!f.on, de: f.de, ate: f.ate, faixa: propostasPeriodoFaixa(), dica: 'Filtrar pela data em que a proposta foi criada', fnLiga: 'setPropostasPeriodo', fnData: 'setPropostasPeriodoData' });
+  }
+  function periodoVendas() {
+    const f = state.vendasPeriodo || {};
+    return periodoCampo({ titulo: 'Data da venda', on: !!f.on, de: f.de, ate: f.ate, faixa: vendasPeriodoFaixa(), dica: 'Filtrar pela data da venda', fnLiga: 'setVendasPeriodo', fnData: 'setVendasPeriodoData' });
+  }
+  // texto do recorte nos números de Vendas: "Geral", "Dezembro de 2026", "01/12 a 16/12"
+  function periodoVendasTexto() {
+    const faixa = vendasPeriodoFaixa();
+    if (!faixa) return 'Geral';
+    const mes = periodoDoMes(faixa.de.slice(0, 7));
+    if (mes && mes.de === faixa.de && mes.ate === faixa.ate) return cap(formatMonthLabel(faixa.de.slice(0, 7)));
+    if (!faixa.ate) return `desde ${diaMes(faixa.de)}`;
+    if (!faixa.de) return `até ${diaMes(faixa.ate)}`;
+    return faixa.de === faixa.ate ? diaMes(faixa.de) : `${diaMes(faixa.de)} a ${diaMes(faixa.ate)}`;
   }
   function searchBox(placeholder) {
     return `<label class="v2-sbox">${ic('search')}<input id="v2-cli-search" type="text" value="${esc(searchValue())}" oninput="handleFunilSearchInput(this.value)" placeholder="${placeholder}" autocomplete="off"></label>`;
@@ -912,6 +926,7 @@
     container.className = 'v2s';
     document.body.dataset.v2screen = 'vendas';
     const source = state.isAdmin ? applyAdminGlobalScope(state.vendas || []) : (Array.isArray(state.vendas) ? state.vendas : []);
+    vendasMigrarPeriodoAntigo();
     const vendas = state.isAdmin ? applyAdminVendasFilters(source) : applyRegularVendasFilters(source);
     state.lastFilteredVendas = vendas;
     const sum = computeSalesSummary(vendas);
@@ -922,24 +937,16 @@
     if (VA) VA.garantir();
     const faseSel = VA ? (window.uiV2Screens.vendasFase || 'todas') : 'todas';
     const lista = VA ? VA.filtrarLista(vendas, faseSel) : vendas;
-    const now = new Date();
-    const currMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-
-    let periodoLbl = '';
+    const periodoLbl = periodoVendasTexto();
     let filtros = '';
     if (state.isAdmin) {
       ensureAdminVendasFiltersState();
       const f = state.adminVendasFilters;
       const o = getAdminSalesFilterOptions(source);
-      periodoLbl = { all: 'Geral', today: 'Hoje', month: 'Mês atual', '30d': 'Últimos 30 dias' }[f.period] || cap(formatMonthLabel(f.period));
-      const ativos = [f.vendedor_email, state.adminViewAll ? f.franquia_id : 'all'].filter((v) => v && v !== 'all').length + (f.min_price ? 1 : 0) + (f.max_price ? 1 : 0) + (f.preset && f.preset !== 'all' ? 1 : 0);
+      const ativos = [f.vendedor_email, state.adminViewAll ? f.franquia_id : 'all'].filter((v) => v && v !== 'all').length + (f.min_price ? 1 : 0) + (f.max_price ? 1 : 0) + (vendasPeriodoFaixa() ? 1 : 0);
       filtros = `
         <div class="v2-toolbar">
           <label class="v2-sbox">${ic('search')}<input id="v2-vend-search" type="text" value="${esc(f.search || '')}" oninput="handleAdminVendasSearchInput(this.value)" placeholder="Cliente, kit ou vendedor" autocomplete="off"></label>
-          <select class="v2-select ${f.period !== 'all' ? 'on' : ''}" onchange="setAdminVendasFilter('period', this.value)">
-            ${[['all', 'Geral'], ['today', 'Hoje'], ['month', 'Mês atual'], ['30d', 'Últimos 30 dias']].map(([v, l]) => `<option value="${v}" ${f.period === v ? 'selected' : ''}>${l}</option>`).join('')}
-            ${o.months.map((m) => `<option value="${m}" ${f.period === m ? 'selected' : ''}>${cap(formatMonthLabel(m))}</option>`).join('')}
-          </select>
           <select class="v2-select" onchange="setAdminVendasFilter('sort', this.value)">${SALES_SORT_OPTIONS.map((x) => `<option value="${x.v}" ${f.sort === x.v ? 'selected' : ''}>${x.l}</option>`).join('')}</select>
           <div class="v2-grow"></div>
           <button class="v2-btn2 hide-m" onclick="exportVendasXLSX()">${ic('download')}XLSX</button>
@@ -950,13 +957,10 @@
           ${state.adminViewAll ? `<select class="v2-select ${f.franquia_id !== 'all' ? 'on' : ''}" onchange="setAdminVendasFilter('franquia_id', this.value)"><option value="all">Todas as franquias</option>${o.franquias.map((x) => `<option value="${esc(x.id)}" ${String(f.franquia_id) === String(x.id) ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select>` : ''}
           <label class="v2-pill v2-fx" data-titulo="Valor mínimo" style="cursor:text">R$ mín.<input class="v2-money" type="number" min="0" step="100" value="${esc(String(f.min_price || ''))}" onchange="setAdminVendasFilter('min_price', this.value)"></label>
           <label class="v2-pill v2-fx" data-titulo="Valor máximo" style="cursor:text">R$ máx.<input class="v2-money" type="number" min="0" step="100" value="${esc(String(f.max_price || ''))}" onchange="setAdminVendasFilter('max_price', this.value)"></label>
-          <div class="v2-seg v2-fx" data-titulo="Período rápido">${ADMIN_SALES_PRESETS.map((p) => `<button class="${String(f.preset || 'all') === p.v ? 'on' : ''}" onclick="setAdminVendasPreset('${p.v}')">${esc(p.l)}</button>`).join('')}</div>
+          ${periodoVendas()}
           <button class="v2-pill v2-fclear" onclick="resetAdminVendasFilters()">${ic('filter-x')}Limpar</button>
         </div>`;
     } else {
-      const meses = [...new Set(source.map((v) => toMonthKey(v.created_at)).filter(Boolean))].sort().reverse();
-      if (!meses.includes(currMonth)) meses.unshift(currMonth);
-      periodoLbl = state.vendasPeriod === 'all' ? 'Geral' : cap(formatMonthLabel(state.vendasPeriod));
       // gestor/franqueado vendo a unidade: escolhe o vendedor
       let vendSel = '';
       if (canUseDashVendedorFilter()) {
@@ -967,10 +971,7 @@
         const opts = emails.map((e) => ({ e, n: vendNome(e) })).sort((a, b) => a.n.localeCompare(b.n, 'pt-BR'));
         vendSel = `<select class="v2-select ${cur !== 'all' ? 'on' : ''}" onchange="setAdminVendasFilter('vendedor_email', this.value)"><option value="all">Todos os vendedores</option>${opts.map((o) => `<option value="${esc(o.e)}" ${cur === o.e ? 'selected' : ''}>${esc(o.n)}</option>`).join('')}</select>`;
       }
-      filtros = `<div class="v2-toolbar">${vendSel}<div class="v2-pills">
-          <button class="${state.vendasPeriod === 'all' ? 'on' : ''}" onclick="setVendasPeriod('all')">Geral</button>
-          ${meses.map((m) => `<button class="${state.vendasPeriod === m ? 'on' : ''}" onclick="setVendasPeriod('${m}')">${cap(formatMonthLabel(m))}${m === currMonth ? ' ·' : ''}</button>`).join('')}
-        </div><div class="v2-grow"></div><button class="v2-btn2 hide-m" onclick="exportVendasXLSX()">${ic('download')}XLSX</button></div>`;
+      filtros = `<div class="v2-toolbar">${vendSel}${periodoVendas()}<div class="v2-grow"></div><button class="v2-btn2 hide-m" onclick="exportVendasXLSX()">${ic('download')}XLSX</button></div>`;
     }
     setPageMeta('comercial:vendas', state.isAdmin || canUseDashVendedorFilter() ? 'Vendas' : 'Minhas vendas', `${sum.qtd} venda${sum.qtd === 1 ? '' : 's'} · ${periodoLbl}`);
 
