@@ -2829,11 +2829,36 @@ addEventListener('load',function(){caber();if(document.fonts)document.fonts.read
     return `<div class="eg-et" style="--c:${cor}">${etapas}</div><div class="eg-et-agora${fim ? ' fim' : ''}">${agora}${protocoloFichaHTML(p)}</div>`;
   }
 
+  // A lista de projetos vem do login. Ao entrar na aba, busca de novo só os deste cliente
+  // (protocolo ou etapa que a engenharia mudou há pouco) e redesenha apenas se algo mudou.
+  E.fichaFresca = {};
+  async function atualizarProjetosFicha(clienteId) {
+    if (Date.now() - (E.fichaFresca[clienteId] || 0) < 20000) return;
+    E.fichaFresca[clienteId] = Date.now();
+    try {
+      const { data, error } = await sb().from('eng_projetos').select('*').eq('cliente_id', clienteId);
+      if (error) throw error;
+      if (!E.projetos) return;
+      const novos = (data || []).filter((p) => p.status !== 'cancelado' || central());
+      const foto = (l) => JSON.stringify(l.slice().sort((a, b) => String(a.id).localeCompare(String(b.id))));
+      if (foto(novos) === foto(E.projetos.filter((p) => p.cliente_id === clienteId))) return;
+      E.projetos = E.projetos.filter((p) => p.cliente_id !== clienteId).concat(novos)
+        .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+      atualizarIndice();
+      await Promise.all(novos.map((p) => carregarEventos(p.id)));
+      // não redesenha por cima de quem está digitando
+      const foco = document.activeElement;
+      if (foco && /^(INPUT|TEXTAREA|SELECT)$/.test(foco.tagName)) return;
+      rerenderEngFicha(clienteId);
+    } catch (e) { console.warn('[eng] projetos da ficha', e); }
+  }
+
   function renderEngFichaTab(client) {
     if (!E.projetos) {
       carregarProjetos().then(() => { if (typeof _crm360Tab !== 'undefined' && _crm360Tab === 'engenharia' && typeof renderCrm360 === 'function') renderCrm360(); }).catch((e) => console.warn('[eng] ficha', e));
       return `<div class="rd eg"><div class="rd-loading">${ic('loader-2')}Carregando...</div></div>`;
     }
+    atualizarProjetosFicha(client.id);
     const ps = projetosDoCliente(client.id);
     const vendas = (typeof _crm360ClientRows === 'function' ? _crm360ClientRows().vendas : []) || [];
     // 1 card = 1 projeto: com projeto no card não há envio novo (trocar a venda atualiza o projeto no banco)
