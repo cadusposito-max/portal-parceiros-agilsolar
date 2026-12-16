@@ -104,10 +104,17 @@ function pbIntegracaoTelhadoOpcoesHTML(provedor) {
     + lista.map((t) => `<option value="${escapeHTML(t.valor)}"${!fora && t.telhado === tel ? ' selected' : ''}>${escapeHTML(t.nome)}</option>`).join('');
 }
 
-// Provedor da distribuidora escolhida no orçamento (ou null).
+// Distribuidora com kits prontos e preço gravado (Helte, AVT e, desde 16/12, a Belenus): usa a lista
+// de kits. A integração da Belenus segue ativa só pro híbrido (hibrido.js).
+function distribuidoraTemCatalogo(id) {
+  const d = typeof _catalogoDistrib !== 'undefined' ? (_catalogoDistrib.distribuidoras || []).find((x) => String(x.id) === String(id)) : null;
+  return d?.regras_kit?.modo === 'calculo';
+}
+
+// Provedor da distribuidora escolhida no orçamento, quando ela cota na hora (ou null).
 function pbIntegracaoAtual() {
   const id = typeof _pbFornecimento !== 'undefined' ? _pbFornecimento.distribuidora : '';
-  if (!id || !_integracoesAtivas) return null;
+  if (!id || !_integracoesAtivas || distribuidoraTemCatalogo(id)) return null;
   // Cotação ao vivo no catálogo completo e na campanha por DESCONTO que inclui a
   // distribuidora (o desconto entra em cima do valor cotado: pbCotacaoKits). Na campanha
   // de cópias (preço tabelado) a distribuidora escolhida só filtra a lista de kits.

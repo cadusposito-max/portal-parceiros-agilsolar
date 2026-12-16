@@ -180,7 +180,7 @@ function pbLinhaDados() {
 // Distribuidoras com cotação ao vivo que entram na campanha por desconto (o parceiro não cota ao vivo).
 function pbCampanhaDistVivo(camp) {
   if (!camp || state.isParceiro || typeof _integracoesAtivas === 'undefined' || !_integracoesAtivas) return [];
-  return (_catalogoDistrib.distribuidoras || []).filter((d) => d.ativo !== false && _integracoesAtivas.get(String(d.id)) && Campanhas.distOk(camp, d.id));
+  return (_catalogoDistrib.distribuidoras || []).filter((d) => d.ativo !== false && _integracoesAtivas.get(String(d.id)) && !distribuidoraTemCatalogo(d.id) && Campanhas.distOk(camp, d.id));
 }
 
 // Kits pros filtros e avisos do painel: na campanha por desconto, os kits já com o desconto

@@ -64,12 +64,12 @@ function kitMontadoSyncTela() {
 }
 
 // ---------- distribuidoras, módulos e inversores ----------
-// As de cálculo (Helte) primeiro; as integradas (Belenus) cotam na hora.
+// Com regras de cálculo no banco (Helte, AVT, Belenus) o preço sai na hora; sem elas, a integrada cota na função.
 function kitMontadoDistribuidoras() {
   const integ = typeof _integracoesAtivas !== 'undefined' && _integracoesAtivas ? _integracoesAtivas : new Map();
   return (_catalogoDistrib.distribuidoras || [])
     .filter((d) => d.ativo !== false && (d.regras_kit?.modo === 'calculo' || integ.get(String(d.id))))
-    .map((d) => ({ id: String(d.id), nome: d.nome, provedor: integ.get(String(d.id)) || 'calculo' }))
+    .map((d) => ({ id: String(d.id), nome: d.nome, provedor: d.regras_kit?.modo === 'calculo' ? 'calculo' : integ.get(String(d.id)) }))
     .sort((a, b) => (a.provedor === 'calculo' ? 0 : 1) - (b.provedor === 'calculo' ? 0 : 1));
 }
 
