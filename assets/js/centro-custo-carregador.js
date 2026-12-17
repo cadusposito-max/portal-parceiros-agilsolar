@@ -4,7 +4,9 @@
    Venda do carregador veicular é outro produto: custos, margem e preço próprios por
    unidade, sem tocar nos kits. Mesma conta do kit (CentroCustoCalc), com "por módulo"
    valendo "por carregador". Grava por get/set_centro_custo_carregador; o banco calcula
-   o preço em private.carregador_preco. Divide o #fin-cc com o CentroCustoTela pela
+   o preço em private.carregador_preco. Pela potência, usa as bases do inversor:
+   kw_inversor = R$ por kW do carregador; faixa_kw_inversor = tabela pelo kW de cada
+   carregador (× quantidade). Divide o #fin-cc com o CentroCustoTela pela
    chave "Kits solares | Carregador". */
 (function () {
   'use strict';
@@ -16,9 +18,11 @@
       ['instalacao', 'Mão de obra'], ['material', 'Material (cabo, disjuntor, DR)'], ['projeto', 'ART'], ['vistoria', 'Visita técnica']] },
     { titulo: 'Outros custos da venda', icone: 'receipt', inst: false, nota: 'Entram em toda venda de carregador', linhas: [['outros', 'Outros custos']] },
   ];
-  const FORMAS = [['brl:v', 'R$ fixo por venda'], ['brl:modulo', 'R$ por carregador'], ['pct:v', '% da venda'], ['pct:vk', '% da venda − carregador'], ['pct:kit', '% do custo do carregador']];
+  const FORMAS = [['brl:v', 'R$ fixo por venda'], ['brl:modulo', 'R$ por carregador'], ['brl:kw_inversor', 'R$ por kW do carregador'], ['brl:faixa_kw_inversor', 'Tabela por kW do carregador'],['pct:v', '% da venda'], ['pct:vk', '% da venda − carregador'], ['pct:kit', '% do custo do carregador']];
   const DA_INSTALACAO = GRUPOS[1].linhas.map(([k]) => k);
   const MAX_EXTRAS = 15;
+  const PELO_KW = ['kw_inversor', 'faixa_kw_inversor'];
+  const kwTxt = (v) => num(v).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' kW';
 
   let aba = 'kit'; // kit | carregador
   let c = null;    // { fid, data, linhas, mmin, malvo, sujo, sim }
@@ -72,14 +76,23 @@
       ? `<input class="cc-nome" type="text" maxlength="40" value="${esc(l.nome || '')}" placeholder="Nome do custo (ex.: Deslocamento)" aria-label="Nome do custo" oninput="CentroCustoCarregador.nome('${k}', this.value)"><button type="button" class="cc-x" title="Remover este custo" aria-label="Remover este custo" onclick="CentroCustoCarregador.remover('${k}')"><i data-lucide="trash-2"></i></button>`
       : `<span class="cc-rot">${esc(rotulo)}</span>`;
     const r = esc(extra ? (l.nome || 'custo personalizado') : rotulo);
+    const tabela = calc().ehTabela(l);
+    const faixas = tabela ? `<div class="cc-faixas">${(l.faixas && l.faixas.length ? l.faixas : [{ ate: '', valor: '' }]).map((f, i) => `
+        <div class="cc-faixa"><span>até</span><input type="number" min="0" step="0.01" value="${f.ate}" aria-label="Até quantos kW" oninput="CentroCustoCarregador.faixa('${k}', ${i}, 'ate', this.value)"><span>kW →</span>
+          <label class="cc-val"><span>R$</span><input type="number" min="0" step="0.01" value="${f.valor}" aria-label="Valor da faixa" oninput="CentroCustoCarregador.faixa('${k}', ${i}, 'valor', this.value)"></label>
+          <button type="button" class="cc-x" aria-label="Remover faixa" onclick="CentroCustoCarregador.faixaRemover('${k}', ${i})"><i data-lucide="x"></i></button></div>`).join('')}
+        <button type="button" class="cc-link" onclick="CentroCustoCarregador.faixaAdd('${k}')"><i data-lucide="plus"></i>Faixa</button>
+        <p class="cc-hint">Vale o kW de cada carregador; com mais de um, soma os valores (2 de 7 kW = 2 × o valor de 7 kW). Acima da última faixa, vale a última.</p></div>`
+      : l.t === 'brl' && l.b === 'kw_inversor' ? '<p class="cc-hint">Valor × kW do carregador × quantidade (1 de 7,4 kW a R$ 100/kW = R$ 740,00).</p>' : '';
+    const valor = tabela ? '' : `<label class="cc-val"><span>${l.t === 'pct' ? '%' : 'R$'}</span><input type="number" min="0" step="0.01" value="${num(l.v) || ''}" placeholder="0" aria-label="Valor de ${r}" oninput="CentroCustoCarregador.valor('${k}', this.value)"></label>`;
     const limite = l.t === 'brl' && l.b === 'modulo' ? `<div class="cc-limite">até
         <input type="number" min="0" step="1" value="${num(l.ate) || ''}" placeholder="0" aria-label="Limite de ${r}" oninput="CentroCustoCarregador.limite('${k}', 'ate', this.value)">
         <span>carregadores cobra fixo</span>
         <label class="cc-val"><span>R$</span><input type="number" min="0" step="0.01" value="${num(l.ate_valor) || ''}" placeholder="0" aria-label="Valor fixo até o limite de ${r}" oninput="CentroCustoCarregador.limite('${k}', 'ate_valor', this.value)"></label>
         <p class="cc-hint">Acima disso, o valor × todos os carregadores. Limite 0 = sem valor fixo.</p></div>` : '';
     return `<div class="cc-linha${extra ? ' is-extra' : ''}" data-cc-k="${k}"><div class="cc-l1">${nome}</div>
-      <div class="cc-l2"><label class="cc-val"><span>${l.t === 'pct' ? '%' : 'R$'}</span><input type="number" min="0" step="0.01" value="${num(l.v) || ''}" placeholder="0" aria-label="Valor de ${r}" oninput="CentroCustoCarregador.valor('${k}', this.value)"></label>
-        <select aria-label="Forma de cálculo de ${r}" onchange="CentroCustoCarregador.forma('${k}', this.value)">${FORMAS.map(([v, n]) => `<option value="${v}"${v === `${l.t}:${l.b}` ? ' selected' : ''}>${n}</option>`).join('')}</select></div>${limite}</div>`;
+      <div class="cc-l2">${valor}
+        <select aria-label="Forma de cálculo de ${r}" onchange="CentroCustoCarregador.forma('${k}', this.value)">${FORMAS.map(([v, n]) => `<option value="${v}"${v === `${l.t}:${l.b}` ? ' selected' : ''}>${n}</option>`).join('')}</select></div>${limite}${faixas}</div>`;
   }
 
   function pintar() {
@@ -111,7 +124,7 @@
         </div>
         <aside class="cc-card cc-sim">
           <div class="cc-tt"><span><i data-lucide="receipt"></i>Simulação</span></div>
-          ${eq.length ? `<select class="cc-kitsel" aria-label="Carregador da simulação" onchange="CentroCustoCarregador.sim('id', this.value)">${eq.map((e) => `<option value="${esc(e.id)}"${e.id === c.sim.id ? ' selected' : ''}>${esc(e.nome)}${e.distribuidora ? ' · ' + esc(e.distribuidora) : ''}</option>`).join('')}</select>
+          ${eq.length ? `<select class="cc-kitsel" aria-label="Carregador da simulação" onchange="CentroCustoCarregador.sim('id', this.value)">${eq.map((e) => `<option value="${esc(e.id)}"${e.id === c.sim.id ? ' selected' : ''}>${esc(e.nome)}${num(e.kw) > 0 && !/\bkW\b/i.test(e.nome || '') ? ' · ' + kwTxt(e.kw) : ''}${e.distribuidora ? ' · ' + esc(e.distribuidora) : ''}</option>`).join('')}</select>
           <div class="cc-dims">
             <label>Quantidade<input type="number" min="1" max="20" step="1" value="${c.sim.qtd}" oninput="CentroCustoCarregador.sim('qtd', this.value)"></label>
             <label class="cc-check"><input type="checkbox"${c.sim.inst ? ' checked' : ''} onchange="CentroCustoCarregador.sim('inst', this.checked)">Com instalação</label>
@@ -133,10 +146,14 @@
     const daInst = (k) => DA_INSTALACAO.includes(k) || !!c.linhas[k].inst;
     const linhas = {};
     Object.keys(c.linhas).forEach((k) => { if (c.sim.inst || !daInst(k)) linhas[k] = c.linhas[k]; });
+    const kw = num(eq.kw);
+    const pedeKw = Object.values(linhas).some((l) => l.t === 'brl' && PELO_KW.includes(l.b) && (calc().ehTabela(l) || num(l.v) > 0));
+    if (pedeKw && !(kw > 0)) { out.innerHTML = '<p class="cc-aviso">Este carregador está sem potência cadastrada. Preencha o kW dele em Catálogo → Equipamentos para cobrar por kW.</p>'; return; }
     const kit = Math.round(num(eq.custo) * qtd * 100) / 100;
-    const base = { linhas, kit, modulos: qtd, margem: num(c.malvo) };
+    // kW: mesma conta das bases do inversor (quantidade = carregadores, kW total = kW × quantidade)
+    const base = { linhas, kit, modulos: qtd, inversores: qtd, kwInversor: Math.round(kw * qtd * 1000) / 1000, margem: num(c.malvo) };
     const alvo = calc().calcular(base);
-    if (alvo.erros.length) { out.innerHTML = `<p class="cc-aviso">${esc(alvo.erros.join(' '))}</p>`; return; }
+    if (alvo.erros.length) { out.innerHTML = `<p class="cc-aviso">${esc(alvo.erros.join(' ').replace(/kW do inversor/g, 'kW do carregador'))}</p>`; return; }
     const r = calc().calcular({ ...base, venda: alvo.vendaAlvo }), v = r.valores;
     const taxas = ['imposto', 'comissao', 'deducoes'];
     const soma = (f) => Object.entries(v).filter(([k]) => !taxas.includes(k) && f(k)).reduce((t, [, x]) => t + x, 0);
@@ -159,6 +176,7 @@
     if (s) s.textContent = sujo ? 'Alterações não salvas' : c.data.salvo ? 'Tudo salvo' : 'Nada preenchido ainda';
     if (b) b.classList.toggle('is-on', !!sujo);
   }
+  const rotuloDe = (k) => { for (const g of GRUPOS) { const a = g.linhas.find(([x]) => x === k); if (a) return a[1]; } return k; };
   const mudou = () => { marcar(true); simular(); };
   const positivo = (v) => Math.max(0, parseFloat(v) || 0);
 
@@ -174,7 +192,7 @@
     nome(k, v) { c.linhas[k].nome = String(v).slice(0, 40); marcar(true); },
     forma(k, valor) {
       const l = c.linhas[k], [t, b] = String(valor).split(':');
-      c.linhas[k] = linha(t, t === l.t ? l.v : 0, b, { nome: l.nome, inst: l.inst });
+      c.linhas[k] = linha(t, t === l.t ? l.v : 0, b, { nome: l.nome, inst: l.inst, faixas: l.faixas || [] });
       marcar(true); pintar();
     },
     limite(k, campo, v) {
@@ -189,6 +207,14 @@
       marcar(true); pintar();
       document.querySelector(`#fin-cc [data-cc-k="${k}"] .cc-nome`)?.focus();
     },
+    faixa(k, i, campo, v) {
+      const l = c.linhas[k]; if (!l) return;
+      l.faixas = l.faixas && l.faixas.length ? l.faixas : [{ ate: '', valor: '' }];
+      l.faixas[i] = { ...l.faixas[i], [campo]: v === '' ? '' : positivo(v) };
+      mudou();
+    },
+    faixaAdd(k) { const l = c.linhas[k]; if (!l) return; l.faixas = [...(l.faixas || []), { ate: '', valor: '' }]; marcar(true); pintar(); },
+    faixaRemover(k, i) { const l = c.linhas[k]; if (!l) return; l.faixas = (l.faixas || []).filter((_, j) => j !== i); marcar(true); pintar(); },
     remover(k) { if (calc().ehExtra(k)) { delete c.linhas[k]; marcar(true); pintar(); } },
     margem(campo, v) { c[campo] = v === '' ? '' : positivo(v); mudou(); },
     sim(campo, v) { c.sim[campo] = v; simular(); },
@@ -197,12 +223,18 @@
       for (const [k, l] of Object.entries(c.linhas)) {
         if (calc().ehExtra(k) && !String(l.nome || '').trim()) { showToast('Dê um nome a cada custo personalizado.'); return; }
         if (l.t === 'pct' && l.v > 100) { showToast('Há um percentual acima de 100.'); return; }
+        if (calc().ehTabela(l) && !(l.faixas || []).some((f) => num(f.ate) > 0)) { showToast(`Preencha a tabela por kW de "${l.nome || rotuloDe(k)}".`); return; }
       }
+      // tabela: só as faixas preenchidas
+      const linhasSalvar = {};
+      Object.entries(c.linhas).forEach(([k, l]) => {
+        linhasSalvar[k] = calc().ehTabela(l) ? { ...l, faixas: l.faixas.filter((f) => num(f.ate) > 0).map((f) => ({ ate: num(f.ate), valor: num(f.valor) })) } : l;
+      });
       if (num(c.malvo) < num(c.mmin) || num(c.malvo) >= 100) { showToast('A margem alvo precisa ser maior ou igual à mínima e menor que 100%.'); return; }
       const btn = document.getElementById('cc-salvar'); if (btn) btn.disabled = true;
       const fid = c.fid;
       const { error } = await supabaseClient.rpc('set_centro_custo_carregador', {
-        p_franquia_id: fid, p_linhas: c.linhas, p_margem_min: c.mmin === '' ? null : c.mmin, p_margem_alvo: c.malvo === '' ? null : c.malvo,
+        p_franquia_id: fid, p_linhas: linhasSalvar, p_margem_min: c.mmin === '' ? null : c.mmin, p_margem_alvo: c.malvo === '' ? null : c.malvo,
       });
       if (btn) btn.disabled = false;
       if (error) { console.error('[centro de custo] salvar carregador', error); showToast('Erro ao salvar: ' + (error.message || 'tente novamente')); return; }
