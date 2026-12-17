@@ -1588,8 +1588,9 @@
     const st = prEst(), pr = PAG.pr || { vendedores: [], fechado: false };
     const atual = prMesAtual();
     const opMes = []; for (let i = 0; i < 13; i++) { const m = prMesSoma(atual, -i); opMes.push(`<option value="${m}" ${m === st.prMes ? 'selected' : ''}>${prMesNome(m)}${i === 0 ? ' (atual)' : ''}</option>`); }
-    const com = pr.vendedores.filter((p) => prTemRegra(p) || p.pago);
-    const sem = pr.vendedores.filter((p) => !prTemRegra(p) && !p.pago);
+    // só quem foi colocado no prêmio; inativo some se não vendeu nem recebeu no mês
+    const com = pr.vendedores.filter((p) => (prTemRegra(p) || p.pago) && (p.ativo || p.pago || Number(p.vendido) > 0));
+    const sem = prDisponiveis();
     let total = 0, aPagar = 0;
     const cards = com.map((p) => {
       const f = prFoto(p), c = premioCalc(f.vendido, f.faixas, f.meta);
@@ -1616,21 +1617,39 @@
         ${p.regra_futura && !p.pago ? `<small class="vfin-s">Regra nova a partir de ${prMesNome(p.regra_futura, true)}</small>` : ''}
         <div class="vfin-pr-acts">${acoes}</div></div>`;
     }).join('');
-    const semHtml = sem.length ? `<div class="v2-card vfin-pr-sem"><button class="vfin-pr-semtop" onclick="uiV2Fin.prSemAbrir()">${ic(st.prSem ? 'chevron-up' : 'chevron-down')}<b>Sem prêmio configurado</b><em>${sem.length}</em><span>${st.prSem ? 'esconder' : 'ver e configurar'}</span></button>
-      ${st.prSem ? `<div class="vfin-pr-semlista">${sem.map((p) => `<div class="vfin-pr-semi"><i class="v2-ini round">${ini2(p.nome)}</i><div style="min-width:0"><span class="v2-nm">${esc(p.nome)}</span><small>Vendeu ${brl(p.vendido)}${Number(p.meta) ? ' · meta ' + brl(p.meta) : ''}${state.isAdmin && !finEscopoAtual() && p.unidade ? ' · ' + esc(p.unidade) : ''}</small></div><button class="v2-btn2" onclick="uiV2Fin.prRegra('${esc(p.email)}')">${ic('plus')}Configurar prêmio</button></div>`).join('')}</div>` : ''}</div>` : '';
     host.innerHTML = `
       <div class="v2-toolbar vfin-pr-bar"><select class="vfin-pr-mes" onchange="uiV2Fin.prMes(this.value)">${opMes.join('')}</select>
         <span class="vfin-pr-st">${pr.fechado ? `${ic('lock')}Mês fechado: o prêmio de cada um fica a pagar` : `${ic('clock')}Mês em andamento: os valores são previsão até fechar`}</span>
         ${com.length ? '<span class="vfin-pr-leg"><i class="v"></i>vendido<i class="m"></i>meta<i class="f"></i>faixas do prêmio</span>' : ''}<div class="v2-grow"></div>
-        <span class="vfin-pr-tot">${pr.fechado ? `A pagar <b>${brl(aPagar)}</b> · total ` : 'Previsão '}<b>${brl(total)}</b></span></div>
-      ${com.length ? `<div class="vfin-prs">${cards}</div>` : `<div class="v2-card v2-empty">Nenhum vendedor com prêmio configurado${sem.length ? '. Configure abaixo em "Sem prêmio configurado".' : '.'}</div>`}
-      ${semHtml}`;
+        ${sem.length ? `<button class="v2-btn2" onclick="uiV2Fin.prAdicionar()">${ic('user-plus')}Adicionar vendedor</button>` : ''}<span class="vfin-pr-tot">${pr.fechado ? `A pagar <b>${brl(aPagar)}</b> · total ` : 'Previsão '}<b>${brl(total)}</b></span></div>
+      ${com.length ? `<div class="vfin-prs">${cards}</div>` : `<div class="v2-card v2-empty">Ninguém no prêmio ainda${sem.length ? '. Clique em "Adicionar vendedor" e monte a regra de quem recebe.' : '.'}</div>`}`;
     icons();
     const mi = document.getElementById('vfin-pr-meta'); if (mi) mi.focus();
   }
   // escopo do admin (Minha unidade / unidade escolhida); null = rede toda
   const finEscopoAtual = () => { const a = window.finArgsEscopo ? window.finArgsEscopo('list_fin_premios', {}) : {}; return a.p_franquia || null; };
   async function prRecarregar() { await carregarPremios(); if (naTela('apagar', '.vfin-pag')) pintarAPagar(false); }
+
+  // quem pode entrar no prêmio: usuário ativo, ainda sem regra
+  const prDisponiveis = () => ((PAG.pr && PAG.pr.vendedores) || []).filter((p) => p.ativo && !prTemRegra(p) && !p.pago);
+  const PR_PAPEL = { vendedor: 'Vendedor', gestor: 'Gestor', admin: 'Admin', franqueado: 'Franqueado', parceiro: 'Parceiro' };
+  function prAdicionar() {
+    abrirDlg(`
+      <header><div><small>Prêmio</small><h3>Adicionar vendedor</h3><span>Só usuários ativos. Escolha e monte a regra do prêmio dele.</span></div><button class="v2-sq" title="Fechar" onclick="uiV2Fin.fecharDlg()">${ic('x')}</button></header>
+      <label class="vfin-campo"><span>Buscar</span><input id="vfin-pr-busca" type="text" autocomplete="off" placeholder="Nome ou e-mail" oninput="uiV2Fin.prAddBusca(this.value)"></label>
+      <div class="vfin-pr-addl"></div>`);
+    prAddLista('');
+    const b = document.getElementById('vfin-pr-busca'); if (b && !ehCelularPr()) b.focus();
+  }
+  const ehCelularPr = () => window.matchMedia && window.matchMedia('(max-width: 760px)').matches;
+  function prAddLista(q) {
+    const host = document.querySelector('#vfin-dlg .vfin-pr-addl'); if (!host) return;
+    const t = String(q || '').trim().toLowerCase();
+    const ls = prDisponiveis().filter((p) => !t || String(p.nome).toLowerCase().includes(t) || String(p.email).includes(t));
+    host.innerHTML = ls.length ? ls.map((p) => `<button class="vfin-pr-addi" onclick="uiV2Fin.prRegra('${esc(p.email)}')"><i class="v2-ini round">${ini2(p.nome)}</i><span><b>${esc(p.nome)}</b><small>${esc(PR_PAPEL[p.role] || p.role || '')}${state.isAdmin && !finEscopoAtual() && p.unidade ? ' · ' + esc(p.unidade) : ''}${Number(p.vendido) ? ' · vendeu ' + brl(p.vendido) + ' no mês' : ''}</small></span>${ic('chevron-right')}</button>`).join('')
+      : '<div class="vfin-tc-vz">Ninguém com esse nome.</div>';
+    icons();
+  }
 
   // ---- editor da regra (janela) ----
   let PRE = null;
@@ -2181,7 +2200,8 @@
     eqPagar, eqPagarOk, eqDesfazer, eqComprovante,
     // prêmios (17/12/2026)
     async prMes(m) { const st = prEst(); st.prMes = m; st.prMetaEd = ''; await carregarPremios(); pintarAPagar(false); },
-    prSemAbrir() { const st = prEst(); st.prSem = !st.prSem; pintarPremios(); },
+    prAdicionar() { prAdicionar(); },
+    prAddBusca(q) { prAddLista(q); },
     prMetaEd(email) { prEst().prMetaEd = email; pintarPremios(); },
     prMetaSalvar, prRegra, prRegraSalvar, prPagar, prPagarOk, prDesfazer,
     prVig(v) { if (PRE) PRE.vig = v; },
