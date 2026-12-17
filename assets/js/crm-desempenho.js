@@ -154,8 +154,8 @@
       <div class="v2-seg omc-perseg" role="group" aria-label="Período"><button class="${per.k === 'custom' ? 'on' : ''}" onclick="crmDesempenho.periodo('${per.k === 'custom' ? 'tudo' : 'custom'}')" title="${per.k === 'custom' ? 'Tirar o filtro de datas' : 'Filtrar por datas'}">${ic('calendar-range')}<span>Personalizado</span></button></div>
       ${per.k === 'custom' ? `<div class="omc-datas"><input type="date" value="${esc(per.de)}" onchange="crmDesempenho.data('de', this.value)" aria-label="De"><span>até</span><input type="date" value="${esc(per.ate)}" onchange="crmDesempenho.data('ate', this.value)" aria-label="Até"><button class="omc-perlimpa" onclick="crmDesempenho.periodo('tudo')" title="Tirar o filtro de datas" aria-label="Tirar o filtro de datas">${ic('x')}</button></div>` : ''}
       ${unidadeSel}
-      <select class="v2-select ${tipo ? 'on' : ''}" onchange="crmDesempenho.tipo(this.value)" data-titulo="Tipo de cliente" aria-label="Tipo de cliente">
-        <option value="">Todos os clientes</option>${Object.entries(TIPOS).map(([k, [t]]) => `<option value="${k}" ${k === tipo ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <select class="v2-select ${tipo ? 'on' : ''}" onchange="crmDesempenho.tipo(this.value)" data-titulo="Origem" aria-label="Origem">
+        <option value="">Todas as origens</option>${Object.entries(TIPOS).map(([k, [t]]) => `<option value="${k}" ${k === tipo ? 'selected' : ''}>${t}</option>`).join('')}</select>
       ${respSel}
     </div>`;
   }
