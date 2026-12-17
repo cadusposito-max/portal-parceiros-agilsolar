@@ -1394,13 +1394,14 @@
   // ==================== A PAGAR (compra dos kits + comissões) ====================
   // eq = contas das equipes de instalação (obra concluída → obra_pag_equipe); null = banco sem a migration
   // om = custos das propostas de O&M aprovadas (om_proposta_custos); null = banco sem a migration
-  const PAG = { com: [], eq: null, om: null };
+  const PAG = { com: [], eq: null, om: null, pr: null }; // pr = prêmios do mês (null = banco sem a migration)
   const pagEstado = () => (state.finPagV2 = state.finPagV2 || { cmp: 'todos', com: 'todos', eq: 'aberto', om: 'aberto' });
   const pagSub = () => {
     const s = state.finSub && state.finSub.apagar;
     if (s === 'comissoes') return 'comissoes';
     if (s === 'equipes' && PAG.eq) return 'equipes';
     if (s === 'om' && PAG.om && PAG.om.length) return 'om';
+    if (s === 'premios' && PAG.pr) return 'premios';
     return 'compras';
   };
   // custos do O&M: a lista não pode derrubar a tela (sem a função no banco, o segmento some)
@@ -1447,7 +1448,7 @@
   }
   async function pintarAPagar(buscar = true) {
     if (buscar) {
-      const [, com] = await Promise.all([carregarVendas(), window.finRpc('list_fin_comissoes', { p_filter: 'todos' }).catch(() => null), carregarEquipesPag(), carregarOmCustos()]);
+      const [, com] = await Promise.all([carregarVendas(), window.finRpc('list_fin_comissoes', { p_filter: 'todos' }).catch(() => null), carregarEquipesPag(), carregarOmCustos(), carregarPremios()]);
       if (com) { PAG.com = com; window.finUsarComissoes(com); }
     }
     if (!naTela('apagar', '.vfin-pag')) return;
@@ -1461,12 +1462,15 @@
     const sub = pagSub();
     const seg = (id, lbl, icone, n) => `<button class="${sub === id ? 'on' : ''}" onclick="uiV2Fin.pagSeg('${id}')">${ic(icone)}${lbl}<em>${n}</em></button>`;
     // O&M só aparece quando tem custo lançado (e sempre por último: não rouba lugar das vendas)
-    wrap.innerHTML = `<div class="v2-seg vfin-seg">${seg('compras', 'Compra dos kits', 'package', aComprar.length)}${seg('comissoes', 'Comissões', 'hand-coins', comAP.length)}${PAG.eq ? seg('equipes', 'Equipes', 'hard-hat', eqAP.length) : ''}${temOm ? seg('om', 'O&amp;M', 'wrench', omAP.length) : ''}</div>
+    wrap.innerHTML = `<div class="v2-seg vfin-seg">${seg('compras', 'Compra dos kits', 'package', aComprar.length)}${seg('comissoes', 'Comissões', 'hand-coins', comAP.length)}${PAG.eq ? seg('equipes', 'Equipes', 'hard-hat', eqAP.length) : ''}${PAG.pr ? seg('premios', 'Prêmios', 'trophy', PAG.pr.vendedores.filter((p) => prTemRegra(p) && !p.pago && (!PAG.pr.fechado || premioCalc(p.vendido, prFaixas(p), p.meta).tot > 0)).length) : ''}${temOm ? seg('om', 'O&amp;M', 'wrench', omAP.length) : ''}</div>
       <div class="vfin-pag-body"></div>`;
+    // celular: a barra rola de lado; mostra a aba escolhida
+    const sg = wrap.querySelector('.vfin-seg'), on = sg && sg.querySelector('button.on');
+    if (on && sg.scrollWidth > sg.clientWidth) sg.scrollLeft = Math.max(0, on.offsetLeft - sg.offsetLeft - 8);
     pintarPagSub(sub, semCusto);
   }
   function pintarPagSub(sub, semCusto) {
-    if (sub === 'compras') pintarCompras(semCusto); else if (sub === 'equipes') pintarEquipes(); else if (sub === 'om') pintarOmCustos(); else pintarComissoes();
+    if (sub === 'compras') pintarCompras(semCusto); else if (sub === 'equipes') pintarEquipes(); else if (sub === 'om') pintarOmCustos(); else if (sub === 'premios') pintarPremios(); else pintarComissoes();
   }
 
   // ---- equipes de instalação: cada obra concluída de equipe que recebe por obra ----
@@ -1528,6 +1532,214 @@
         : `<div class="v2-card v2-empty">${rows.length ? 'Nada com esse filtro.' : 'Nenhuma conta de equipe ainda. Ela aparece aqui quando uma obra de equipe que recebe por obra é concluída (cadastro da equipe, na aba Obras).'}</div>`}`;
     icons();
   }
+  // ==================== PRÊMIOS (17/12/2026) ====================
+  // Prêmio progressivo dos vendedores CLT. Cada vendedor tem a sua regra (faixas
+  // personalizadas, em R$ ou em % da meta do mês) que vale de um mês em diante.
+  // Vendido = soma do valor do kit das vendas do mês (o mesmo número das Metas).
+  // Mês em andamento = previsão; mês fechado = a pagar (grava a foto do cálculo).
+  const PR_MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  const prMesAtual = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`; };
+  const prMesNome = (iso, curto) => { const [a, m] = String(iso || '').split('-'); const n = PR_MESES[Number(m) - 1] || ''; return curto ? `${n.slice(0, 3)}/${a}` : `${n.charAt(0).toUpperCase() + n.slice(1)} de ${a}`; };
+  const prMesSoma = (iso, n) => { const [a, m] = String(iso).split('-').map(Number); const d = new Date(a, m - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`; };
+  const prPct = (v) => String(Math.round(Number(v) * 100) / 100).replace('.', ',');
+  const PR_TIPOS = { exc: '% sobre o que passar', tot: '% sobre tudo', fixo: 'R$ fixo (bônus)' };
+  const prEst = () => { const s = pagEstado(); s.prMes = s.prMes || prMesAtual(); return s; };
+  async function carregarPremios() {
+    const mes = prEst().prMes;
+    try {
+      const { data, error } = await supabaseClient.rpc('list_fin_premios', window.finArgsEscopo ? window.finArgsEscopo('list_fin_premios', { p_mes: mes }) : { p_mes: mes });
+      if (error) throw error;
+      PAG.pr = data && Array.isArray(data.vendedores) ? data : { mes, fechado: mes < prMesAtual(), vendedores: [] };
+    } catch (e) {
+      if (!/list_fin_premios|PGRST202|42883/i.test(String((e && (e.message || e.code)) || ''))) console.warn('[ui-v2-fin] prêmios', e);
+      PAG.pr = null;
+    }
+    return PAG.pr;
+  }
+  // limite da faixa em R$ (faixa em % da meta sem meta no mês = não conta)
+  const prLimRS = (x, meta) => (x.un === 'meta' ? (Number(meta) > 0 ? (Number(meta) * Number(x.lim)) / 100 : null) : Number(x.lim));
+  const prRot = (x, meta) => (x.un === 'meta' ? `${prPct(x.lim)}% da meta${Number(meta) > 0 ? ` (${brl(prLimRS(x, meta))})` : ''}` : brl(x.lim));
+  function premioCalc(vendido, faixas, meta) {
+    vendido = Number(vendido) || 0;
+    const fx = (Array.isArray(faixas) ? faixas : []).map((x) => ({ ...x, L: prLimRS(x, meta) })).filter((x) => x.L != null && Number.isFinite(x.L)).sort((a, b) => a.L - b.L);
+    let tot = 0, melhorTot = null; const linhas = [];
+    fx.forEach((x, k) => {
+      if (vendido < x.L) return;
+      const v = Number(x.v) || 0;
+      if (x.tipo === 'fixo') { tot += v; linhas.push(`Bônus por bater ${prRot(x, meta)}: ${brl(v)}`); }
+      else if (x.tipo === 'exc') {
+        const prox = fx.slice(k + 1).find((y) => y.tipo === 'exc');
+        const teto = prox ? Math.min(vendido, prox.L) : vendido;
+        const base = Math.max(0, teto - x.L), p = r2((base * v) / 100);
+        tot += p; linhas.push(`${prPct(v)}% sobre ${brl(base)} acima de ${prRot(x, meta)}: ${brl(p)}`);
+      } else melhorTot = x;
+    });
+    if (melhorTot) { const p = r2((vendido * (Number(melhorTot.v) || 0)) / 100); tot += p; linhas.push(`${prPct(melhorTot.v)}% sobre tudo que vendeu (${brl(vendido)}): ${brl(p)}`); }
+    return { tot: r2(tot), linhas, prox: fx.find((x) => vendido < x.L) || null, semMeta: !(Number(meta) > 0) && (faixas || []).some((x) => x.un === 'meta'), lims: fx.map((x) => x.L) };
+  }
+  const prFaixas = (p) => (p.regra && Array.isArray(p.regra.faixas) ? p.regra.faixas : []);
+  const prTemRegra = (p) => prFaixas(p).length > 0;
+  // pago: o cartão mostra a foto gravada no pagamento
+  const prFoto = (p) => (p.pago ? { vendido: Number(p.pago.vendido) || 0, meta: p.pago.meta, faixas: p.pago.faixas || [] } : { vendido: Number(p.vendido) || 0, meta: p.meta, faixas: prFaixas(p) });
+  const prAchar = (email) => ((PAG.pr && PAG.pr.vendedores) || []).find((p) => p.email === email);
+
+  function pintarPremios() {
+    const host = box().querySelector('.vfin-pag-body'); if (!host) return;
+    const st = prEst(), pr = PAG.pr || { vendedores: [], fechado: false };
+    const atual = prMesAtual();
+    const opMes = []; for (let i = 0; i < 13; i++) { const m = prMesSoma(atual, -i); opMes.push(`<option value="${m}" ${m === st.prMes ? 'selected' : ''}>${prMesNome(m)}${i === 0 ? ' (atual)' : ''}</option>`); }
+    const com = pr.vendedores.filter((p) => prTemRegra(p) || p.pago);
+    const sem = pr.vendedores.filter((p) => !prTemRegra(p) && !p.pago);
+    let total = 0, aPagar = 0;
+    const cards = com.map((p) => {
+      const f = prFoto(p), c = premioCalc(f.vendido, f.faixas, f.meta);
+      const valor = p.pago ? Number(p.pago.valor) || 0 : c.tot;
+      total += valor; if (pr.fechado && !p.pago) aPagar += c.tot;
+      const meta = Number(f.meta) || 0, pct = meta > 0 ? Math.round((f.vendido / meta) * 100) : null;
+      const max = Math.max(f.vendido, meta, ...c.lims, 1) * 1.12;
+      const em = esc(p.email);
+      const metaHtml = st.prMetaEd === p.email
+        ? `<span>Meta de ${PR_MESES[Number(st.prMes.slice(5, 7)) - 1]}:</span><input id="vfin-pr-meta" type="text" inputmode="decimal" value="${meta ? esc(fmt2(meta)) : ''}" placeholder="Ex.: 60.000,00" autocomplete="off"><button class="v2-btnp" onclick="uiV2Fin.prMetaSalvar('${em}')">${ic('check')}Salvar meta</button><button class="v2-btn2" onclick="uiV2Fin.prMetaEd('')">Cancelar</button>`
+        : meta ? `<span>Meta do mês: <b>${brl(meta)}</b></span><span class="v2-chip ${pct >= 100 ? 't-green' : 't-blue'}">${pct >= 100 ? 'Meta batida · ' : ''}${pct}% da meta</span>${p.pago ? '' : `<button class="v2-btn2 vfin-pr-mini" onclick="uiV2Fin.prMetaEd('${em}')">${ic('pencil')}Editar meta</button>`}`
+          : `<span class="vfin-pr-aviso">${ic('triangle-alert')}Sem meta neste mês${c.semMeta ? ': as faixas em % da meta não contam' : ''}</span>${p.pago ? '' : `<button class="v2-btn2 vfin-pr-mini" onclick="uiV2Fin.prMetaEd('${em}')">${ic('target')}Definir meta</button>`}`;
+      const dir = p.pago
+        ? `<b class="g">${brl(p.pago.valor)}</b><small>pago em ${dataBR(p.pago.pago_em)}${p.pago.forma ? ' · ' + esc(p.pago.forma) : ''}</small>`
+        : `<b class="${c.tot > 0 ? 'g' : ''}">${brl(c.tot)}</b><small>${pr.fechado ? (c.tot > 0 ? 'a pagar' : 'não atingiu nenhuma faixa') : c.prox ? `faltam ${brl(c.prox.L - f.vendido)} p/ próxima faixa` : c.lims.length ? 'faixa máxima' : ''}</small>`;
+      const acoes = p.pago
+        ? `<span class="v2-chip t-green">${ic('check')}Pago${p.pago.por ? ' por ' + esc(p.pago.por) : ''}</span>${Math.abs((Number(p.pago.valor) || 0) - (Number(p.pago.calculado) || 0)) > 0.009 ? `<small class="vfin-s">calculado ${brl(p.pago.calculado)}${p.pago.motivo ? ' · ' + esc(p.pago.motivo) : ''}</small>` : ''}<div class="v2-grow"></div><button class="v2-btn2" onclick="uiV2Fin.prDesfazer('${esc(p.pago.id)}')">${ic('undo-2')}Desfazer</button>`
+        : `<button class="v2-btn2" onclick="uiV2Fin.prRegra('${em}')">${ic('sliders-horizontal')}Regra</button><div class="v2-grow"></div>${pr.fechado ? `<button class="v2-btnp vfin-acao" onclick="uiV2Fin.prPagar('${em}')">${ic('check')}Pagar ${brl(c.tot)}</button>` : '<small class="vfin-s">mês em andamento: paga depois que fechar</small>'}`;
+      return `<div class="v2-card vfin-pr">
+        <div class="vfin-pr-top"><i class="v2-ini round">${ini2(p.nome)}</i><div style="min-width:0"><span class="v2-nm">${esc(p.nome)}</span><small>Vendeu ${brl(f.vendido)}${p.pago ? '' : ` em ${plural(Number(p.vendas) || 0, 'venda', 'vendas')}`}${state.isAdmin && !finEscopoAtual() && p.unidade ? ' · ' + esc(p.unidade) : ''}${p.ativo ? '' : ' · inativo'}</small></div><div class="vfin-pr-val">${dir}</div></div>
+        <div class="vfin-pr-meta">${metaHtml}</div>
+        <div class="vfin-pr-trk"><i style="width:${Math.min(100, (f.vendido / max) * 100)}%"></i>${c.lims.map((L) => `<em style="left:${(L / max) * 100}%" title="Faixa: ${brl(L)}"></em>`).join('')}${meta ? `<u style="left:${(meta / max) * 100}%" title="Meta: ${brl(meta)}"></u>` : ''}</div>
+        <div class="vfin-pr-det">${c.linhas.length ? c.linhas.map((l) => `<span>${l}</span>`).join('') : '<span>Ainda não chegou na primeira faixa.</span>'}</div>
+        ${p.regra_futura && !p.pago ? `<small class="vfin-s">Regra nova a partir de ${prMesNome(p.regra_futura, true)}</small>` : ''}
+        <div class="vfin-pr-acts">${acoes}</div></div>`;
+    }).join('');
+    const semHtml = sem.length ? `<div class="v2-card vfin-pr-sem"><button class="vfin-pr-semtop" onclick="uiV2Fin.prSemAbrir()">${ic(st.prSem ? 'chevron-up' : 'chevron-down')}<b>Sem prêmio configurado</b><em>${sem.length}</em><span>${st.prSem ? 'esconder' : 'ver e configurar'}</span></button>
+      ${st.prSem ? `<div class="vfin-pr-semlista">${sem.map((p) => `<div class="vfin-pr-semi"><i class="v2-ini round">${ini2(p.nome)}</i><div style="min-width:0"><span class="v2-nm">${esc(p.nome)}</span><small>Vendeu ${brl(p.vendido)}${Number(p.meta) ? ' · meta ' + brl(p.meta) : ''}${state.isAdmin && !finEscopoAtual() && p.unidade ? ' · ' + esc(p.unidade) : ''}</small></div><button class="v2-btn2" onclick="uiV2Fin.prRegra('${esc(p.email)}')">${ic('plus')}Configurar prêmio</button></div>`).join('')}</div>` : ''}</div>` : '';
+    host.innerHTML = `
+      <div class="v2-toolbar vfin-pr-bar"><select class="vfin-pr-mes" onchange="uiV2Fin.prMes(this.value)">${opMes.join('')}</select>
+        <span class="vfin-pr-st">${pr.fechado ? `${ic('lock')}Mês fechado: o prêmio de cada um fica a pagar` : `${ic('clock')}Mês em andamento: os valores são previsão até fechar`}</span>
+        ${com.length ? '<span class="vfin-pr-leg"><i class="v"></i>vendido<i class="m"></i>meta<i class="f"></i>faixas do prêmio</span>' : ''}<div class="v2-grow"></div>
+        <span class="vfin-pr-tot">${pr.fechado ? `A pagar <b>${brl(aPagar)}</b> · total ` : 'Previsão '}<b>${brl(total)}</b></span></div>
+      ${com.length ? `<div class="vfin-prs">${cards}</div>` : `<div class="v2-card v2-empty">Nenhum vendedor com prêmio configurado${sem.length ? '. Configure abaixo em "Sem prêmio configurado".' : '.'}</div>`}
+      ${semHtml}`;
+    icons();
+    const mi = document.getElementById('vfin-pr-meta'); if (mi) mi.focus();
+  }
+  // escopo do admin (Minha unidade / unidade escolhida); null = rede toda
+  const finEscopoAtual = () => { const a = window.finArgsEscopo ? window.finArgsEscopo('list_fin_premios', {}) : {}; return a.p_franquia || null; };
+  async function prRecarregar() { await carregarPremios(); if (naTela('apagar', '.vfin-pag')) pintarAPagar(false); }
+
+  // ---- editor da regra (janela) ----
+  let PRE = null;
+  function prRegra(email) {
+    const p = prAchar(email); if (!p) return;
+    const atual = prMesAtual(), st = prEst();
+    PRE = { email, faixas: JSON.parse(JSON.stringify(prFaixas(p))), vig: st.prMes < atual ? atual : st.prMes, sim: null };
+    if (!PRE.faixas.length) PRE.faixas.push({ un: Number(p.meta) > 0 ? 'meta' : 'rs', lim: Number(p.meta) > 0 ? 100 : 45000, tipo: 'exc', v: 2 });
+    pintarRegra(true);
+  }
+  function pintarRegra(abrir) {
+    const p = prAchar(PRE.email); if (!p) return;
+    const atual = prMesAtual();
+    const meses = []; for (let i = -1; i < 12; i++) { const m = prMesSoma(atual, i); meses.push(`<option value="${m}" ${m === PRE.vig ? 'selected' : ''}>${prMesNome(m)}</option>`); }
+    const outros = ((PAG.pr && PAG.pr.vendedores) || []).filter((x) => x.email !== p.email && prTemRegra(x));
+    const sim = PRE.sim != null ? PRE.sim : Number(p.vendido) || 0;
+    const c = premioCalc(sim, PRE.faixas, p.meta);
+    const maxSim = Math.max(150000, Math.ceil((Math.max(sim, ...PRE.faixas.map((x) => prLimRS(x, p.meta) || 0)) * 1.5) / 10000) * 10000);
+    const linhas = PRE.faixas.map((x, k) => `<div class="vfin-pr-fx">
+        <span class="t">${k + 1}ª faixa · ao bater</span>
+        <input type="text" inputmode="decimal" value="${esc(x.un === 'meta' ? prPct(x.lim) : fmt2(x.lim))}" onchange="uiV2Fin.prFx(${k},'lim',this.value)" aria-label="Limite da faixa">
+        <select onchange="uiV2Fin.prFx(${k},'un',this.value)" aria-label="Unidade do limite"><option value="rs" ${x.un === 'rs' ? 'selected' : ''}>R$ vendidos</option><option value="meta" ${x.un === 'meta' ? 'selected' : ''}>% da meta</option></select>
+        <span class="t">ganha</span>
+        <input type="text" inputmode="decimal" value="${esc(x.tipo === 'fixo' ? fmt2(x.v) : prPct(x.v))}" onchange="uiV2Fin.prFx(${k},'v',this.value)" aria-label="Valor da faixa">
+        <select onchange="uiV2Fin.prFx(${k},'tipo',this.value)" aria-label="Tipo da faixa">${Object.entries(PR_TIPOS).map(([v, l]) => `<option value="${v}" ${x.tipo === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <button class="v2-sq vfin-apagar" title="Tirar esta faixa" onclick="uiV2Fin.prFxTirar(${k})">${ic('trash-2')}</button></div>`).join('');
+    const html = `
+      <header><div><small>Regra do prêmio</small><h3>${esc(p.nome)}</h3><span>Base: valor das vendas registradas no mês${Number(p.meta) > 0 ? ` · meta de ${prMesNome(PAG.pr.mes, true)}: ${brl(p.meta)}` : ''}</span></div><button class="v2-sq" title="Fechar" onclick="uiV2Fin.fecharDlg()">${ic('x')}</button></header>
+      <div class="vfin-rx-corpo">
+        <label class="vfin-campo"><span>Vale a partir de</span><select id="vfin-pr-vig" onchange="uiV2Fin.prVig(this.value)">${meses.join('')}</select></label>
+        ${p.regra ? `<small class="vfin-dica">Regra atual desde ${prMesNome(p.regra.vigencia, true)}${p.regra.por ? ', por ' + esc(p.regra.por) : ''}. Os meses antes de ${prMesNome(PRE.vig, true)} continuam com a regra antiga.</small>` : ''}
+        <div class="vfin-pr-fxs">${linhas || '<div class="vfin-tc-vz">Sem faixas: este vendedor fica sem prêmio a partir desse mês.</div>'}</div>
+        <div class="vfin-pr-fxacts"><button class="v2-btn2" onclick="uiV2Fin.prFxAdd()">${ic('plus')}Adicionar faixa</button>
+          ${outros.length ? `<select onchange="uiV2Fin.prCopiar(this.value)"><option value="">Copiar regra de…</option>${outros.map((x) => `<option value="${esc(x.email)}">${esc(x.nome)}</option>`).join('')}</select>` : ''}</div>
+        <div class="vfin-pr-sim"><div class="l"><span>Simular: se vender</span><input type="range" min="0" max="${maxSim}" step="500" value="${sim}" oninput="uiV2Fin.prSim(this.value)"><b>${brl(sim)}</b></div>
+          <div>Prêmio: <b>${brl(c.tot)}</b>${c.semMeta ? ' · sem meta no mês, as faixas em % da meta não contam' : ''}</div>${c.linhas.length ? `<div class="d">${c.linhas.join('<br>')}</div>` : ''}</div>
+      </div>
+      <div class="vfin-dlg-acts"><button class="v2-btnp" id="vfin-pr-ok" onclick="uiV2Fin.prRegraSalvar()">${ic('check')}Salvar regra</button></div>`;
+    const card = document.querySelector('#vfin-dlg .card.vfin-prw');
+    if (abrir || !card) { abrirDlg(html); const cc = document.querySelector('#vfin-dlg .card'); if (cc) cc.classList.add('vfin-rx', 'vfin-prw'); }
+    else { const corpo = card.querySelector('.vfin-rx-corpo'); const y = corpo ? corpo.scrollTop : 0; card.innerHTML = html; icons(); const c2 = card.querySelector('.vfin-rx-corpo'); if (c2) c2.scrollTop = y; }
+  }
+  function prSimAtualiza() {
+    const p = prAchar(PRE.email); const card = document.querySelector('#vfin-dlg .vfin-pr-sim'); if (!p || !card) return;
+    const c = premioCalc(PRE.sim, PRE.faixas, p.meta);
+    card.querySelector('.l b').textContent = brl(PRE.sim);
+    const resto = card.querySelectorAll(':scope > div');
+    resto[1].innerHTML = `Prêmio: <b>${brl(c.tot)}</b>${c.semMeta ? ' · sem meta no mês, as faixas em % da meta não contam' : ''}`;
+    let d = card.querySelector('.d'); if (!d) { d = document.createElement('div'); d.className = 'd'; card.appendChild(d); }
+    d.innerHTML = c.linhas.join('<br>');
+  }
+  async function prRegraSalvar() {
+    const p = prAchar(PRE.email); if (!p) return;
+    const fx = PRE.faixas.map((x) => ({ un: x.un, lim: r2(x.lim), tipo: x.tipo, v: r2(x.v) }));
+    if (fx.some((x) => !(x.lim >= 0) || !(x.v >= 0))) { finToast('Confira os números das faixas', 'warn'); return; }
+    const btn = document.getElementById('vfin-pr-ok'); if (btn) btn.disabled = true;
+    try { await window.finRpc('salvar_fin_premio_regra', { p_email: p.email, p_franquia: p.franquia_id, p_vigencia: PRE.vig, p_faixas: fx }); }
+    catch (_) { if (btn) btn.disabled = false; return; }
+    fecharDlg(); finToast(fx.length ? 'Regra do prêmio salva' : 'Prêmio desligado para este vendedor', 'ok');
+    await prRecarregar();
+  }
+
+  // ---- pagar (mês fechado) ----
+  function prPagar(email) {
+    const p = prAchar(email); if (!p || !PAG.pr.fechado) return;
+    const c = premioCalc(p.vendido, prFaixas(p), p.meta);
+    const hj = hojeIso();
+    abrirDlg(`
+      <header><div><small>Pagar prêmio · ${esc(prMesNome(PAG.pr.mes))}</small><h3>${esc(p.nome)}</h3><span>Vendeu ${brl(p.vendido)}${Number(p.meta) ? ` · meta ${brl(p.meta)}` : ''}</span></div><button class="v2-sq" title="Fechar" onclick="uiV2Fin.fecharDlg()">${ic('x')}</button></header>
+      <div class="vfin-res"><div><span>Calculado pela regra</span><b>${brl(c.tot)}</b></div></div>
+      ${c.linhas.length ? `<div class="vfin-pr-det">${c.linhas.map((l) => `<span>${l}</span>`).join('')}</div>` : ''}
+      <label class="vfin-campo"><span>Valor pago (R$)</span><input id="vfin-pr-valor" type="text" inputmode="decimal" value="${esc(fmt2(c.tot))}" autocomplete="off"></label>
+      <label class="vfin-campo"><span>Motivo <em>só se o valor for diferente do calculado</em></span><input id="vfin-pr-motivo" type="text" maxlength="300" autocomplete="off" placeholder="Ex.: venda cancelada depois do fechamento"></label>
+      <div class="vfin-grid2"><label class="vfin-campo"><span>Data do pagamento</span><input id="vfin-pr-data" type="date" value="${hj}" max="${hj}"></label>
+        <label class="vfin-campo"><span>Forma</span><select id="vfin-pr-forma"><option>Folha de pagamento</option><option>Pix</option><option>Transferência</option><option>Dinheiro</option><option>Outra</option></select></label></div>
+      <div class="vfin-dlg-acts"><button class="v2-btnp" id="vfin-pr-ok" onclick="uiV2Fin.prPagarOk('${esc(email)}')">${ic('check')}Confirmar pagamento</button></div>`);
+  }
+  async function prPagarOk(email) {
+    const p = prAchar(email); if (!p) return;
+    const fx = prFaixas(p), c = premioCalc(p.vendido, fx, p.meta);
+    const valor = num2(tcVal('vfin-pr-valor')), motivo = tcVal('vfin-pr-motivo').trim(), data = tcVal('vfin-pr-data'), forma = tcVal('vfin-pr-forma');
+    if (!(valor >= 0) || tcVal('vfin-pr-valor').trim() === '') { finToast('Informe o valor pago', 'warn'); return; }
+    if (Math.abs(valor - c.tot) > 0.009 && !motivo) { finToast('O valor é diferente do calculado: diga o motivo', 'warn'); document.getElementById('vfin-pr-motivo').focus(); return; }
+    if (!data || data > hojeIso()) { finToast(data ? 'A data do pagamento não pode ser no futuro' : 'Informe a data do pagamento', 'warn'); return; }
+    const btn = document.getElementById('vfin-pr-ok'); if (btn) btn.disabled = true;
+    try {
+      await window.finRpc('pagar_fin_premio', { p_email: p.email, p_franquia: p.franquia_id, p_mes: PAG.pr.mes, p_vendido: Number(p.vendido) || 0,
+        p_meta: Number(p.meta) > 0 ? Number(p.meta) : null, p_faixas: fx, p_calculado: c.tot, p_valor: valor, p_motivo: motivo || null, p_data: data, p_forma: forma });
+    } catch (_) { if (btn) btn.disabled = false; return; }
+    fecharDlg(); finToast('Prêmio pago', 'ok');
+    await prRecarregar();
+  }
+  async function prDesfazer(id) {
+    if (!window.confirm('Desfazer o pagamento deste prêmio? Ele volta a ficar a pagar.')) return;
+    try { await window.finRpc('desfazer_fin_premio', { p_id: id }); } catch (_) { return; }
+    finToast('Pagamento desfeito', 'ok');
+    await prRecarregar();
+  }
+  async function prMetaSalvar(email) {
+    const p = prAchar(email); if (!p) return;
+    const v = num2(tcVal('vfin-pr-meta'));
+    if (!p.franquia_id) { finToast('Vendedor sem unidade: defina a meta pelo Comercial', 'warn'); return; }
+    try { await window.finRpc('salvar_fin_premio_meta', { p_email: p.email, p_franquia: p.franquia_id, p_mes: PAG.pr.mes, p_valor: v > 0 ? v : null }); } catch (_) { return; }
+    prEst().prMetaEd = '';
+    finToast(v > 0 ? 'Meta salva (vale também em Comercial › Metas)' : 'Meta tirada', 'ok');
+    if (typeof window.fetchCrmMetas === 'function') window.fetchCrmMetas().catch(() => {});
+    await prRecarregar();
+  }
+
   // R$ com centavos (o valor da equipe é por módulo, centavo importa)
   const brlC2 = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   function eqPagar(idsTxt) {
@@ -1967,6 +2179,24 @@
     pagSet(k, v) { pagEstado()[k] = v; pintarPagSub(pagSub()); },
     pagarLiberadas,
     eqPagar, eqPagarOk, eqDesfazer, eqComprovante,
+    // prêmios (17/12/2026)
+    async prMes(m) { const st = prEst(); st.prMes = m; st.prMetaEd = ''; await carregarPremios(); pintarAPagar(false); },
+    prSemAbrir() { const st = prEst(); st.prSem = !st.prSem; pintarPremios(); },
+    prMetaEd(email) { prEst().prMetaEd = email; pintarPremios(); },
+    prMetaSalvar, prRegra, prRegraSalvar, prPagar, prPagarOk, prDesfazer,
+    prVig(v) { if (PRE) PRE.vig = v; },
+    prFx(k, campo, val) {
+      const x = PRE && PRE.faixas[k]; if (!x) return;
+      if (campo === 'un' || campo === 'tipo') {
+        if (campo === 'un' && x.un !== val) { const p = prAchar(PRE.email); x.lim = val === 'meta' ? 100 : (Number(p && p.meta) > 0 ? r2(p.meta) : 45000); }
+        x[campo] = val;
+      } else x[campo] = num2(val);
+      pintarRegra(false);
+    },
+    prFxAdd() { const u = PRE.faixas[PRE.faixas.length - 1]; PRE.faixas.push(u ? { un: u.un, lim: u.un === 'meta' ? u.lim + 20 : u.lim + 20000, tipo: u.tipo, v: u.v } : { un: 'rs', lim: 45000, tipo: 'exc', v: 2 }); pintarRegra(false); },
+    prFxTirar(k) { PRE.faixas.splice(k, 1); pintarRegra(false); },
+    prCopiar(email) { const o = prAchar(email); if (!o) return; PRE.faixas = JSON.parse(JSON.stringify(prFaixas(o))); pintarRegra(false); },
+    prSim(v) { PRE.sim = Number(v) || 0; prSimAtualiza(); },
     omPagar, omPagarOk, omDesfazer,
     // atalhos (Visão geral)
     irRec(f, o) { state.finRecV2 = { f: f || 'todos', q: '', o: o || 'tudo' }; state.finFoco = null; state.finSub = state.finSub || {}; state.finSub.recebiveis = 'titulos'; setTab('recebiveis'); window.scrollTo(0, 0); },
