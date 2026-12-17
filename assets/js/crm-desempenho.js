@@ -26,6 +26,9 @@
   const setMeta = (sub) => { window.uiV2PageMeta = { key: 'comercial:desempenho', title: 'Desempenho', sub }; if (window.uiV2Shell) window.uiV2Shell.refresh(); };
   const origemNome = (o) => (typeof clientOrigemLabel === 'function' ? clientOrigemLabel(o) : String(o || '').toUpperCase());
   const cap = (s) => { s = String(s || '').toLowerCase(); return s.charAt(0).toUpperCase() + s.slice(1); };
+  // rótulo da origem igual ao de Clientes: 'Tráfego pago', 'Meta Ads', 'WhatsApp'
+  const ORIGEM_NOME = { meta: 'Meta Ads', whatsapp: 'WhatsApp', om: 'O&M', veio_om: 'Veio do O&M' };
+  const origemBonito = (o) => ORIGEM_NOME[String(o || '').toLowerCase()] || cap(origemNome(o));
 
   // ---------- período (só Personalizado; sem datas = desde o início) ----------
   const DIA = 864e5;
@@ -33,6 +36,14 @@
   const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const deYmd = (s) => { if (!s) return null; const [a, m, d] = String(s).slice(0, 10).split('-').map(Number); return a ? new Date(a, m - 1, d) : null; };
   const ddmm = (d) => (d ? d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '—');
+  // data de banco (timestamp) → "05/12" (ou "05/12/25" se for de outro ano)
+  const dataCurta = (iso) => {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (isNaN(d)) return '—';
+    return d.getFullYear() === new Date().getFullYear() ? ddmm(d) : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' });
+  };
+  const ultima = (d) => { if (!d) return 'nunca'; const n = Math.floor((hoje0() - new Date(new Date(d).setHours(0, 0, 0, 0))) / DIA); return n <= 0 ? 'hoje' : n === 1 ? 'ontem' : `há ${n} dias`; };
   let per = { k: 'tudo', de: '', ate: '' };
   try { const s = JSON.parse(localStorage.getItem('crm_desempenho_periodo') || 'null'); if (s && s.k === 'custom') per = Object.assign(per, s); } catch (_) {}
   const guardar = () => { try { localStorage.setItem('crm_desempenho_periodo', JSON.stringify(per)); } catch (_) {} };
@@ -53,9 +64,40 @@
   let chaveDados = '';
   let buscando = null;
   const respAtual = () => state.crmDesResp || '';
+  const argsBase = () => ({ p_ini: filtrando() ? per.de : null, p_fim: filtrando() ? per.ate : null, p_franquia: escopoFranquia() });
+  const naTela = () => state.environment === 'comercial' && state.activeTab === 'desempenho';
+
+  // ---------- clientes do vendedor escolhido (17/12) ----------
+  // crm_desempenho_clientes(p_email, p_ini, p_fim, p_franquia): cada cliente dele
+  // com movimento no período (cadastro, proposta, venda ou perda).
+  let cli = { chave: '', lista: null, erro: '', buscando: '' };
+  let cliVelho = false; // a tela redesenhou (Atualizar, voltar à aba): busca de novo
+  let cliFiltro = 'todos';
+  let cliMostrar = 50;
+  function buscarClientes(email) {
+    const args = Object.assign({ p_email: email }, argsBase());
+    const chave = JSON.stringify(args);
+    if (cli.buscando === chave) return;
+    if (cli.chave === chave && (cli.lista || cli.erro) && !cliVelho) return;
+    cliVelho = false;
+    // mesma chave: mostra a lista antiga enquanto atualiza
+    cli = cli.chave === chave ? Object.assign(cli, { buscando: chave }) : { chave, lista: null, erro: '', buscando: chave };
+    supabaseClient.rpc('crm_desempenho_clientes', args).then(({ data, error }) => {
+      if (cli.chave !== chave) return;
+      if (error) cli.erro = error.message || 'Não foi possível carregar os clientes.';
+      else { cli.lista = Array.isArray(data) ? data : []; cli.erro = ''; }
+    }).catch((e) => {
+      if (cli.chave === chave) cli.erro = (e && e.message) || 'Não foi possível carregar os clientes.';
+    }).finally(() => {
+      if (cli.chave !== chave) return;
+      cli.buscando = '';
+      const box = document.getElementById('main-container');
+      if (naTela() && respAtual() === email && box && dados) pintar(box);
+    });
+  }
 
   function buscar() {
-    const args = { p_ini: filtrando() ? per.de : null, p_fim: filtrando() ? per.ate : null, p_franquia: escopoFranquia() };
+    const args = argsBase();
     const chave = JSON.stringify(args);
     if (buscando && buscando.chave === chave) return buscando.p;
     const p = supabaseClient.rpc('crm_desempenho', args).then(({ data, error }) => {
@@ -76,6 +118,7 @@
       return;
     }
     setMeta('Carregando…');
+    cliVelho = true;
     if (!dados) container.innerHTML = '<div class="v2-card v2-empty">Carregando os números da equipe…</div>';
     else pintar(container);
     try { await buscar(); } catch (e) {
@@ -134,22 +177,46 @@
     setMeta(`${sel ? esc(sel.nome) : plural(V.length, 'vendedor', 'vendedores')} · ${rot}`);
 
     const kpi = (l, v, i, cor, f) => `<div class="v2-card v2-kpi" style="cursor:default"><div class="h"><span>${l}</span><div class="ic" style="background:${cor}1F;color:${cor}">${ic(i)}</div></div><div class="v">${v}</div><div class="foot"><span>${f}</span></div></div>`;
+
+    // ---------- meta do mês (17/12): geral = meta da unidade; vendedor = a meta dele ----------
+    // Mês = o da data final do período (sem período, o mês atual); o vendido é do mês inteiro.
+    const M = (dados && dados.meta) || {};
+    const mesNome = M.mes ? deYmd(M.mes).toLocaleDateString('pt-BR', { month: 'long' }) : 'do mês';
+    const metaU = Number(M.unidade) || 0;
+    const vendU = Number(M.vendido) || 0;
+    const ondeU = varias() ? 'todas as unidades' : 'unidade';
+    const kpiMeta = (titulo, p, f) => `<div class="v2-card v2-kpi crd-kmeta" style="cursor:default"><div class="h"><span>${titulo}</span><div class="ic" style="background:#FAA5191F;color:#FAA519">${ic('target')}</div></div>
+      <div class="v">${p == null ? '—' : p + '%'}</div>${p == null ? '' : `<div class="crd-kbar"><i class="${p >= 100 ? 'ok' : ''}" style="width:${Math.min(100, Math.max(0, p))}%"></i></div>`}<div class="foot"><span>${f}</span></div></div>`;
+    let metaCard;
+    if (sel && Number(sel.meta_mes) > 0) {
+      metaCard = kpiMeta(`Meta de ${mesNome} · ${esc(primeiro(sel.nome))}`, Math.round((Number(sel.vendido_mes) / Number(sel.meta_mes)) * 100), `${brl(sel.vendido_mes)} de ${brl(sel.meta_mes)}`);
+    } else if (sel) {
+      const v = Number(sel.vendido_mes) || 0;
+      metaCard = metaU && !varias()
+        ? kpiMeta(`Meta de ${mesNome} · unidade`, Math.round((v / metaU) * 100), `${esc(primeiro(sel.nome))} sem meta própria · fez ${brl(v)} da meta de ${brl(metaU)} da unidade`)
+        : kpiMeta(`Meta de ${mesNome}`, null, `${esc(primeiro(sel.nome))} sem meta própria · vendeu ${brl(v)} no mês`);
+    } else {
+      metaCard = metaU
+        ? kpiMeta(`Meta de ${mesNome} · ${ondeU}`, Math.round((vendU / metaU) * 100), `${brl(vendU)} de ${brl(metaU)}`)
+        : kpiMeta(`Meta de ${mesNome}`, null, `nenhuma meta definida para ${mesNome} · vendido ${brl(vendU)}`);
+    }
+
+    const p1txt = T.p1 == null ? '—' : (T.p1 < 1 ? 'no mesmo dia' : 'em ' + dias(T.p1));
     const kpis1 = `<div class="v2-kpis crd-kpis">
-      ${kpi('Valor vendido', brl(T.valor), 'wallet', '#FAA519', T.vendas ? `ticket médio ${brl(T.valor / T.vendas)}` : 'nenhuma venda')}
-      ${kpi('Vendas', T.vendas, 'trophy', '#1FA971', T.vAntes ? `${T.vendas - T.vAntes} de contatos do período · ${T.vAntes} de contatos anteriores` : `${num(T.kwp, 2)} kWp vendidos`)}
-      ${kpi('Propostas feitas', T.propostas, 'file-signature', '#008FD4', `${T.vistas} vistas pelo cliente (${pct(T.vistas, T.propostas)})`)}
-      ${kpi('Conversão em venda', pct(T.conv, T.leads), 'trending-up', '#808284', T.leads ? `${T.conv} dos ${T.leads} contatos do período viraram venda` : 'nenhum contato registrado no período')}
+      ${metaCard}
+      ${kpi('Valor vendido', brl(T.valor), 'wallet', '#FAA519', T.vendas ? `ticket médio ${brl(T.valor / T.vendas)} · ${num(T.kwp, 2)} kWp` : 'nenhuma venda')}
+      ${kpi('Vendas', T.vendas, 'trophy', '#1FA971', T.vAntes ? `${T.vendas - T.vAntes} de clientes do período · ${T.vAntes} de clientes anteriores` : (T.vendas ? 'todas de clientes do período' : 'nenhuma venda no período'))}
+      ${kpi('Clientes com proposta', T.cliProp, 'file-signature', '#008FD4', `${plural(T.propostas, 'proposta feita', 'propostas feitas')} · ${plural(T.vistas, 'vista', 'vistas')} pelo cliente`)}
     </div>`;
     const kpis2 = `<div class="v2-kpis crd-kpis">
-      ${kpi('Contatos registrados na plataforma', T.leads, 'user-plus', '#008FD4', 'clientes cadastrados no período')}
-      ${kpi('Até a 1ª proposta', dias(T.p1), 'timer', '#808284', 'do cadastro do contato à 1ª proposta')}
-      ${kpi('Ciclo de venda', dias(T.ciclo), 'hourglass', '#808284', 'do cadastro do contato até a venda')}
+      ${kpi('Novos clientes', T.leads, 'user-plus', '#008FD4', 'cadastrados na plataforma no período')}
+      ${kpi('Conversão em venda', pct(T.conv, T.leads), 'trending-up', '#808284', T.leads ? `${T.conv} dos ${T.leads} novos clientes viraram venda` : 'nenhum cliente novo no período')}
+      ${kpi('Ciclo de venda', dias(T.ciclo), 'hourglass', '#808284', `do cadastro até a venda · 1ª proposta ${p1txt}`)}
       ${kpi('Perdidos', T.perdidos, 'archive-x', '#D14343', 'clientes marcados como perdidos')}
     </div>`;
 
-    // ---------- tabela por vendedor ----------
+    // ---------- resumo do vendedor escolhido (a lista com a equipe toda saiu em 17/12) ----------
     const mx = Math.max(1, ...V.map((l) => Number(l.valor) || 0));
-    const ultima = (d) => { if (!d) return 'nunca'; const n = Math.floor((hoje0() - new Date(new Date(d).setHours(0, 0, 0, 0))) / DIA); return n <= 0 ? 'hoje' : n === 1 ? 'ontem' : `há ${n} dias`; };
     const metaCel = (l) => {
       if (!Number(l.meta_mes)) return '<span class="muted">—</span>';
       const p = Math.round((Number(l.vendido_mes) / Number(l.meta_mes)) * 100);
@@ -192,7 +259,7 @@
       return `<div class="crd-mcard ${r === l.email ? 'on' : ''}" onclick="crmDesempenho.resp('${r === l.email ? '' : esc(l.email)}')">
         <div class="crd-mtop"><i class="v2-ini round">${esc(ini(l.nome))}</i><div class="crd-nm"><b>${esc(l.nome)}</b>${unid(l)}</div><div class="crd-mval"><b>${brl(l.valor)}</b><small>${plural(Number(l.vendas) || 0, 'venda', 'vendas')}</small></div></div>
         <div class="crd-mgrid">
-          ${est('Contatos', l.leads)}${est('Propostas', l.propostas)}${est('Conversão', pct(l.leads_convertidos, l.leads))}
+          ${est('Novos clientes', l.leads)}${est('Propostas', l.propostas)}${est('Conversão', pct(l.leads_convertidos, l.leads))}
           ${est('Ticket', l.vendas ? brl(l.valor / l.vendas) : '—')}${est('1ª proposta', diasCurto(l.primeira_prop_dias))}${est('Ciclo', diasCurto(l.ciclo_dias))}
           ${est('Meta do mês', metaCel(l))}${est('Carteira', l.abertos)}${est('Perdidos', l.perdidos || '—', l.perdidos ? 'omc-red' : '')}
         </div>
@@ -201,19 +268,19 @@
     }).join('')}</div>`;
     const th = (t, title, cls = 'num') => `<th class="${cls}"${title ? ` title="${esc(title)}"` : ''}>${t}</th>`;
     const tabela = `<div class="v2-card">
-      <div class="v2-ch"><div><h3>${sel ? esc(sel.nome) : 'Por vendedor'}</h3><small>${sel ? 'Só os números dele · "Ver todos" volta para a equipe' : '<span class="hide-m">Clique numa pessoa para ver só os números dela · passe o mouse no título da coluna para ver o que ela conta</span><span class="show-m">Toque numa pessoa para ver só os números dela</span>'}</small></div>${r ? `<button class="v2-btn2" onclick="crmDesempenho.resp('')">${ic('x')}Ver todos</button>` : ''}</div>
+      <div class="v2-ch"><div><h3>${sel ? esc(sel.nome) : 'Por vendedor'}</h3><small>${sel ? 'Resumo dele no período · "Ver todos" volta para a equipe' : '<span class="hide-m">Clique numa pessoa para ver só os números dela · passe o mouse no título da coluna para ver o que ela conta</span><span class="show-m">Toque numa pessoa para ver só os números dela</span>'}</small></div>${r ? `<button class="v2-btn2" onclick="crmDesempenho.resp('')">${ic('x')}Ver todos</button>` : ''}</div>
       ${V.length ? `${cartoesM}<div class="v2-tscroll crd-tabwrap"><table class="v2-table omc-tab crd-tab"><thead><tr>
         <th>Vendedor</th>
-        ${th('Contatos', 'Contatos registrados: clientes cadastrados no período')}
+        ${th('Novos clientes', 'Clientes cadastrados na plataforma no período')}
         ${th('Propostas', 'Propostas feitas no período')}
         ${th('Vistas', 'Propostas do período que o cliente abriu', 'num hide-m')}
-        ${th('Vendas', 'Vendas registradas no período, inclusive de contatos cadastrados antes dele')}
-        ${th('Conversão', 'Dos contatos cadastrados no período, quantos viraram venda até o fim dele')}
+        ${th('Vendas', 'Vendas registradas no período, inclusive de clientes cadastrados antes dele')}
+        ${th('Conversão', 'Dos novos clientes do período, quantos viraram venda até o fim dele')}
         <th>Valor vendido</th>
         ${th('Ticket', 'Valor vendido ÷ vendas', 'num hide-m')}
         ${th('kWp', 'Potência vendida', 'num hide-m')}
-        ${th('1ª proposta', 'Tempo médio do cadastro do contato até a 1ª proposta', 'num hide-m')}
-        ${th('Ciclo', 'Tempo médio do cadastro do contato até a venda', 'num hide-m')}
+        ${th('1ª proposta', 'Tempo médio do cadastro do cliente até a 1ª proposta', 'num hide-m')}
+        ${th('Ciclo', 'Tempo médio do cadastro do cliente até a venda', 'num hide-m')}
         ${th('Meta do mês', 'Vendido no mês ÷ meta própria do mês (— = sem meta própria)', 'num hide-m')}
         ${th('Perdidos', 'Clientes marcados como perdidos no período', 'num hide-m')}
         ${th('Carteira', 'Clientes em aberto agora (Novo, Proposta enviada, Em negociação)', 'num hide-m')}
@@ -252,10 +319,10 @@
       oriM.set(k, a);
     });
     const oris = [...oriM].sort((a, b) => b[1].conv - a[1].conv || b[1].leads - a[1].leads);
-    const origensCard = `<div class="v2-card"><div class="v2-ch"><div><h3>De onde vêm os contatos</h3><small>Contatos cadastrados no período e quantos deles já viraram venda</small></div></div>
-      ${oris.length ? `<div class="v2-tscroll"><table class="v2-table omc-tab"><thead><tr><th>Origem</th><th class="num">Contatos</th><th class="num">Viraram venda</th><th class="num">Conversão</th></tr></thead><tbody>
+    const origensCard = `<div class="v2-card"><div class="v2-ch"><div><h3>De onde vêm os novos clientes</h3><small>Clientes cadastrados no período e quantos deles já viraram venda</small></div></div>
+      ${oris.length ? `<div class="v2-tscroll"><table class="v2-table omc-tab"><thead><tr><th>Origem</th><th class="num">Novos clientes</th><th class="num">Viraram venda</th><th class="num">Conversão</th></tr></thead><tbody>
         ${oris.map(([k, o]) => `<tr style="cursor:default"><td>${esc(cap(k))}</td><td class="num">${o.leads}</td><td class="num">${o.conv}</td><td class="num">${pct(o.conv, o.leads)}</td></tr>`).join('')}
-      </tbody></table></div>` : '<div class="v2-empty">Nenhum contato registrado nesse período.</div>'}</div>`;
+      </tbody></table></div>` : '<div class="v2-empty">Nenhum cliente novo nesse período.</div>'}</div>`;
 
     // ---------- precisa de atenção ----------
     const alertas = [];
@@ -263,7 +330,7 @@
       const n = primeiro(l.nome);
       if (l.retornos_atrasados) alertas.push([l.retornos_atrasados * 3, 'alarm-clock', `${n}: ${plural(l.retornos_atrasados, 'retorno atrasado', 'retornos atrasados')}`, 'clientes esperando contato', l.email]);
       if (l.tarefas_atrasadas) alertas.push([l.tarefas_atrasadas * 3, 'list-checks', `${n}: ${plural(l.tarefas_atrasadas, 'tarefa atrasada', 'tarefas atrasadas')}`, 'prazo vencido', l.email]);
-      if (l.leads >= 3 && !l.propostas) alertas.push([l.leads * 2, 'file-x', `${n}: ${plural(l.leads, 'contato registrado', 'contatos registrados')} e nenhuma proposta`, esc(rot), l.email]);
+      if (l.leads >= 3 && !l.propostas) alertas.push([l.leads * 2, 'file-x', `${n}: ${plural(l.leads, 'cliente novo', 'clientes novos')} e nenhuma proposta`, esc(rot), l.email]);
       if (l.propostas >= 5 && !l.vendas) alertas.push([l.propostas, 'trending-down', `${n}: ${l.propostas} propostas e nenhuma venda`, esc(rot), l.email]);
       if (l.abertos >= 5 && l.sem_proximo >= l.abertos / 2) alertas.push([l.sem_proximo, 'circle-help', `${n}: ${l.sem_proximo} de ${l.abertos} clientes sem próximo passo`, 'carteira sem data de contato', l.email]);
       const semAtiv = l.ultima_atividade ? Math.floor((Date.now() - new Date(l.ultima_atividade)) / DIA) : null;
@@ -272,18 +339,96 @@
     alertas.sort((a, b) => b[0] - a[0]);
     const atencao = `<div class="v2-card"><div class="v2-ch"><div><h3>Precisa de atenção</h3><small>O que cada vendedor está deixando passar</small></div><span class="v2-chip t-orange">${alertas.length}</span></div>
       ${alertas.length ? alertas.slice(0, 10).map(([, i, t, s, em]) => `<div class="v2-lst click" onclick="crmDesempenho.resp('${esc(em)}')"><i class="v2-ini">${ic(i)}</i><div class="tx"><b>${esc(t)}</b><small>${s}</small></div>${ic('chevron-right')}</div>`).join('')
-        + (alertas.length > 10 ? `<div class="omc-pnota">+ ${plural(alertas.length - 10, 'ponto', 'pontos')} na tabela acima</div>` : '')
+        + (alertas.length > 10 ? `<div class="omc-pnota">+ ${plural(alertas.length - 10, 'ponto', 'pontos')} · escolha o vendedor no filtro para ver tudo dele</div>` : '')
         : '<div class="v2-empty">Nada pendente. Equipe em dia.</div>'}</div>`;
 
+    // sem vendedor escolhido a tela fica limpa (17/12, pedido do chefe): só os
+    // números da equipe e os quadros; escolhendo um, entram o resumo e os clientes dele
+    if (sel) buscarClientes(sel.email);
+    const dica = V.length ? `<p class="omc-pnota crd-dica">${ic('user-search')}Escolha um vendedor no filtro "Todos os vendedores" para ver o resumo dele e cada cliente, com as propostas e as vendas.</p>` : '';
     container.innerHTML = `
       ${barraHTML(V)}
       ${kpis1}
       ${kpis2}
-      ${tabela}
+      ${sel ? tabela + clientesCard(sel, rot) : dica}
       <div class="v2-row">${carteira}${atencao}</div>
       <div class="v2-row">${perdasCard}${origensCard}</div>`;
     icons();
     if (window.uiV2Filtros) window.uiV2Filtros.aplicar(container);
+  }
+
+  // ---------- clientes do vendedor escolhido: cada proposta e venda (17/12) ----------
+  const ETAPA = { 'NOVO': ['Novo', 't-gray'], 'PROPOSTA ENVIADA': ['Proposta enviada', 't-blue'], 'EM NEGOCIAÇÃO': ['Em negociação', 't-orange'], 'FECHADO': ['Fechado', 't-green'], 'PERDIDO': ['Perdido', 't-red'] };
+  const ABERTO = new Set(['NOVO', 'PROPOSTA ENVIADA', 'EM NEGOCIAÇÃO']);
+  const FILTROS = [
+    ['todos', 'Todos', () => true],
+    ['proposta', 'Com proposta', (c) => Number(c.propostas_total) > 0],
+    ['venda', 'Venderam', (c) => !!c.venda],
+    ['semprop', 'Sem proposta', (c) => !Number(c.propostas_total)],
+    ['perdido', 'Perdidos', (c) => c.status === 'PERDIDO'],
+  ];
+  function clientesCard(sel, rot) {
+    const nome = esc(primeiro(sel.nome));
+    const topo = (n) => `<div class="v2-ch"><div><h3>Clientes de ${nome}</h3><small>Cadastrados, com proposta, com venda ou perdidos ${esc(rot)} · clique no cliente para abrir a ficha</small></div>${n != null ? `<span class="v2-chip t-blue">${n}</span>` : ''}</div>`;
+    if (!cli.lista) {
+      return `<div class="v2-card crd-cli">${topo(null)}<div class="v2-empty">${cli.erro ? esc(cli.erro) : 'Carregando os clientes…'}</div></div>`;
+    }
+    const L = cli.lista;
+    const f = FILTROS.find((x) => x[0] === cliFiltro) || FILTROS[0];
+    const lista = L.filter(f[2]);
+    const pills = `<div class="v2-pills crd-clpills">${FILTROS.map(([k, t, fn]) => `<button type="button" class="${k === f[0] ? 'on' : ''}" onclick="crmDesempenho.cliFiltro('${k}')">${t}<em>${L.filter(fn).length}</em></button>`).join('')}</div>`;
+
+    const etapa = (c) => { const e = ETAPA[c.status] || ['Sem etapa', 't-gray']; return `<span class="v2-chip ${e[1]}">${e[0]}</span>`; };
+    const sobre = (c) => [c.cidade ? esc(c.cidade) : '', `cadastro ${dataCurta(c.created_at)}`, c.origem ? esc(origemBonito(c.origem)) : ''].filter(Boolean).join(' · ');
+    const props = (c) => {
+      const t = Number(c.propostas_total) || 0;
+      if (!t) return { a: '<span class="crd-mut">nenhuma</span>', b: '' };
+      const p = c.ultima_proposta || {};
+      const noPer = Number(c.propostas_periodo) || 0;
+      const qtd = `${plural(t, 'proposta', 'propostas')}${noPer && noPer < t ? ` (${noPer} no período)` : ''}`;
+      const ult = [Number(p.valor) ? brl(p.valor) : '', Number(p.kwp) ? `${num(p.kwp, 2)} kWp` : ''].filter(Boolean).join(' · ');
+      const vista = p.vista ? `<span class="crd-ok">vista${p.vista_em ? ' em ' + dataCurta(p.vista_em) : ''}</span>` : '<span class="crd-mut">não vista</span>';
+      return { a: `${qtd}${ult ? ` · ${t > 1 ? 'última ' : ''}${ult}` : ''}`, b: `feita ${dataCurta(p.em)} · ${vista}` };
+    };
+    const venda = (c) => {
+      if (c.venda) return { a: `<b>${brl(c.venda.valor)}</b>`, b: `${dataCurta(c.venda.em)}${Number(c.venda.kwp) ? ' · ' + num(c.venda.kwp, 2) + ' kWp' : ''}` };
+      if (c.status === 'PERDIDO') return { a: '<span class="omc-red">perdido</span>', b: c.motivo_perda ? esc(cap(c.motivo_perda)) : '' };
+      return { a: '<span class="crd-mut">—</span>', b: '' };
+    };
+    const prox = (c) => {
+      if (!ABERTO.has(c.status)) return '<span class="crd-mut">—</span>';
+      if (!c.proxima_acao_em) return '<span class="crd-mut">sem data</span>';
+      return new Date(c.proxima_acao_em) < new Date() ? `<span class="omc-red">atrasado · ${dataCurta(c.proxima_acao_em)}</span>` : dataCurta(c.proxima_acao_em);
+    };
+    const vis = lista.slice(0, cliMostrar);
+    const abrir = (c) => `onclick="openCrm360('${esc(c.id)}')"`;
+    const linhas = vis.map((c) => {
+      const p = props(c); const v = venda(c);
+      return `<tr ${abrir(c)}>
+        <td><div class="crd-nm"><b>${esc(c.nome || 'Sem nome')}</b><small class="crd-un">${sobre(c)}</small></div></td>
+        <td>${etapa(c)}</td>
+        <td><div class="crd-nm"><span>${p.a}</span>${p.b ? `<small class="crd-un">${p.b}</small>` : ''}</div></td>
+        <td><div class="crd-nm"><span>${v.a}</span>${v.b ? `<small class="crd-un">${v.b}</small>` : ''}</div></td>
+        <td class="crd-nowrap">${prox(c)}</td>
+        <td class="crd-nowrap">${ultima(c.ultima_atividade)}</td>
+      </tr>`;
+    }).join('');
+    const cartoes = vis.map((c) => {
+      const p = props(c); const v = venda(c);
+      return `<div class="crd-clc" ${abrir(c)}>
+        <div class="crd-clc-top"><div class="crd-nm"><b>${esc(c.nome || 'Sem nome')}</b><small class="crd-un">${sobre(c)}</small></div>${etapa(c)}</div>
+        <div class="crd-clc-l"><small>Propostas</small><span>${p.a}${p.b ? `<br><small class="crd-un">${p.b}</small>` : ''}</span></div>
+        <div class="crd-clc-l"><small>Venda</small><span>${v.a}${v.b ? ` <small class="crd-un">${v.b}</small>` : ''}</span></div>
+        <div class="crd-clc-l"><small>Próximo contato</small><span>${prox(c)} <small class="crd-un">· última atividade ${ultima(c.ultima_atividade)}</small></span></div>
+      </div>`;
+    }).join('');
+    const resto = lista.length - vis.length;
+    return `<div class="v2-card crd-cli">${topo(L.length)}${L.length ? pills : ''}
+      ${lista.length ? `<div class="crd-cllist">${cartoes}</div>
+      <div class="v2-tscroll crd-cltab"><table class="v2-table omc-tab"><thead><tr><th>Cliente</th><th>Etapa</th><th>Propostas</th><th>Venda</th><th>Próximo contato</th><th>Última atividade</th></tr></thead><tbody>${linhas}</tbody></table></div>
+      ${resto > 0 ? `<div class="crd-mais"><button class="v2-btn2" onclick="crmDesempenho.mais()">Mostrar mais ${Math.min(50, resto)} de ${resto}</button></div>` : ''}`
+        : `<div class="v2-empty">${L.length ? 'Nenhum cliente nesse filtro.' : `Nenhum cliente de ${nome} com movimento nesse período.`}</div>`}
+    </div>`;
   }
 
   function redesenhar() { if (typeof renderContent === 'function') renderContent(); }
@@ -294,7 +439,9 @@
 
   window.renderComercialDesempenho = render;
   window.crmDesempenho = {
-    resp(v) { state.crmDesResp = v || ''; repintar(); },
+    resp(v) { state.crmDesResp = v || ''; cliFiltro = 'todos'; cliMostrar = 50; repintar(); },
+    cliFiltro(k) { cliFiltro = k; cliMostrar = 50; repintar(); },
+    mais() { cliMostrar += 50; repintar(); },
     unidade(v) { state.crmDesResp = ''; setAdminScopeFranquia(v); },
     periodo(k) {
       per.k = k;

@@ -199,3 +199,33 @@ html[data-ui="v2"] .v2s .crd-mlist { display: none; }
   html[data-ui="v2"] .v2s .omc-datas input { flex: 1 1 0; min-width: 0; width: 0; padding: 0 8px; font-size: 13.5px; }
   html[data-ui="v2"] .v2s .omc-per > .v2-select { flex: 1 1 0; min-width: 0; max-width: 100%; text-overflow: ellipsis; }
 }
+
+/* Desempenho 17/12: barra da meta no cartão, dica sem vendedor e lista de clientes do vendedor */
+html[data-ui="v2"] .v2s .crd-kbar { height: 6px; border-radius: 6px; background: var(--v2-line); overflow: hidden; margin-top: 8px; }
+html[data-ui="v2"] .v2s .crd-kbar i { display: block; height: 100%; border-radius: 6px; background: #FAA519; }
+html[data-ui="v2"] .v2s .crd-kbar i.ok { background: #1FA971; }
+html[data-ui="v2"] .v2s .crd-dica { display: flex; align-items: center; gap: 8px; margin: 4px 2px 0; }
+html[data-ui="v2"] .v2s .crd-dica svg { width: 16px; height: 16px; flex: none; }
+html[data-ui="v2"] .v2s .crd-mut { color: var(--v2-gray); font-weight: 600; }
+html[data-ui="v2"] .v2s .crd-cli .crd-clpills { margin: 2px 0 12px; }
+html[data-ui="v2"] .v2s .crd-cltab table.v2-table td { vertical-align: top; white-space: normal; }
+html[data-ui="v2"] .v2s .crd-cltab table.v2-table td:first-child { min-width: 190px; }
+html[data-ui="v2"] .v2s .crd-cltab table.v2-table td:nth-child(3) { min-width: 210px; }
+html[data-ui="v2"] .v2s .crd-cltab table.v2-table td.crd-nowrap { white-space: nowrap; }
+html[data-ui="v2"] .v2s .crd-cltab tr { cursor: pointer; }
+html[data-ui="v2"] .v2s .crd-cltab .crd-nm { gap: 2px; }
+html[data-ui="v2"] .v2s .crd-cltab .crd-nm b { font-weight: 800; }
+html[data-ui="v2"] .v2s .crd-cllist { display: none; }
+html[data-ui="v2"] .v2s .crd-mais { display: flex; justify-content: center; padding-top: 12px; }
+@media (max-width: 760px) {
+  html[data-ui="v2"] .v2s .crd-cltab { display: none; }
+  html[data-ui="v2"] .v2s .crd-cllist { display: flex; flex-direction: column; gap: 10px; }
+  html[data-ui="v2"] .v2s .crd-clc { border: 1.5px solid var(--v2-line); border-radius: 18px; padding: 12px 14px; cursor: pointer; display: flex; flex-direction: column; gap: 8px; }
+  html[data-ui="v2"] .v2s .crd-clc-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  html[data-ui="v2"] .v2s .crd-clc-top .crd-nm { min-width: 0; }
+  html[data-ui="v2"] .v2s .crd-clc-top .crd-nm b { font-size: 14px; font-weight: 800; overflow-wrap: anywhere; }
+  html[data-ui="v2"] .v2s .crd-clc-top .v2-chip { flex: none; font-size: 11px; padding: 3px 9px; }
+  html[data-ui="v2"] .v2s .crd-clc-l { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px; font-size: 13px; line-height: 1.35; padding-top: 8px; border-top: 1px solid var(--v2-line); }
+  html[data-ui="v2"] .v2s .crd-clc-l > small { font-size: 11.5px; color: var(--v2-gray); font-weight: 700; }
+  html[data-ui="v2"] .v2s .crd-dica { font-size: 12.5px; align-items: flex-start; }
+}
