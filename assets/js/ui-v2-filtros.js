@@ -268,5 +268,17 @@
     }).observe(main, { childList: true });
   }
 
+  // 17/12: no celular, tocar no campo de data (ex.: Personalizado De/Até) só
+  // deixava digitar; o calendário só abria no iconezinho do canto, que some no
+  // campo estreito. Agora tocar em qualquer parte do campo abre o calendário.
+  // No computador nada muda (clicar no texto continua deixando digitar).
+  const toque = window.matchMedia('(pointer: coarse)');
+  document.addEventListener('click', (e) => {
+    const el = e.target;
+    if (!el || el.tagName !== 'INPUT' || el.type !== 'date' || el.disabled || el.readOnly) return;
+    if (!(MQ.matches || toque.matches) || typeof el.showPicker !== 'function') return;
+    try { el.showPicker(); } catch (_) { /* já aberto ou navegador sem suporte: segue o normal */ }
+  });
+
   window.uiV2Filtros = { aplicar, sync, abrir, fechar };
 })();
