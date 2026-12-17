@@ -64,7 +64,11 @@
   let chaveDados = '';
   let buscando = null;
   const respAtual = () => state.crmDesResp || '';
-  const argsBase = () => ({ p_ini: filtrando() ? per.de : null, p_fim: filtrando() ? per.ate : null, p_franquia: escopoFranquia() });
+  // tipo de cliente (17/12): cad = cadastrados na plataforma, lead = Meta Ads, om = veio do O&M; '' = todos
+  const TIPOS = { cad: ['Cadastrados na plataforma', 'cadastrados pelos vendedores no período'], lead: ['Leads (Meta Ads)', 'leads do Meta Ads no período'], om: ['Clientes do O&M', 'vindos do O&M no período'] };
+  let tipo = '';
+  try { const t = localStorage.getItem('crm_desempenho_tipo') || ''; if (TIPOS[t]) tipo = t; } catch (_) {}
+  const argsBase = () => ({ p_ini: filtrando() ? per.de : null, p_fim: filtrando() ? per.ate : null, p_franquia: escopoFranquia(), p_tipo: tipo || null });
   const naTela = () => state.environment === 'comercial' && state.activeTab === 'desempenho';
 
   // ---------- clientes do vendedor escolhido (17/12) ----------
@@ -150,6 +154,8 @@
       <div class="v2-seg omc-perseg" role="group" aria-label="Período"><button class="${per.k === 'custom' ? 'on' : ''}" onclick="crmDesempenho.periodo('${per.k === 'custom' ? 'tudo' : 'custom'}')" title="${per.k === 'custom' ? 'Tirar o filtro de datas' : 'Filtrar por datas'}">${ic('calendar-range')}<span>Personalizado</span></button></div>
       ${per.k === 'custom' ? `<div class="omc-datas"><input type="date" value="${esc(per.de)}" onchange="crmDesempenho.data('de', this.value)" aria-label="De"><span>até</span><input type="date" value="${esc(per.ate)}" onchange="crmDesempenho.data('ate', this.value)" aria-label="Até"><button class="omc-perlimpa" onclick="crmDesempenho.periodo('tudo')" title="Tirar o filtro de datas" aria-label="Tirar o filtro de datas">${ic('x')}</button></div>` : ''}
       ${unidadeSel}
+      <select class="v2-select ${tipo ? 'on' : ''}" onchange="crmDesempenho.tipo(this.value)" data-titulo="Tipo de cliente" aria-label="Tipo de cliente">
+        <option value="">Todos os clientes</option>${Object.entries(TIPOS).map(([k, [t]]) => `<option value="${k}" ${k === tipo ? 'selected' : ''}>${t}</option>`).join('')}</select>
       ${respSel}
     </div>`;
   }
@@ -174,7 +180,7 @@
     };
     const rot = rotulo();
     const quem = sel ? primeiro(sel.nome) : 'a equipe';
-    setMeta(`${sel ? esc(sel.nome) : plural(V.length, 'vendedor', 'vendedores')} · ${rot}`);
+    setMeta(`${sel ? esc(sel.nome) : plural(V.length, 'vendedor', 'vendedores')}${tipo ? ' · ' + TIPOS[tipo][0] : ''} · ${rot}`);
 
     const kpi = (l, v, i, cor, f) => `<div class="v2-card v2-kpi" style="cursor:default"><div class="h"><span>${l}</span><div class="ic" style="background:${cor}1F;color:${cor}">${ic(i)}</div></div><div class="v">${v}</div><div class="foot"><span>${f}</span></div></div>`;
 
@@ -186,7 +192,7 @@
     const vendU = Number(M.vendido) || 0;
     const ondeU = varias() ? 'todas as unidades' : 'unidade';
     const kpiMeta = (titulo, p, f) => `<div class="v2-card v2-kpi crd-kmeta" style="cursor:default"><div class="h"><span>${titulo}</span><div class="ic" style="background:#FAA5191F;color:#FAA519">${ic('target')}</div></div>
-      <div class="v">${p == null ? '—' : p + '%'}</div>${p == null ? '' : `<div class="crd-kbar"><i class="${p >= 100 ? 'ok' : ''}" style="width:${Math.min(100, Math.max(0, p))}%"></i></div>`}<div class="foot"><span>${f}</span></div></div>`;
+      <div class="v">${p == null ? '—' : p + '%'}</div>${p == null ? '' : `<div class="crd-kbar"><i class="${p >= 100 ? 'ok' : ''}" style="width:${Math.min(100, Math.max(0, p))}%"></i></div>`}<div class="foot"><span>${f}${tipo ? " · a meta conta todas as vendas" : ""}</span></div></div>`;
     let metaCard;
     if (sel && Number(sel.meta_mes) > 0) {
       metaCard = kpiMeta(`Meta de ${mesNome} · ${esc(primeiro(sel.nome))}`, Math.round((Number(sel.vendido_mes) / Number(sel.meta_mes)) * 100), `${brl(sel.vendido_mes)} de ${brl(sel.meta_mes)}`);
@@ -209,7 +215,7 @@
       ${kpi('Clientes com proposta', T.cliProp, 'file-signature', '#008FD4', `${plural(T.propostas, 'proposta feita', 'propostas feitas')} · ${plural(T.vistas, 'vista', 'vistas')} pelo cliente`)}
     </div>`;
     const kpis2 = `<div class="v2-kpis crd-kpis">
-      ${kpi('Novos clientes', T.leads, 'user-plus', '#008FD4', 'cadastrados na plataforma no período')}
+      ${kpi('Novos clientes', T.leads, 'user-plus', '#008FD4', tipo ? TIPOS[tipo][1] : (T.leads ? `${soma('leads_cad')} cadastrados · ${plural(soma('leads_lead'), 'lead', 'leads')} · ${soma('leads_om')} do O&M` : 'nenhum cliente novo no período'))}
       ${kpi('Conversão em venda', pct(T.conv, T.leads), 'trending-up', '#808284', T.leads ? `${T.conv} dos ${T.leads} novos clientes viraram venda` : 'nenhum cliente novo no período')}
       ${kpi('Ciclo de venda', dias(T.ciclo), 'hourglass', '#808284', `do cadastro até a venda · 1ª proposta ${p1txt}`)}
       ${kpi('Perdidos', T.perdidos, 'archive-x', '#D14343', 'clientes marcados como perdidos')}
@@ -379,6 +385,7 @@
     const pills = `<div class="v2-pills crd-clpills">${FILTROS.map(([k, t, fn]) => `<button type="button" class="${k === f[0] ? 'on' : ''}" onclick="crmDesempenho.cliFiltro('${k}')">${t}<em>${L.filter(fn).length}</em></button>`).join('')}</div>`;
 
     const etapa = (c) => { const e = ETAPA[c.status] || ['Sem etapa', 't-gray']; return `<span class="v2-chip ${e[1]}">${e[0]}</span>`; };
+    const tipoChip = (c) => (c.tipo === 'lead' ? ' <span class="v2-chip t-blue crd-tipo">Lead Meta</span>' : c.tipo === 'om' ? ' <span class="v2-chip t-green crd-tipo">O&amp;M</span>' : '');
     const sobre = (c) => [c.cidade ? esc(c.cidade) : '', `cadastro ${dataCurta(c.created_at)}`, c.origem ? esc(origemBonito(c.origem)) : ''].filter(Boolean).join(' · ');
     const props = (c) => {
       const t = Number(c.propostas_total) || 0;
@@ -405,7 +412,7 @@
     const linhas = vis.map((c) => {
       const p = props(c); const v = venda(c);
       return `<tr ${abrir(c)}>
-        <td><div class="crd-nm"><b>${esc(c.nome || 'Sem nome')}</b><small class="crd-un">${sobre(c)}</small></div></td>
+        <td><div class="crd-nm"><b>${esc(c.nome || 'Sem nome')}${tipoChip(c)}</b><small class="crd-un">${sobre(c)}</small></div></td>
         <td>${etapa(c)}</td>
         <td><div class="crd-nm"><span>${p.a}</span>${p.b ? `<small class="crd-un">${p.b}</small>` : ''}</div></td>
         <td><div class="crd-nm"><span>${v.a}</span>${v.b ? `<small class="crd-un">${v.b}</small>` : ''}</div></td>
@@ -416,7 +423,7 @@
     const cartoes = vis.map((c) => {
       const p = props(c); const v = venda(c);
       return `<div class="crd-clc" ${abrir(c)}>
-        <div class="crd-clc-top"><div class="crd-nm"><b>${esc(c.nome || 'Sem nome')}</b><small class="crd-un">${sobre(c)}</small></div>${etapa(c)}</div>
+        <div class="crd-clc-top"><div class="crd-nm"><b>${esc(c.nome || 'Sem nome')}${tipoChip(c)}</b><small class="crd-un">${sobre(c)}</small></div>${etapa(c)}</div>
         <div class="crd-clc-l"><small>Propostas</small><span>${p.a}${p.b ? `<br><small class="crd-un">${p.b}</small>` : ''}</span></div>
         <div class="crd-clc-l"><small>Venda</small><span>${v.a}${v.b ? ` <small class="crd-un">${v.b}</small>` : ''}</span></div>
         <div class="crd-clc-l"><small>Próximo contato</small><span>${prox(c)} <small class="crd-un">· última atividade ${ultima(c.ultima_atividade)}</small></span></div>
@@ -443,6 +450,7 @@
     cliFiltro(k) { cliFiltro = k; cliMostrar = 50; repintar(); },
     mais() { cliMostrar += 50; repintar(); },
     unidade(v) { state.crmDesResp = ''; setAdminScopeFranquia(v); },
+    tipo(v) { tipo = TIPOS[v] ? v : ''; try { localStorage.setItem('crm_desempenho_tipo', tipo); } catch (_) {} cliFiltro = 'todos'; cliMostrar = 50; redesenhar(); },
     periodo(k) {
       per.k = k;
       if (k === 'custom' && (!per.de || !per.ate)) { const h = hoje0(); per.de = ymd(new Date(h.getFullYear(), h.getMonth(), 1)); per.ate = ymd(h); }
