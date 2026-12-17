@@ -551,6 +551,8 @@
   // Edição manual completa do título (valor, descrição, documento, datas).
   function finTitEdit(id) {
     const t = finTitById(id); if (!t) return;
+    // visual novo: card do título com tudo editável + timeline (ui-v2-fin.js, 17/12/2026)
+    if (window.uiV2Fin && window.uiV2Fin.cardTitulo && window.uiV2Fin.cardTitulo(id)) return;
     finEnsureChrome();
     document.getElementById('fin-modal-card').innerHTML = `
       <div class="sticky top-0 bg-[#0a0a0a] border-b border-neutral-800 px-5 py-4 flex items-start justify-between gap-3">

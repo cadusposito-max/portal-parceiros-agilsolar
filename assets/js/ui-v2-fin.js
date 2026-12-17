@@ -128,7 +128,7 @@
     const pago = Number(t.pago) || 0, aberto = Math.max(0, Number(t.saldo) || 0);
     const a = acaoReceber(t);
     const acts = t.st === 'pago'
-      ? `<button class="v2-btn2" onclick="uiV2Fin.fecharDlg(); finTitEdit('${esc(t.id)}')">${ic('pencil')}Editar título</button>`
+      ? `<button class="v2-btn2" onclick="uiV2Fin.cardTitulo('${esc(t.id)}')">${ic('pencil')}Editar título</button>`
       : `<button class="v2-btnp vfin-receber" onclick="uiV2Fin.fecharDlg(); ${a.js}">${ic('check')}${a.prox ? `Receber a ${ordinal(a.prox.numero)} parcela` : `Receber ${brl(aberto)}`}</button>`;
     abrirDlg(`
       <header><div><small>Extrato</small><h3>${esc(t.cli)}</h3><span>${chipDe(t)}${esc(descricao(t))}</span></div><button class="v2-sq" title="Fechar" onclick="uiV2Fin.fecharDlg()">${ic('x')}</button></header>
@@ -137,13 +137,10 @@
       <div class="vfin-dlg-acts">${acts}</div>`);
     const card = document.querySelector('#vfin-dlg .card'); if (card) card.classList.add('vfin-exw');
   }
-  // linha da lista: no celular o toque abre o extrato; no computador, título em aberto abre o Receber
-  const ehCelular = () => window.matchMedia('(max-width: 760px)').matches;
+  // linha da lista: abre o card do título (17/12/2026); Receber e Extrato seguem nos botões da linha
   function recLinha(id) {
     const t = REC.rows.find((x) => x.id === id); if (!t) return;
-    if (t.st === 'pago' || ehCelular()) { extratoTitulo(id); return; }
-    const a = acaoReceber(t);
-    if (a.prox) parcReceber(a.prox.id); else window.finTitBaixar(t.id);
+    cardTitulo(id);
   }
 
   async function renderReceber(container) {
@@ -291,18 +288,253 @@
     const r = btn.getBoundingClientRect();
     const m = document.createElement('div');
     m.id = 'vfin-menu'; m.dataset.id = id;
-    const baixo = window.innerHeight - r.bottom > 210;
-    m.style.top = (baixo ? r.bottom + 6 : r.top - 6 - 235) + 'px';
+    const baixo = window.innerHeight - r.bottom > 260;
+    m.style.top = (baixo ? r.bottom + 6 : r.top - 6 - 280) + 'px';
     m.style.left = Math.max(8, r.right - 220) + 'px';
     const op = (icone, txt, fn, cls = '') => `<button class="${cls}" onclick="uiV2Fin.fecharMenu(); ${fn}('${esc(id)}')">${ic(icone)}${txt}</button>`;
     const parcelado = !!planoDoTitulo(id);
     // parcelamento é amarrado à venda: título de O&M recebe direto (parcial/bipartido no Receber)
     const tt = REC.rows.find((t) => t.id === id), om = ehOM(tt) || ehCar(tt); // carregador: igual ao O&M, sem venda de kit por trás
     m.innerHTML = op('receipt', 'Ver extrato', 'uiV2Fin.extratoTitulo') + (parcelado ? op('calendar-range', 'Ver parcelas', 'uiV2Fin.parcVerDoTitulo') : om ? '' : op('calendar-range', 'Parcelar o saldo', 'uiV2Fin.parcNovoDoTitulo'))
-      + op('calendar-clock', 'Mudar vencimento', 'finTitReneg') + op('pencil', 'Editar título', 'finTitEdit') + op('x', 'Cancelar título', 'finTitCancelar', 'r') + op('trash-2', 'Apagar título', 'finTitExcluir', 'r');
+      + op('calendar-clock', 'Mudar vencimento', 'finTitReneg') + op('pencil', 'Editar título', 'uiV2Fin.cardTitulo') + op('history', 'Histórico de alterações', 'uiV2Fin.tcHistorico') + op('x', 'Cancelar título', 'finTitCancelar', 'r') + op('trash-2', 'Apagar título', 'finTitExcluir', 'r');
     document.body.appendChild(m);
     icons();
   }
+  // ==================== CARD DO TÍTULO (17/12/2026) ====================
+  // Pedido do chefe: quase tudo editável, até recebimento e parcela já pagos, com uma
+  // timeline do título mostrando cada alteração (de → para), quem fez e o motivo.
+  // Abas: Dados · Recebimentos · Parcelas · Timeline. Com dinheiro já recebido, o
+  // motivo é obrigatório. O histórico é gravado no banco por trigger (fin_titulo_historico),
+  // então Receber, Mudar vencimento, parcela etc. também entram na timeline.
+  const TC = { id: null, aba: 'dados', edit: null, hist: null, histErro: false, salvando: false };
+  const MEIOS_TC = ['PIX', 'Transferência', 'Boleto', 'Cartão de crédito', 'Cartão de débito', 'Dinheiro', 'Financiamento', 'Cheque'];
+  const tcTit = () => REC.rows.find((x) => x.id === TC.id) || null;
+  // plano do título, inclusive o já quitado (planoDoTitulo só devolve o ativo)
+  function tcPlano(t) {
+    if (!t) return null;
+    return PARC.rows.find((p) => p.fin_titulo_id === t.id) || planoDoTitulo(t.id, t.cli) || null;
+  }
+  // outros títulos do mesmo cliente (venda, O&M, carregador)
+  function tcIrmaos(t) {
+    return REC.rows.filter((x) => (t.cliente_id && x.cliente_id ? x.cliente_id === t.cliente_id : x.cli === t.cli));
+  }
+  const tcOrigem = (t) => (ehOM(t) ? 'O&M' : ehCar(t) ? 'Carregador' : 'Venda');
+  const tcVal = (id) => { const el = document.getElementById(id); return el ? el.value : ''; };
+
+  function cardTitulo(id, aba) {
+    const t = REC.rows.find((x) => x.id === id);
+    if (!t) { if (window.finToast) finToast('Título não encontrado. Atualize a tela.', 'warn'); return; }
+    fecharMenu();
+    if (TC.id !== id) { TC.hist = null; TC.histErro = false; }
+    TC.id = id; TC.aba = aba || 'dados'; TC.edit = null;
+    pintarCard(true);
+    tcCarregarHist();
+  }
+  async function tcCarregarHist() {
+    const id = TC.id;
+    try {
+      const { data, error } = await supabaseClient.rpc('list_fin_titulo_historico', { p_id: id });
+      if (error) throw error;
+      if (TC.id !== id) return;
+      TC.hist = data || []; TC.histErro = false;
+    } catch (err) {
+      console.warn('[fin] histórico do título', err);
+      if (TC.id !== id) return;
+      TC.hist = []; TC.histErro = true;
+    }
+    if (document.getElementById('vfin-dlg') && document.querySelector('#vfin-dlg .vfin-tc')) pintarCard(false);
+  }
+
+  function pintarCard(abrir) {
+    const t = tcTit(); if (!t) { fecharDlg(); return; }
+    const valor = Number(t.valor) || 0, pago = Number(t.pago) || 0, aberto = Math.max(0, Number(t.saldo) || 0);
+    const g = grupo(t), s = SIT[g];
+    const plano = tcPlano(t);
+    const bx = Array.isArray(t.baixas) ? t.baixas : [];
+    const irmaos = tcIrmaos(t);
+    const tab = (id, lbl, icone, n) => `<button class="${TC.aba === id ? 'on' : ''}" onclick="uiV2Fin.tcAba('${id}')">${ic(icone)}${lbl}${n != null ? `<em>${n}</em>` : ''}</button>`;
+    const troca = irmaos.length > 1 ? `<div class="vfin-tc-irm"><span>Títulos do cliente</span>${irmaos.map((x) => `<button class="${x.id === t.id ? 'on' : ''}" onclick="uiV2Fin.cardTitulo('${esc(x.id)}','${TC.aba}')">${esc(tcOrigem(x))} · ${brl(x.st === 'pago' ? x.valor : x.saldo)}${x.st === 'pago' ? ' <small>quitado</small>' : ''}</button>`).join('')}</div>` : '';
+    let corpo = '';
+    if (TC.aba === 'dados') corpo = tcDadosHtml(t, pago);
+    else if (TC.aba === 'rec') corpo = tcRecHtml(t, bx, aberto);
+    else if (TC.aba === 'parc') corpo = tcParcHtml(t, plano);
+    else corpo = tcTimelineHtml();
+    const html = `
+      <header><div><small>Título · ${esc(tcOrigem(t))}${t.emi_iso ? ' de ' + dataBR(t.emi_iso) : ''}</small><h3>${esc(t.cli)}</h3><span>${chipDe(t)}${esc(descricao(t))}</span>
+        <div class="vfin-tc-st"><span class="v2-chip dot ${s[1]}">${g === 'vencido' ? `Vencido ${quandoTxt(t)}` : s[0]}</span>${t.st !== 'pago' && t.venc_iso ? `<span class="vfin-tc-venc">${ic('calendar')}vence ${dataBR(t.venc_iso)}</span>` : ''}</div></div>
+        <button class="v2-sq" title="Fechar" onclick="uiV2Fin.fecharDlg()">${ic('x')}</button></header>
+      ${troca}
+      <div class="vfin-ex-nums vfin-tc-nums"><div><span>Valor do título</span><b>${brl(valor)}</b></div><div><span>Recebido</span><b class="g">${brl(pago)}</b></div><div><span>Em aberto</span><b>${brl(aberto)}</b></div></div>
+      <div class="vfin-tc-tabs">${tab('dados', 'Dados', 'file-text', null)}${tab('rec', 'Recebimentos', 'receipt', bx.length || null)}${tab('parc', 'Parcelas', 'calendar-range', plano ? plano.n : null)}${tab('tl', 'Timeline', 'history', TC.hist ? TC.hist.length : null)}</div>
+      <div class="vfin-tc-corpo">${corpo}</div>`;
+    const card = document.querySelector('#vfin-dlg .card.vfin-tc');
+    if (abrir || !card) {
+      abrirDlg(html);
+      const c = document.querySelector('#vfin-dlg .card'); if (c) c.classList.add('vfin-tc');
+    } else {
+      const rola = card.querySelector('.vfin-tc-corpo'); const y = rola ? rola.scrollTop : 0;
+      card.innerHTML = html; icons();
+      const r2b = card.querySelector('.vfin-tc-corpo'); if (r2b) r2b.scrollTop = y;
+    }
+    const f = document.querySelector('#vfin-dlg .vfin-tc-ed input, #vfin-dlg .vfin-tc-ed select'); if (f) f.focus();
+  }
+  const tcMotivo = (obrig, dica) => `<label class="vfin-campo vfin-tc-mot"><span>Motivo da alteração${obrig ? '' : ' <em>opcional</em>'}</span><input id="vfin-tc-mot" type="text" autocomplete="off" maxlength="300" placeholder="${esc(dica || 'Ex.: cliente pagou R$ 50,00 a mais no boleto')}"></label>`;
+  const tcBotoes = (salvarJs, rotulo = 'Salvar', cls = 'v2-btnp') => `<div class="vfin-tc-btns"><button class="v2-btn2" onclick="uiV2Fin.tcCancelar()">Cancelar edição</button><button class="${cls}" id="vfin-tc-ok" onclick="${salvarJs}">${ic('check')}${rotulo}</button></div>`;
+
+  // ---- aba Dados ----
+  const TC_CAMPOS = [
+    ['descricao', 'Descrição', (t) => t.desc_raw || '—'],
+    ['documento', 'Documento', (t) => t.doc_raw || '—'],
+    ['valor', 'Valor do título', (t) => brl(t.valor) + (Number(t.desconto) ? ` <small>(já com desconto de ${brl(t.desconto)})</small>` : '')],
+    ['emissao', 'Emissão', (t) => (t.emi_iso ? dataBR(t.emi_iso) : '—')],
+    ['vencimento', 'Vencimento', (t) => (t.venc_iso ? dataBR(t.venc_iso) : '—')],
+  ];
+  function tcDadosHtml(t, pago) {
+    const e = TC.edit && TC.edit.t === 'd' ? TC.edit.k : null;
+    const linhas = TC_CAMPOS.map(([k, lbl, ver]) => {
+      if (k === e) {
+        const v = k === 'descricao' ? t.desc_raw : k === 'documento' ? t.doc_raw : k === 'valor' ? fmt2(t.valor) : k === 'emissao' ? t.emi_iso : t.venc_iso;
+        const tipo = k === 'emissao' || k === 'vencimento' ? 'date' : 'text';
+        return `<div class="vfin-tc-ed"><label class="vfin-campo"><span>${lbl}</span><input id="vfin-tc-v" type="${tipo}" ${k === 'valor' ? 'inputmode="decimal"' : ''} value="${esc(v || '')}" autocomplete="off"></label>
+          ${k === 'valor' && pago > 0 ? `<small class="vfin-dica">Já entrou ${brl(pago)}: o valor não pode ficar abaixo disso.</small>` : ''}
+          ${pago > 0 ? tcMotivo(true) : ''}${tcBotoes(`uiV2Fin.tcSalvarDado('${k}')`)}</div>`;
+      }
+      return `<div class="vfin-tc-l"><span class="k">${lbl}</span><span class="v">${k === 'valor' ? ver(t) : esc(ver(t))}</span><button class="v2-sq" title="Editar ${lbl.toLowerCase()}" onclick="uiV2Fin.tcEditar({t:'d',k:'${k}'})">${ic('pencil')}</button></div>`;
+    }).join('');
+    const acoes = `<div class="vfin-tc-mais">
+      ${t.st !== 'pago' ? `<button class="v2-btn2" onclick="uiV2Fin.fecharDlg(); finTitReneg('${esc(t.id)}')">${ic('calendar-clock')}Mudar vencimento</button>` : ''}
+      <button class="v2-btn2 vfin-apagar" onclick="uiV2Fin.fecharDlg(); finTitCancelar('${esc(t.id)}')">${ic('x')}Cancelar título</button>
+      <button class="v2-btn2 vfin-apagar" onclick="uiV2Fin.fecharDlg(); finTitExcluir('${esc(t.id)}')">${ic('trash-2')}Apagar título</button></div>`;
+    return `<div class="vfin-tc-lista">${linhas}</div>${pago > 0 ? `<div class="vfin-nota">${ic('info')}Este título já tem dinheiro recebido: toda alteração pede o motivo e fica na Timeline.</div>` : ''}${acoes}`;
+  }
+  async function tcSalvarDado(k) {
+    const t = tcTit(); if (!t) return;
+    const pago = Number(t.pago) || 0;
+    const campos = { descricao: t.desc_raw || '', documento: t.doc_raw || '', valor: Number(t.valor) || 0, emissao: t.emi_iso || null, vencimento: t.venc_iso || null };
+    const v = tcVal('vfin-tc-v');
+    if (k === 'valor') {
+      const n = num2(v);
+      if (!(n > 0)) { finToast('Informe um valor maior que zero', 'warn'); return; }
+      if (n < pago - 0.009) { finToast(`O valor não pode ficar abaixo do já recebido (${brl(pago)})`, 'warn'); return; }
+      campos.valor = r2(n);
+    } else if (k === 'emissao' || k === 'vencimento') campos[k] = v || null;
+    else campos[k] = v.trim();
+    const mot = tcVal('vfin-tc-mot').trim();
+    if (pago > 0 && !mot) { finToast('Diga o motivo da alteração', 'warn'); document.getElementById('vfin-tc-mot').focus(); return; }
+    await tcGravar('editar_fin_titulo', { p_id: t.id, p_descricao: campos.descricao, p_documento: campos.documento, p_valor: campos.valor,
+      p_emissao: campos.emissao, p_vencimento: campos.vencimento, p_motivo: mot || null }, 'Título atualizado');
+  }
+
+  // ---- aba Recebimentos ----
+  function tcRecHtml(t, bx, aberto) {
+    const e = TC.edit;
+    const des = Number(t.desconto) || 0;
+    const linhas = bx.map((b) => {
+      const bid = esc(b.id || '');
+      if (e && (e.t === 'r' || e.t === 'rx') && e.id === b.id) {
+        if (e.t === 'rx') return `<div class="vfin-tc-ed apagar"><b>Apagar o recebimento de ${brl(b.valor)} (${esc(b.meio || 'Sem forma')} · ${dataBR(b.data)})?</b>
+          <small class="vfin-dica">O valor volta para o saldo em aberto.${/^Parcela \d+\//.test(b.meio || '') ? ' A parcela que ele pagou volta a ficar em aberto.' : ''}</small>
+          ${tcMotivo(true, 'Ex.: lançado em duplicidade')}${tcBotoes(`uiV2Fin.tcApagarRec('${bid}')`, 'Apagar recebimento', 'v2-btnp vfin-tc-perigo')}</div>`;
+        const meios = MEIOS_TC.includes(b.meio) || !b.meio ? MEIOS_TC : [b.meio, ...MEIOS_TC];
+        return `<div class="vfin-tc-ed"><div class="vfin-tc-g3">
+            <label class="vfin-campo"><span>Data</span><input id="vfin-tc-rd" type="date" value="${esc(b.data || '')}" max="${hojeIso()}"></label>
+            <label class="vfin-campo"><span>Forma</span><select id="vfin-tc-rm">${meios.map((m) => `<option ${m === b.meio ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></label>
+            <label class="vfin-campo"><span>Valor</span><input id="vfin-tc-rv" type="text" inputmode="decimal" value="${esc(fmt2(b.valor))}" autocomplete="off"></label></div>
+          ${/^Parcela \d+\//.test(b.meio || '') ? `<small class="vfin-dica">Recebimento de parcela: a parcela acompanha o valor e a data.</small>` : ''}
+          ${tcMotivo(true)}${tcBotoes(`uiV2Fin.tcSalvarRec('${bid}')`)}</div>`;
+      }
+      return `<div class="vfin-tc-l rec"><span class="k">${b.data ? dataCurta(b.data) : '—'}</span><span class="v">${esc(b.meio || 'Sem forma')}${b.por ? `<small>lançado por ${esc(b.por)}</small>` : ''}</span><b class="g">${brl(b.valor)}</b>
+        ${b.id ? `<button class="v2-sq" title="Editar recebimento" onclick="uiV2Fin.tcEditar({t:'r',id:'${bid}'})">${ic('pencil')}</button><button class="v2-sq vfin-apagar" title="Apagar recebimento" onclick="uiV2Fin.tcEditar({t:'rx',id:'${bid}'})">${ic('trash-2')}</button>` : ''}</div>`;
+    }).join('');
+    const desc = des ? `<div class="vfin-tc-l rec"><span class="k">—</span><span class="v">Desconto${t.desconto_motivo ? `<small>${esc(t.desconto_motivo)}</small>` : ''}</span><b class="o">− ${brl(des)}</b></div>` : '';
+    const a = acaoReceber(t);
+    const receber = aberto > 0 ? `<button class="v2-btnp vfin-receber" onclick="uiV2Fin.fecharDlg(); ${a.js}">${ic('plus')}${a.prox ? `Receber a ${ordinal(a.prox.numero)} parcela` : 'Lançar recebimento'}</button>` : '';
+    return `<div class="vfin-tc-lista">${linhas || '<div class="vfin-tc-vz">Nenhum recebimento ainda.</div>'}${desc}</div>${receber ? `<div class="vfin-tc-mais">${receber}</div>` : ''}`;
+  }
+  async function tcSalvarRec(id) {
+    const data = tcVal('vfin-tc-rd'), meio = tcVal('vfin-tc-rm'), valor = num2(tcVal('vfin-tc-rv'));
+    const mot = tcVal('vfin-tc-mot').trim();
+    if (!data) { finToast('Informe a data do recebimento', 'warn'); return; }
+    if (data > hojeIso()) { finToast('A data do recebimento não pode ser no futuro', 'warn'); return; }
+    if (!(valor > 0)) { finToast('Informe um valor maior que zero', 'warn'); return; }
+    if (!mot) { finToast('Diga o motivo da alteração', 'warn'); document.getElementById('vfin-tc-mot').focus(); return; }
+    await tcGravar('editar_fin_baixa', { p_id: id, p_valor: r2(valor), p_data: data, p_meio: meio, p_motivo: mot }, 'Recebimento atualizado');
+  }
+  async function tcApagarRec(id) {
+    const mot = tcVal('vfin-tc-mot').trim();
+    if (!mot) { finToast('Diga o motivo', 'warn'); document.getElementById('vfin-tc-mot').focus(); return; }
+    await tcGravar('excluir_fin_baixa', { p_id: id, p_motivo: mot }, 'Recebimento apagado');
+  }
+
+  // ---- aba Parcelas ----
+  function tcParcHtml(t, plano) {
+    if (!plano) {
+      const om = ehOM(t) || ehCar(t);
+      return `<div class="vfin-tc-vz">Este título não está parcelado.</div>${t.st !== 'pago' && !om ? `<div class="vfin-tc-mais"><button class="v2-btn2" onclick="uiV2Fin.fecharDlg(); uiV2Fin.parcNovoDoTitulo('${esc(t.id)}')">${ic('calendar-range')}Parcelar o saldo</button></div>` : ''}`;
+    }
+    const e = TC.edit && TC.edit.t === 'p' ? TC.edit.id : null;
+    const linhas = plano.parcelas.map((x) => {
+      const xid = esc(x.id);
+      if (x.id === e) {
+        return `<div class="vfin-tc-ed"><b>${ordinal(x.numero)} parcela</b><div class="vfin-tc-g3">
+            <label class="vfin-campo"><span>Vencimento</span><input id="vfin-tc-pv" type="date" value="${esc(x.venc || '')}"></label>
+            <label class="vfin-campo"><span>Valor</span><input id="vfin-tc-pval" type="text" inputmode="decimal" value="${esc(fmt2(x.valor))}" autocomplete="off"></label>
+            <label class="vfin-campo"><span>Situação</span><select id="vfin-tc-ps" onchange="document.getElementById('vfin-tc-pe-box').hidden = this.value !== 'paga'"><option value="aberta" ${!x.paga ? 'selected' : ''}>Em aberto</option><option value="paga" ${x.paga ? 'selected' : ''}>Paga</option></select></label></div>
+          <label class="vfin-campo" id="vfin-tc-pe-box" ${x.paga ? '' : 'hidden'}><span>Paga em</span><input id="vfin-tc-pe" type="date" value="${esc(x.pago_em || hojeIso())}" max="${hojeIso()}"></label>
+          <small class="vfin-dica">${x.paga ? 'Já paga: o recebimento dela acompanha o valor e a data. Voltar para "Em aberto" tira o recebimento.' : 'Marcar como paga lança o recebimento no título.'}</small>
+          ${tcMotivo(x.paga)}${tcBotoes(`uiV2Fin.tcSalvarParc('${xid}')`)}</div>`;
+      }
+      const atras = !x.paga && x.venc && diasAte(x.venc) < 0;
+      const sit = x.paga ? `<span class="v2-chip t-green">Paga${x.pago_em ? ' ' + dataCurta(x.pago_em) : ''}</span>` : atras ? '<span class="v2-chip t-red">Atrasada</span>' : '<span class="v2-chip">Em aberto</span>';
+      return `<div class="vfin-tc-l parc"><span class="k"><b>${ordinal(x.numero)}</b></span><span class="v">${x.venc ? dataBR(x.venc) : '—'}<small>${brl(x.valor)}</small></span>${sit}<button class="v2-sq" title="Editar parcela" onclick="uiV2Fin.tcEditar({t:'p',id:'${xid}'})">${ic('pencil')}</button></div>`;
+    }).join('');
+    return `<div class="vfin-tc-sub">${plano.n}× · ${plano.pagas} de ${plano.n} pagas · dá para editar até as já pagas</div><div class="vfin-tc-lista">${linhas}</div>`;
+  }
+  async function tcSalvarParc(id) {
+    let x = null; for (const p of PARC.rows) { x = p.parcelas.find((y) => y.id === id); if (x) break; }
+    if (!x) return;
+    const venc = tcVal('vfin-tc-pv'), valor = num2(tcVal('vfin-tc-pval')), paga = tcVal('vfin-tc-ps') === 'paga', pe = tcVal('vfin-tc-pe');
+    const mot = tcVal('vfin-tc-mot').trim();
+    if (!venc) { finToast('Informe o vencimento', 'warn'); return; }
+    if (!(valor > 0)) { finToast('Informe um valor maior que zero', 'warn'); return; }
+    if (paga && (!pe || pe > hojeIso())) { finToast(pe ? 'A data do pagamento não pode ser no futuro' : 'Informe quando foi paga', 'warn'); return; }
+    if (x.paga && !mot) { finToast('Diga o motivo da alteração', 'warn'); document.getElementById('vfin-tc-mot').focus(); return; }
+    await tcGravar('editar_fin_parcela', { p_id: id, p_valor: r2(valor), p_vencimento: venc, p_paga: paga, p_pago_em: paga ? pe : null, p_motivo: mot || null }, 'Parcela atualizada');
+  }
+
+  // ---- aba Timeline ----
+  function tcTimelineHtml() {
+    if (!TC.hist) return '<div class="vfin-tc-vz">Carregando o histórico…</div>';
+    if (TC.histErro) return '<div class="vfin-tc-vz">Não deu para carregar o histórico agora.</div>';
+    if (!TC.hist.length) return '<div class="vfin-tc-vz">Nenhuma alteração registrada ainda.</div>';
+    const quando = (s) => { const [d, h] = String(s || '').split('T'); return d ? `${dataBR(d)}${h ? ' às ' + h : ''}` : ''; };
+    return `<div class="vfin-tc-tl">${TC.hist.map((h) => {
+      const mud = (Array.isArray(h.mudancas) ? h.mudancas : []).map((m) => `<div class="m"><span>${esc(m.c)}:</span> ${m.de != null && m.de !== '' ? `<s>${esc(m.de)}</s> → ` : ''}${m.para != null && m.para !== '' ? `<b>${esc(m.para)}</b>` : '<i>apagado</i>'}</div>`).join('');
+      return `<div class="i"><div class="q"><b>${esc(h.por || 'Sistema')}</b> · ${quando(h.quando)}</div><div class="a">${esc(h.acao)}</div>${mud}${h.motivo ? `<div class="mot">Motivo: ${esc(h.motivo)}</div>` : ''}</div>`;
+    }).join('')}</div>`;
+  }
+
+  // grava, atualiza a lista e o card (sem fechar)
+  async function tcGravar(rpc, args, msg) {
+    if (TC.salvando) return;
+    TC.salvando = true;
+    const btn = document.getElementById('vfin-tc-ok'); if (btn) btn.disabled = true;
+    try { await window.finRpc(rpc, args); } catch (_) { TC.salvando = false; if (btn) btn.disabled = false; return; }
+    TC.salvando = false;
+    TC.edit = null;
+    finToast(msg, 'ok');
+    await tcRecarregarDados();
+    pintarCard(false);
+    tcCarregarHist();
+  }
+  async function tcRecarregarDados() {
+    if (recAberta()) { await recRecarregar(); return; }
+    const [r] = await Promise.all([window.finRpc('list_fin_titulos', { p_filter: 'todos' }).catch(() => null), carregarParcelamentos().catch(() => null)]);
+    if (r) { REC.rows = r; window.finUsarTitulos(r); }
+    if (naTela('recebiveis', '.vfin-parc-body')) pintarParcelamentos();
+    else atualizarTelaAberta();
+  }
+
   document.addEventListener('click', (e) => { if (!e.target.closest('#vfin-menu')) fecharMenu(); });
   window.addEventListener('scroll', fecharMenu, true);
   window.addEventListener('resize', fecharMenu);
@@ -1766,6 +1998,14 @@
     receberTitulo: (t) => (v2on() ? (receberTitulo(t), true) : false),
     rxModo, rxParte, rxCampo, rxAdd, rxTirar, rxOk, rxFmt: (s) => fmt2(num2(s)),
     extratoTitulo, recLinha,
+    // card do título (17/12/2026)
+    // sem o título na lista (tela que não carregou A receber), quem chamou usa a janela antiga
+    cardTitulo: (id, aba) => (v2on() && REC.rows.some((x) => x.id === id) ? (cardTitulo(id, aba), true) : false),
+    tcHistorico: (id) => cardTitulo(id, 'tl'),
+    tcAba(a) { TC.aba = a; TC.edit = null; pintarCard(false); },
+    tcEditar(e) { TC.edit = e; pintarCard(false); },
+    tcCancelar() { TC.edit = null; pintarCard(false); },
+    tcSalvarDado, tcSalvarRec, tcApagarRec, tcSalvarParc,
     rxExtrato() { if (!RX) return; RX.ext = !RX.ext; pintarRx(); },
     // "ver os anteriores": no Receber redesenha com tudo; na janela do extrato já está tudo
     rxExtratoTudo() { if (RX) { RX.tudo = true; pintarRx(); } },
