@@ -995,11 +995,8 @@ async function initPublishedVersionWatcher() {
   _bindPublishedVersionVisibilityHandler();
 }
 
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', initPublishedVersionWatcher, { once: true });
-} else {
-  initPublishedVersionWatcher();
-}
+// Desligado em 21/12/2026: o aviso de versão nova é o do update-notice.js
+// (lê assets/build.json, gerado a cada push). Este aqui duplicava o aviso.
 
 
 // ==========================================
