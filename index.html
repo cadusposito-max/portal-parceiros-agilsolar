@@ -57,7 +57,7 @@
   <link rel="stylesheet" href="assets/css/ui-v2/modais.css?v=20261022-registrar-venda" data-ui-v2 media="not all">
   <link rel="stylesheet" href="assets/css/ui-v2/chat.css?v=20261117-bolinha" data-ui-v2 media="not all">
   <link rel="stylesheet" href="assets/css/ui-v2/admin.css?v=20261210-leads-mes" data-ui-v2 media="not all">
-  <link rel="stylesheet" href="assets/css/ui-v2/login.css?v=20261201-senha-codigo" data-ui-v2 media="not all">
+  <link rel="stylesheet" href="assets/css/ui-v2/login.css?v=20261221-codigo-8" data-ui-v2 media="not all">
   <link rel="stylesheet" href="assets/css/ui-v2/rede.css?v=20261021-celular" data-ui-v2 media="not all">
   <link rel="stylesheet" href="assets/css/ui-v2/eng.css?v=20261216-eng-protocolo" data-ui-v2 media="not all">
   <link rel="stylesheet" href="assets/css/ui-v2/obras.css?v=20261116-os-link" data-ui-v2 media="not all">
@@ -261,13 +261,13 @@
         </div>
       </div>
 
-      <!-- ESQUECI A SENHA: e-mail → código de 6 números → senha nova (auth.js, fp*) -->
+      <!-- ESQUECI A SENHA: e-mail → código de 8 números → senha nova (auth.js, fp*) -->
       <div id="fp-step" class="hidden">
         <div class="fp-barra" aria-hidden="true"><i></i><i></i><i></i></div>
 
         <form id="fp-p1" class="fp-painel" novalidate>
           <h2>Esqueceu a senha?</h2>
-          <p class="fp-sub">Digite o e-mail do seu login. Vamos mandar um código de 6 números pra confirmar que é você.</p>
+          <p class="fp-sub">Digite o e-mail do seu login. Vamos mandar um código de 8 números pra confirmar que é você.</p>
           <label for="fp-email">E-mail</label>
           <input type="email" id="fp-email" class="fp-in" autocomplete="email" placeholder="vendedor@agilsolar.com">
           <div id="fp-captcha-1" class="fp-captcha"></div>
@@ -1266,7 +1266,7 @@
   local('utils.js',            '20261221-aviso');
   local('scroll-x.js',         '20261007-sx');
   local('api.js',              '20261216-clientes-todos');
-  local('auth.js',             '20261210-mobilidade');
+  local('auth.js',             '20261221-codigo-8');
   local('comunicados.js',      '20261203-quem-leu');
   local('dashboard.js',        '20260925-layout-c');
   local('cidades.js',          '20260703-crm1');

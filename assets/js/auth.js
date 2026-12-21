@@ -721,14 +721,14 @@ async function _finishLogin(user, email) {
   if (typeof captureEvent === 'function') captureEvent('login_success', { source: 'portal' });
 }
 
-// --- Esqueci a senha: e-mail → código de 6 números → senha nova ---
+// --- Esqueci a senha: e-mail → código de 8 números → senha nova ---
 // Tudo dentro do cartão do login (#fp-step). O Supabase exige o Turnstile no
 // pedido do código (/recover), então cada etapa que envia e-mail tem o próprio
 // widget (render explícito, token separado do login). O código chega pelo
 // modelo "Reset password" do Supabase ({{ .Token }}) e é conferido com
 // verifyOtp(type 'recovery'), que abre uma sessão de recuperação. O link antigo
 // do e-mail (#type=recovery / PASSWORD_RECOVERY) cai direto na etapa 3.
-const FP_OTP_LEN = 6;
+const FP_OTP_LEN = 8; // igual ao "Email OTP Length" do Supabase (Auth → Email)
 const _FP_KEY_EMAIL = 'recovery_email';
 const _fp = { email: '', widgets: {}, tokens: {}, timer: null, mfaFactorId: null, ocupado: false };
 

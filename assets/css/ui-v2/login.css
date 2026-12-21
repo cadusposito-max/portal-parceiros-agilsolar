@@ -151,7 +151,7 @@ html[data-ui="v2"] body #fp-step .fp-in {
 html[data-ui="v2"] body #fp-step .fp-in::placeholder { color: var(--v2-gray); font-weight: 500; opacity: .8; }
 html[data-ui="v2"] body #fp-step :is(.fp-in, .fp-otp input):focus { border-color: var(--v2-blue); background: var(--v2-card); box-shadow: 0 0 0 4px color-mix(in srgb, var(--v2-blue) 18%, transparent); }
 html[data-ui="v2"] body #fp-step .fp-in-num { font-size: 22px; font-weight: 800; letter-spacing: .4em; text-align: center; font-variant-numeric: tabular-nums; }
-html[data-ui="v2"] body #fp-step .fp-otp { display: flex; gap: 8px; justify-content: space-between; margin-top: 20px; }
+html[data-ui="v2"] body #fp-step .fp-otp { display: flex; gap: 7px; justify-content: space-between; margin-top: 20px; }
 html[data-ui="v2"] body #fp-step .fp-otp input {
   flex: 1 1 0; min-width: 0; max-width: 56px; height: 60px; padding: 0; text-align: center; border-radius: 14px; border: 1.5px solid transparent;
   background: var(--v2-bg); color: var(--v2-ink); font: inherit; font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; outline: 0;
@@ -188,6 +188,6 @@ html[data-ui="v2"] body #fp-step .fp-ok { width: 64px; height: 64px; margin: 0 a
 html[data-ui="v2"][data-theme="dark"] body #fp-step .fp-ok { color: #6FD39A; }
 html[data-ui="v2"] body #fp-step .fp-ok svg { width: 30px; height: 30px; stroke-width: 2.6px; }
 @media (max-width: 380px) {
-  html[data-ui="v2"] body #fp-step .fp-otp { gap: 6px; }
-  html[data-ui="v2"] body #fp-step .fp-otp input { height: 54px; font-size: 21px; }
+  html[data-ui="v2"] body #fp-step .fp-otp { gap: 5px; }
+  html[data-ui="v2"] body #fp-step .fp-otp input { height: 50px; font-size: 20px; border-radius: 12px; }
 }
