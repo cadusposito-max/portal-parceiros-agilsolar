@@ -9,15 +9,17 @@
 .dlg-campo { display: block; width: 100%; height: 44px; margin: 14px 0 0; padding: 0 14px; border: 1px solid var(--v2-line-strong, #D3DAE1); border-radius: var(--v2-r-ctl, 12px); background: var(--v2-card, #fff); color: var(--v2-ink, #0F1B26); font: inherit; font-size: 16px; font-weight: 600; outline: 0; }
 .dlg-campo:focus { border-color: var(--v2-blue, #008FD4); box-shadow: 0 0 0 4px rgba(0,143,212,.14); }
 .dlg-pe { display: flex; justify-content: flex-end; gap: 8px; padding: 22px 24px 24px; }
-.dlg-bt { height: 42px; min-width: 112px; padding: 0 18px; border: 1px solid var(--v2-line-strong, #D3DAE1); border-radius: var(--v2-r-ctl, 12px); background: var(--v2-card, #fff); color: var(--v2-ink, #0F1B26); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.dlg-bt { min-height: 42px; line-height: 1.2; min-width: 112px; padding: 0 18px; border: 1px solid var(--v2-line-strong, #D3DAE1); border-radius: var(--v2-r-ctl, 12px); background: var(--v2-card, #fff); color: var(--v2-ink, #0F1B26); font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .dlg-bt:hover { background: var(--v2-hover, #EAF0F5); }
 .dlg-bt.pri { background: var(--v2-orange, #FAA519); border-color: var(--v2-orange, #FAA519); color: var(--v2-orange-ink, #3D2600); }
 .dlg-bt.pri:hover { background: #F29A05; }
+.dlg-bt.pri.perigo { background: var(--v2-red, #D14343); border-color: var(--v2-red, #D14343); color: #fff; }
+.dlg-bt.pri.perigo:hover { background: var(--v2-red, #D14343); filter: brightness(.93); }
 .dlg-bt:focus-visible { outline: 3px solid rgba(0,143,212,.45); outline-offset: 2px; }
 @media (max-width: 480px) {
   .dlg-corpo { padding: 20px 20px 0; }
   .dlg-pe { padding: 20px; }
-  .dlg-bt { flex: 1; min-width: 0; height: 46px; }
+  .dlg-bt { flex: 1 1 auto; min-width: 0; min-height: 46px; }
 }
 @keyframes dlg-fundo { from { opacity: 0; } }
 @keyframes dlg-entra { from { opacity: 0; transform: translateY(8px); } }

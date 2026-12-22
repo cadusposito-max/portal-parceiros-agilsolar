@@ -309,19 +309,14 @@ function _processToastQueue() {
 }
 
 // --- Modal de confirmação genérico ---
-function showConfirmModal(message, onConfirm, confirmLabel = 'CONFIRMAR', danger = true) {
-  document.getElementById('confirm-modal-msg').innerText = message;
-  const btnYes = document.getElementById('btn-confirm-yes');
-  btnYes.innerText = confirmLabel;
-  btnYes.className = danger
-    ? 'flex-1 py-3 bg-red-600 hover:bg-red-500 text-white font-black uppercase tracking-widest transition-colors text-sm'
-    : 'flex-1 py-3 bg-orange-600 hover:bg-orange-500 text-black font-black uppercase tracking-widest transition-colors text-sm';
-  btnYes.onclick = () => { hideConfirmModal(); onConfirm(); };
-  document.getElementById('confirm-modal-overlay').classList.remove('hidden');
-}
-
-function hideConfirmModal() {
-  document.getElementById('confirm-modal-overlay').classList.add('hidden');
+// Abre o diálogo interno (dialogo.js) e chama onConfirm só se a pessoa confirmar.
+// Rótulo todo em maiúsculas vira frase ("EXCLUIR VENDA" → "Excluir venda"; "2FA" fica).
+function showConfirmModal(message, onConfirm, confirmLabel = 'Confirmar', danger = true) {
+  let ok = String(confirmLabel);
+  if (ok === ok.toUpperCase()) {
+    ok = ok.replace(/\S+/g, (p) => (/\d/.test(p) ? p : p.toLowerCase())).replace(/^./, (l) => l.toUpperCase());
+  }
+  Dialogo.confirmar(message, { ok, perigo: danger }).then((sim) => { if (sim) onConfirm(); });
 }
 
 // ==========================================

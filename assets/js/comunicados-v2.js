@@ -625,7 +625,7 @@
     if (quem) { quem.remove(); return; }
     const ler = document.getElementById('cmv-ler');
     if (ler) { if (ler.classList.contains('previa') || !ler.querySelector('[data-ler="li"]')) fecharLeitura(); return; }
-    if (document.getElementById('cmv-ed') && !document.querySelector('#confirm-modal-overlay:not(.hidden)')) fecharEditor();
+    if (document.getElementById('cmv-ed')) fecharEditor(); // com o diálogo de confirmação aberto, o Esc nem chega aqui
   });
 
   // ---------------------------------------------------------------- obrigatório ao entrar

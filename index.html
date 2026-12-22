@@ -84,7 +84,7 @@
   <link rel="stylesheet" href="assets/css/ui-v2/mobile.css?v=20261118-barra-jornada" data-ui-v2 media="not all">
   <!-- Launcher (escolha de ambiente): carrega sempre, usa os tokens do v2 com fallback claro -->
   <link rel="stylesheet" href="assets/css/ui-v2/launcher.css?v=20261006-lch">
-  <link rel="stylesheet" href="assets/css/dialogo.css?v=20261222-dialogo">
+  <link rel="stylesheet" href="assets/css/dialogo.css?v=20261222-modal">
   <link rel="stylesheet" href="assets/css/cnpj-receita.css?v=20261010-cnpj">
   <!-- Tailwind PRÉ-COMPILADO (antes era o cdn.tailwindcss.com, que compilava CSS dentro do navegador e
        deixava a plataforma pesada em PC fraco). Fica depois dos outros CSS, na mesma posição em que o CDN
@@ -1148,25 +1148,6 @@
   <span id="toast-msg" class="font-black uppercase tracking-wider text-sm">NOTIFICAÇÃO</span>
 </div>
 
-<!-- MODAL: CONFIRMAÇÃO GENÉRICA -->
-<div id="confirm-modal-overlay" class="fixed inset-0 z-[150] flex items-center justify-center bg-black/90 backdrop-blur-md p-4 hidden">
-  <div class="bg-neutral-900 border-2 border-red-600/40 w-full max-w-sm shadow-[0_0_50px_rgba(239,68,68,0.2)] animate-fade-in-up">
-    <div class="p-6 space-y-5">
-      <div class="flex items-center gap-3">
-        <div class="bg-red-600/20 p-3 shrink-0">
-          <i data-lucide="alert-triangle" class="w-6 h-6 text-red-500"></i>
-        </div>
-        <h3 class="text-white font-black uppercase tracking-widest text-sm">Confirmar Ação</h3>
-      </div>
-      <p id="confirm-modal-msg" class="text-neutral-400 text-sm font-medium leading-relaxed"></p>
-      <div class="flex gap-3 pt-2">
-        <button onclick="hideConfirmModal()" class="flex-1 py-3 bg-neutral-800 hover:bg-neutral-700 text-white font-black uppercase tracking-widest transition-colors text-sm border border-neutral-700">Cancelar</button>
-        <button id="btn-confirm-yes" class="flex-1 py-3 bg-red-600 hover:bg-red-500 text-white font-black uppercase tracking-widest transition-colors text-sm">CONFIRMAR</button>
-      </div>
-    </div>
-  </div>
-</div>
-
 <!-- MODAL: FECHAR VENDA -->
 <!-- z-[93]: acima da ficha CRM 360 (z-90) — abre por cima sem fechá-la -->
 <div id="fecha-venda-modal" class="fixed inset-0 z-[93] flex items-center justify-center p-4 hidden" onclick="if (event.target === this) closeFechaVenda()">
@@ -1240,10 +1221,10 @@
   }
 
   local('treino.js',           '20261216-paginas');
-  local('dialogo.js',          '20261222-dialogo');
+  local('dialogo.js',          '20261222-modal');
   local('config.js',           '20261210-desempenho');
   local('analytics.js',        '20261117-sem-gravacao');
-  local('utils.js',            '20261221-aviso');
+  local('utils.js',            '20261222-modal');
   local('scroll-x.js',         '20261007-sx');
   local('api.js',              '20261216-clientes-todos');
   local('auth.js',             '20261221-codigo-8');
@@ -1269,7 +1250,7 @@
   local('kit-montado.js',     '20261222-avulso');
   local('produtos.js',         '20261222-dialogo');
   local('pb-dimensionar.js',   '20261210-mobilidade');
-  local('proposta-builder.js', '20261222-avulso');
+  local('proposta-builder.js', '20261222-modal');
   local('centro-custo-calc.js', '20261125-micro');
   local('centro-custo-tela.js', '20261215-carregador-venda');
   local('centro-custo-carregador.js', '20261217-carregador-kw');
@@ -1322,7 +1303,7 @@
   local('admin-tarefas-auto.js', '20261118-tarefas-auto');
   local('tour-orcamento.js',   '20261117-consumo');
   local('notificacoes.js',     '20261222-dialogo');
-  local('comunicados-v2.js',   '20261203-quem-leu');
+  local('comunicados-v2.js',   '20261222-modal');
   local('parceiro.js',         '20261104-parceiro');
   local('tarefas.js',          '20261222-dialogo');
 })();

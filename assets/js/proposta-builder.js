@@ -2101,7 +2101,12 @@ async function confirmarFechaVenda() {
     // `origem` só existe depois que o modal salvou; a ficha grava só o representante.
     const novaVendaId = novaVenda && novaVenda[0] && novaVenda[0].id;
     if (novaVendaId && !client.documentos_dados?.origem && typeof canGerarDocumentos === 'function' && canGerarDocumentos()) {
-      setTimeout(() => showConfirmModal('Venda registrada! Gerar contrato e procuração agora?', () => abrirDocumentosVenda(novaVendaId), 'GERAR AGORA', false), 900);
+      // o diálogo fica acima de tudo: espera a comemoração fechar para não cobri-la
+      const oferecer = () => {
+        if (document.getElementById('sale-celebration')) { setTimeout(oferecer, 200); return; }
+        showConfirmModal('Venda registrada! Gerar contrato e procuração agora?', () => abrirDocumentosVenda(novaVendaId), 'GERAR AGORA', false);
+      };
+      setTimeout(oferecer, 900);
     }
 
   } catch (err) {

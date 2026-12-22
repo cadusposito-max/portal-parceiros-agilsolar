@@ -5,6 +5,7 @@
 // por automação (fica travado esperando um OK). Aqui tudo é HTML comum.
 //
 //   if (!(await Dialogo.confirmar('Apagar a regra?'))) return;
+//   await Dialogo.confirmar('Excluir a venda?', { ok: 'Excluir', perigo: true })  // rótulo e botão vermelho
 //   const v = await Dialogo.perguntar('Nova data:', '2026-12-22');  // null = cancelou
 //   await Dialogo.copiar('Copie o link:', url);                     // true = copiou
 //
@@ -68,7 +69,7 @@
     }
     const pe = no('div', 'dlg-pe');
     const nao = no('button', 'dlg-bt', 'Cancelar');
-    const sim = no('button', 'dlg-bt pri', o.ok || 'Confirmar');
+    const sim = no('button', `dlg-bt pri${o.perigo ? ' perigo' : ''}`, o.ok || 'Confirmar');
     nao.type = sim.type = 'button';
     nao.id = 'dlg-cancelar';
     sim.id = 'dlg-confirmar';
@@ -78,7 +79,7 @@
     return { el, card, campo, nao, sim };
   }
 
-  // o: { texto, ok, campo, valor, soLeitura, aoConfirmar }
+  // o: { texto, ok, perigo, campo, valor, soLeitura, aoConfirmar }
   function abrir(o) {
     const mostrar = () => new Promise((resolve) => {
       const d = montar(o);
@@ -167,7 +168,7 @@
   }
 
   window.Dialogo = {
-    confirmar: (texto) => abrir({ texto }).then((r) => r.ok),
+    confirmar: (texto, { ok, perigo } = {}) => abrir({ texto, ok, perigo }).then((r) => r.ok),
     perguntar: (texto, valor) => abrir({ texto, campo: true, valor }).then((r) => (r.ok ? r.valor : null)),
     copiar: (texto, valor) => abrir({ texto, campo: true, valor, soLeitura: true, ok: 'Copiar', aoConfirmar: copiarCampo }).then((r) => r.ok),
     aberto: () => !!aberto,
