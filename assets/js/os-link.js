@@ -215,12 +215,12 @@
     },
     recarregar: (tipo, ref) => buscar(tipo, ref, true),
     async gerar(tipo, ref, b, trocar) {
-      if (trocar && !window.confirm('Gerar outro link? O link atual para de funcionar na hora e você precisa mandar o novo para a equipe. O que a equipe já enviou continua.')) return;
+      if (trocar && !await Dialogo.confirmar('Gerar outro link? O link atual para de funcionar na hora e você precisa mandar o novo para a equipe. O que a equipe já enviou continua.')) return;
       await gravar(tipo, ref, 'os_link_gerar', { p_tipo: tipo, p_ref: ref }, trocar ? 'Link novo criado · o anterior parou de funcionar' : 'Link criado · mande para a equipe', b);
     },
     async cancelar(tipo, ref, b) {
       const L = L_(tipo, ref); if (!L) return;
-      if (!window.confirm('Cancelar o link da equipe? Ele para de funcionar na hora. As fotos já enviadas ficam no cliente.')) return;
+      if (!await Dialogo.confirmar('Cancelar o link da equipe? Ele para de funcionar na hora. As fotos já enviadas ficam no cliente.')) return;
       await gravar(tipo, ref, 'os_link_cancelar', { p_id: L.id }, 'Link cancelado', b);
     },
     whats(tipo, ref) {
@@ -230,7 +230,7 @@
     async copiar(tipo, ref) {
       const L = L_(tipo, ref); if (!L || !L.token) return;
       try { await navigator.clipboard.writeText(link(L.token)); toast('Link copiado'); }
-      catch (_) { window.prompt('Copie o link:', link(L.token)); }
+      catch (_) { if (await Dialogo.copiar('Copie o link:', link(L.token))) toast('Link copiado'); }
     },
     concluirObra(ref) {
       if (window.obras && typeof window.obras.concluirModal === 'function') window.obras.concluirModal();

@@ -597,7 +597,7 @@
     closeFinModal(); finToast('Título atualizado', 'ok'); renderRec();
   }
   async function finTitCancelar(id) {
-    if (!window.confirm('Cancelar este título?')) return;
+    if (!await Dialogo.confirmar('Cancelar este título?')) return;
     try { await finRpc('cancelar_fin_titulo', { p_id: id }); } catch (_) { return; }
     finToast('Título cancelado', 'info'); renderRec();
   }
@@ -608,7 +608,7 @@
     const msg = `Apagar este título${nome ? ` de ${nome}` : ''}?\n\n`
       + 'Ele sai do Financeiro junto com o que foi recebido nele. Não dá para desfazer.\n'
       + 'Use quando o título está duplicado (ex.: a venda foi refeita).';
-    if (!window.confirm(msg)) return;
+    if (!await Dialogo.confirmar(msg)) return;
     let r;
     try { r = await finRpc('excluir_fin_titulo', { p_id: id }); } catch (_) { return; }
     finToast(r && r.projeto_apagado ? 'Título apagado (com a comissão da venda antiga)' : 'Título apagado', 'ok');
@@ -1049,7 +1049,7 @@
     closeFinModal(); finToast('Item atualizado', 'ok'); renderPrec();
   }
   async function finDelPrecItem(id) {
-    if (!window.confirm('Remover este item da composição?')) return;
+    if (!await Dialogo.confirmar('Remover este item da composição?')) return;
     try { await finRpc('delete_fin_precificacao_item', { p_id:id }); } catch (_) { return; }
     finToast('Item removido', 'info'); renderPrec();
   }

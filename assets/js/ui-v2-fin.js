@@ -1371,7 +1371,7 @@
 
   async function chegou(id) {
     const v = VEN.rows.find((x) => x.id === id); if (!v || !v.oc) return;
-    if (!confirm(`Confirmar que o kit de ${v.cli} chegou?`)) return;
+    if (!await Dialogo.confirmar(`Confirmar que o kit de ${v.cli} chegou?`)) return;
     try { await window.finRpc('set_fin_oc_status', { p_id: v.oc.id, p_status: 'entregue' }); } catch (_) { return; }
     if (window.finToast) finToast('Kit entregue', 'ok');
     await depoisDaAcao(document.getElementById('vfin-ficha') ? id : null);
@@ -1379,7 +1379,7 @@
   // marcou "chegou" sem querer: volta para Comprado (a data de entrega é apagada)
   async function naoChegou(id) {
     const v = VEN.rows.find((x) => x.id === id); if (!v || !v.oc) return;
-    if (!confirm(`Desfazer a entrega do kit de ${v.cli}? Ele volta para "Comprado".`)) return;
+    if (!await Dialogo.confirmar(`Desfazer a entrega do kit de ${v.cli}? Ele volta para "Comprado".`)) return;
     try { await window.finRpc('set_fin_oc_status', { p_id: v.oc.id, p_status: 'comprado' }); } catch (_) { return; }
     if (window.finToast) finToast('Entrega desfeita: kit voltou para Comprado', 'ok');
     await depoisDaAcao(document.getElementById('vfin-ficha') ? id : null);
@@ -1743,7 +1743,7 @@
     await prRecarregar();
   }
   async function prDesfazer(id) {
-    if (!window.confirm('Desfazer o pagamento deste prêmio? Ele volta a ficar a pagar.')) return;
+    if (!await Dialogo.confirmar('Desfazer o pagamento deste prêmio? Ele volta a ficar a pagar.')) return;
     try { await window.finRpc('desfazer_fin_premio', { p_id: id }); } catch (_) { return; }
     finToast('Pagamento desfeito', 'ok');
     await prRecarregar();
@@ -1813,7 +1813,7 @@
   }
   async function eqDesfazer(id) {
     const p = (PAG.eq || []).find((x) => x.id === id); if (!p) return;
-    if (!confirm(`Desfazer o pagamento de ${p.equipe_nome} (${p.cliente_nome || ''})? A conta volta para A pagar.`)) return;
+    if (!await Dialogo.confirmar(`Desfazer o pagamento de ${p.equipe_nome} (${p.cliente_nome || ''})? A conta volta para A pagar.`)) return;
     try { await window.finRpc('obra_pag_equipe_desfazer', { p_id: id }); } catch (_) { return; }
     if (window.finToast) finToast('Pagamento desfeito', 'ok');
     await recarregarEquipes();
@@ -1908,7 +1908,7 @@
   }
   async function omDesfazer(id) {
     const c = (PAG.om || []).find((x) => x.id === id); if (!c) return;
-    if (!confirm(`Desfazer o pagamento de "${c.nome}" (${c.numero})? O custo volta para A pagar.`)) return;
+    if (!await Dialogo.confirmar(`Desfazer o pagamento de "${c.nome}" (${c.numero})? O custo volta para A pagar.`)) return;
     try { await window.finRpc('fin_om_custo_desfazer', { p_id: id }); } catch (_) { return; }
     if (window.finToast) finToast('Pagamento desfeito', 'ok');
     await recarregarOm();
@@ -1986,7 +1986,7 @@
     const ids = PAG.com.filter((x) => nomeVend(x.vendedor) === nome && x.st === 'liberado');
     if (!ids.length) return;
     const total = ids.reduce((s, x) => s + (Number(x.valor) || 0), 0);
-    if (!confirm(`Marcar como pagas ${plural(ids.length, 'comissão', 'comissões')} de ${nome} (${brl(total)})?`)) return;
+    if (!await Dialogo.confirmar(`Marcar como pagas ${plural(ids.length, 'comissão', 'comissões')} de ${nome} (${brl(total)})?`)) return;
     try { for (const x of ids) await window.finRpc('set_fin_comissao_status', { p_id: x.id, p_status: 'pago' }); } catch (_) { /* o erro já apareceu */ }
     if (window.finToast) finToast('Comissões pagas', 'ok');
     await depoisDaAcao(null);

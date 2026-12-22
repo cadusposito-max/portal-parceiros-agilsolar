@@ -1465,8 +1465,9 @@
     copiarLink(id) {
       const url = linkProposta(id);
       const ok = () => has('showToast') && showToast('LINK DA PROPOSTA COPIADO');
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(ok, () => window.prompt('Copie o link:', url));
-      else window.prompt('Copie o link:', url);
+      const naMao = () => Dialogo.copiar('Copie o link:', url).then((copiou) => { if (copiou) ok(); });
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(ok, naMao);
+      else naMao();
     },
     setHoje(m) { hoje.modo = m; hoje.tudo = false; repintarHoje(); },
     hojeTudo(v) { hoje.tudo = !!v; repintarHoje(); },

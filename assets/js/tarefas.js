@@ -154,7 +154,7 @@
 
   async function excluir(id) {
     const t = TF.lista.find((x) => x.id === id);
-    if (!t || !confirm(`Excluir a tarefa "${t.titulo}"?`)) return;
+    if (!t || !await Dialogo.confirmar(`Excluir a tarefa "${t.titulo}"?`)) return;
     const { error } = await supabaseClient.rpc('tarefa_excluir', { p_id: id });
     if (error) { toast(msgErro(error)); return; }
     remover(id);
@@ -168,9 +168,12 @@
     if (typeof _crm360Tab !== 'undefined' && _crm360Tab === 'timeline' && has('crmFetchAtividades')) crmFetchAtividades(clienteId);
   }
 
-  async function abrirCliente(id) {
+  function abrirCliente(id) {
     if (!id) return;
     fecharPainel();
+    if (has('sairDoDocumento')) sairDoDocumento(() => irAoCliente(id)); else irAoCliente(id);
+  }
+  async function irAoCliente(id) {
     try {
       if (state.environment !== 'comercial' && has('setEnvironment')) setEnvironment('comercial');
       if (!(state.clientes || []).some((c) => String(c.id) === String(id))) {

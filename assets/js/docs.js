@@ -112,12 +112,21 @@
     if (D.abrirDepois) { const id = D.abrirDepois; D.abrirDepois = null; return abrirDoc(id); }
     pintar();
   }
-  // documento sendo escrito: confirma antes de trocar de aba ou de ambiente
-  function podeSair() {
+  // documento sendo escrito: confirma antes de trocar de aba ou de ambiente.
+  // Devolve true se pode sair já; senão pergunta e, se confirmar, chama continuar().
+  let saindo = null; // destino pedido, enquanto a pergunta está aberta
+  function podeSair(continuar) {
     if (!naDoc() || D.view !== 'editar') return true;
-    if (!confirm('Sair sem salvar o documento?')) return false;
-    D.view = 'lista'; D.editId = null; D.pdfNovo = null;
-    return true;
+    const jaPerguntando = !!saindo;
+    saindo = continuar || (() => {});
+    if (jaPerguntando) return false;
+    Dialogo.confirmar('Sair sem salvar o documento?').then((ok) => {
+      const seguir = saindo; saindo = null;
+      if (!ok) return;
+      D.view = 'lista'; D.editId = null; D.pdfNovo = null;
+      seguir();
+    });
+    return false;
   }
 
   // título e subtítulo no topo da plataforma (o shell mostra "Arquivos" em cima)

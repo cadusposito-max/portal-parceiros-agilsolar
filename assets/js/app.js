@@ -1154,6 +1154,16 @@ function closeOmMoreMenuOnOutside(ev) {
   closeOmMoreMenu();
 }
 
+// Documento sendo escrito nos Arquivos: true = segurou e está perguntando; se a
+// pessoa confirmar a saída, "continuar" roda. Quem troca de ambiente e ainda faz
+// algo depois usa sairDoDocumento(fn), senão o resto rodaria antes da resposta.
+function seguraDocumento(continuar) {
+  return state.environment === 'arquivos' && !!(window.DOCS && window.DOCS.podeSair) && !window.DOCS.podeSair(continuar);
+}
+function sairDoDocumento(fn) {
+  if (!seguraDocumento(fn)) fn();
+}
+
 function setEnvironment(env) {
   if (state.isTecnico) return; // técnico não troca de ambiente
   if (state.isParceiro && env !== 'comercial' && !ENVS_CONTEUDO.includes(env)) return; // parceiro: Comercial, Marketing e Documentação
@@ -1166,7 +1176,7 @@ function setEnvironment(env) {
   if (env === 'engenharia' && !state.canEng) return; // sem acesso à Engenharia
   if (state.environment === env) return;
   // saindo dos Arquivos com um documento sendo escrito: pergunta antes
-  if (state.environment === 'arquivos' && window.DOCS && window.DOCS.podeSair && !window.DOCS.podeSair()) return;
+  if (seguraDocumento(() => setEnvironment(env))) return;
 
   // Não fecha o menu: ao trocar de seção, o usuário vê as abas da nova seção.
   if (typeof chatHandleAppTabChange === 'function') chatHandleAppTabChange();
@@ -1381,7 +1391,7 @@ function setTab(tabId) {
     stopDashboardClock();
     const arq = state.environment === 'arquivos';
     // documento sendo escrito: pergunta antes de sair dele
-    if (arq && window.DOCS && window.DOCS.podeSair && !window.DOCS.podeSair()) return;
+    if (arq && seguraDocumento(() => setTab(tabId))) return;
     if (arq) state.arqActiveTab = tabId; else state.mktActiveTab = tabId;
     // clicar numa aba volta pro começo dela (fecha documento/editor aberto)
     const mod = arq ? window.DOCS : window.MKT;

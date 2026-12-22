@@ -210,15 +210,16 @@
     pintar();
     const ins = document.querySelectorAll('.omcu-tab tbody tr:last-child .c-nome input'); if (ins[0]) ins[0].focus();
   }
-  function tirar(i) {
+  async function tirar(i) {
     const x = C.itens[i]; if (!x || x.status === 'pago') return;
-    if ((x.nome || num(x.vu)) && aprovada() && !confirm(`Tirar "${x.nome || 'item'}"? Ele sai também do A pagar do Financeiro.`)) return;
-    C.itens.splice(i, 1);
+    if ((x.nome || num(x.vu)) && aprovada() && !await Dialogo.confirmar(`Tirar "${x.nome || 'item'}"? Ele sai também do A pagar do Financeiro.`)) return;
+    const pos = C.itens.indexOf(x); if (pos < 0 || x.status === 'pago') return; // pode ter mudado enquanto perguntava
+    C.itens.splice(pos, 1);
     agendar(); pintar();
   }
-  function sugerir() {
+  async function sugerir() {
     const abertos = C.itens.filter((x) => x.status !== 'pago' && (String(x.nome || '').trim() || num(x.vu)));
-    if (abertos.length && !confirm('Trocar os itens que ainda não foram pagos pela sugestão? Os valores digitados neles serão apagados.')) return;
+    if (abertos.length && !await Dialogo.confirmar('Trocar os itens que ainda não foram pagos pela sugestão? Os valores digitados neles serão apagados.')) return;
     const pagos = C.itens.filter((x) => x.status === 'pago');
     C.itens = pagos.concat(sugestao(C.p && C.p.tipo_servico).map(([tipo, nome, un]) => ({ id: uid(), tipo, nome, qtd: '1', un, vu: '', status: 'aberto', pago_em: null })));
     agendar(); pintar();

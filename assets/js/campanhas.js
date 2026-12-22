@@ -957,7 +957,7 @@
       const msg = `Passar ${c.nome} para desconto sobre o catálogo? ${nK ? `As ${nK} cópias de kit saem de linha (não são apagadas). ` : ''}As propostas já feitas continuam como estão.`;
       const run = () => { c._confirmouDesconto = true; salvar(publicada); };
       if (typeof showConfirmModal === 'function') showConfirmModal(msg, run, 'Passar para desconto');
-      else if (window.confirm(msg)) run();
+      else Dialogo.confirmar(msg).then((ok) => { if (ok) run(); });
       return;
     }
     salvando = true;
@@ -1009,7 +1009,7 @@
       desenhar();
     };
     if (typeof showConfirmModal === 'function') showConfirmModal(msg, run, 'Excluir');
-    else if (window.confirm(msg)) run();
+    else Dialogo.confirmar(msg).then((ok) => { if (ok) run(); });
   }
 
   // chave liga/desliga (div em vez de label: o painel do admin reescreve texto de label)

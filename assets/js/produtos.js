@@ -2271,7 +2271,7 @@ async function handleEquipSpreadsheetSelection(event) {
       `Linhas ignoradas: ${mapped.errors.length}`,
       '', 'Deseja importar agora?',
     ].join('\n');
-    if (!confirm(summary)) return;
+    if (!await Dialogo.confirmar(summary)) return;
 
     showToast('IMPORTANDO EQUIPAMENTOS...');
     const result = await importEquipamentos(mapped.validRows);

@@ -672,7 +672,7 @@
     const de = precoProposta(alvo._proposta);
     const para = r2(alvo.receita);
     if (!(para > 0) || para === r2(de)) return;
-    if (!confirm(`Mudar o preço da proposta de ${money(de)} para ${money(para)}?\n\nO cliente (no mesmo link), o PDF e o vendedor passam a ver o novo valor. A mudança fica registrada na timeline do cliente.`)) return;
+    if (!await Dialogo.confirmar(`Mudar o preço da proposta de ${money(de)} para ${money(para)}?\n\nO cliente (no mesmo link), o PDF e o vendedor passam a ver o novo valor. A mudança fica registrada na timeline do cliente.`)) return;
     _aplicando = true;
     try {
       const { data, error } = await supabaseClient.rpc('aplicar_preco_proposta', { p_proposta_id: alvo.propostaId, p_valor: para });
@@ -721,6 +721,20 @@
       const base = l.b === 'vk' ? venda - kit : venda;
       l.v = base > 0 ? r2(atual / base * 100) : 0;
     }
+    renderLinhas();
+  }
+
+  async function voltarAoPadrao() {
+    if (TODAS.some((l) => ajustado(l.key)) && !await Dialogo.confirmar('Voltar todos os custos ao padrão da unidade?\n\nOs ajustes feitos nesta proposta serão descartados.')) return;
+    if (!cur) return;
+    TODAS.forEach((l) => { if ((!l.contrato || podeContrato()) && cur.padrao[l.key]) cur.linhas[l.key] = clone(cur.padrao[l.key]); });
+    cur.margem_alvo = cur.margem_alvo_padrao;
+    cur.projetoRede = cur.projetoRedePadrao;
+    cur.artInclusa = false; // ART é à parte do projeto da Rede (decisão de 09/10)
+    const projeto = CentroCustoCalc.projeto(cur.projetoRede, cur.kwp);
+    cur.projetoPendente = projeto == null;
+    cur.linhas.projeto_rede = linha('brl', projeto || 0, 'v');
+    const a = document.querySelector('[data-orc-alvo]'); if (a) a.value = fmtIn(cur.margem_alvo);
     renderLinhas();
   }
 
@@ -797,18 +811,7 @@
         const def = TODAS.find((l) => l.key === k);
         if (def && (!def.contrato || podeContrato()) && cur.padrao[k]) { cur.linhas[k] = clone(cur.padrao[k]); renderLinhas(); }
       }
-      else if (act === 'reset-todas') {
-        if (TODAS.some((l) => ajustado(l.key)) && !confirm('Voltar todos os custos ao padrão da unidade?\n\nOs ajustes feitos nesta proposta serão descartados.')) return;
-        TODAS.forEach((l) => { if ((!l.contrato || podeContrato()) && cur.padrao[l.key]) cur.linhas[l.key] = clone(cur.padrao[l.key]); });
-        cur.margem_alvo = cur.margem_alvo_padrao;
-        cur.projetoRede = cur.projetoRedePadrao;
-        cur.artInclusa = false; // ART é à parte do projeto da Rede (decisão de 09/10)
-        const projeto = CentroCustoCalc.projeto(cur.projetoRede, cur.kwp);
-        cur.projetoPendente = projeto == null;
-        cur.linhas.projeto_rede = linha('brl', projeto || 0, 'v');
-        const a = document.querySelector('[data-orc-alvo]'); if (a) a.value = fmtIn(cur.margem_alvo);
-        renderLinhas();
-      }
+      else if (act === 'reset-todas') { voltarAoPadrao(); }
       else if (act === 'save') { saveScenario(); }
       else if (act === 'aplicar') { aplicarNaProposta(); }
       else if (act === 'reset') { resetScenario(); }
@@ -835,8 +838,8 @@
   const estado = (c) => JSON.stringify({ r: r2(c.receita), k: r2(c.kit), e: c.extras, l: c.linhas, m: num(c.margem_alvo), d: [c.modulos, c.kwp, c.inversores, c.kwInversor] });
   const sujo = () => !!cur && cur._snap != null && cur._snap !== estado(cur);
 
-  function closeOverlay(force) {
-    if (force !== true && sujo() && !confirm('Sair sem salvar?\n\nO que foi alterado nesta precificação será perdido.')) return;
+  async function closeOverlay(force) {
+    if (force !== true && sujo() && !await Dialogo.confirmar('Sair sem salvar?\n\nO que foi alterado nesta precificação será perdido.')) return;
     const el = document.getElementById('orc-dre-overlay');
     if (el) el.remove();
     document.removeEventListener('keydown', onKeydown);
@@ -881,8 +884,9 @@
 
   async function resetScenario() {
     if (!cur || !cur._proposta) return;
-    if (cur.origem === 'banco' ? !confirm('Apagar a precificação salva desta proposta?')
-      : sujo() && !confirm('Descartar o que foi digitado e recomeçar do valor da venda?')) return;
+    if (cur.origem === 'banco' ? !await Dialogo.confirmar('Apagar a precificação salva desta proposta?')
+      : sujo() && !await Dialogo.confirmar('Descartar o que foi digitado e recomeçar do valor da venda?')) return;
+    if (!cur) return;
     const alvo = cur;
     try {
       if (alvo.origem === 'banco') {

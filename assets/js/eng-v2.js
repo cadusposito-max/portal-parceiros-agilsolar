@@ -1203,7 +1203,7 @@
     if (!r || !c.projId || c.sujo || r.checks.some((k) => !k.ok)) return;
     const pj = (E.projetos || []).find((x) => x.id === c.projId);
     const difs = pj ? vendidoDiferencas(pj.snapshot || {}, calcEquip('mod'), calcEquip('inv')) : [];
-    if (difs.length && !confirm(`O cálculo não bate com a venda:\n\n${difs.join('\n').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'")}\n\nSalvar no projeto mesmo assim?`)) return;
+    if (difs.length && !await Dialogo.confirmar(`O cálculo não bate com a venda:\n\n${difs.join('\n').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'")}\n\nSalvar no projeto mesmo assim?`)) return;
     const d = { ...r, manual: true, status: 'ok', motivo: null };
     await ocupado('eg-c-salvar', async () => {
       try {
@@ -1348,7 +1348,7 @@
     const alvo = (E.kits || []).filter((k) => k.ativo !== false && !kitLigado(k)).map((k) => ({ k, s: sugerirVinculo(k) })).filter(({ s }) => s.modulo_id && s.inversor_id && s.modulo_qtd && s.inversor_qtd);
     const semSug = (E.kits || []).filter((k) => k.ativo !== false && !kitLigado(k)).length - alvo.length;
     if (!alvo.length) { toast('Nenhum kit deu para ligar pelo nome. Cadastre os equipamentos que faltam no catálogo.'); return; }
-    if (!confirm(`Ligar ${alvo.length} kit(s) pelo nome?${semSug ? `\n${semSug} kit(s) ficam de fora (equipamento não encontrado no catálogo).` : ''}`)) return;
+    if (!await Dialogo.confirmar(`Ligar ${alvo.length} kit(s) pelo nome?${semSug ? `\n${semSug} kit(s) ficam de fora (equipamento não encontrado no catálogo).` : ''}`)) return;
     let ok = 0;
     for (const { k, s } of alvo) {
       try { await rpc('eng_vincular_kit', { p_produto: k.id, p_modulo: s.modulo_id, p_modulo_qtd: s.modulo_qtd, p_inversor: s.inversor_id, p_inversor_qtd: s.inversor_qtd }); Object.assign(k, s); ok++; } catch (e) { console.warn('[eng] vincular', k.name, e); }
@@ -2135,7 +2135,7 @@
   async function docPasta() {
     const { p } = docDoAberto(null);
     if (!p) return;
-    try { await navigator.clipboard.writeText(pastaNome(p)); toast('Copiado: ' + pastaNome(p)); } catch (_) { prompt('Copie o nome da pasta:', pastaNome(p)); }
+    try { await navigator.clipboard.writeText(pastaNome(p)); toast('Copiado: ' + pastaNome(p)); } catch (_) { Dialogo.copiar('Copie o nome da pasta:', pastaNome(p)); }
   }
   function docProb(id) {
     const { a } = docDoAberto(id);
@@ -2323,7 +2323,7 @@
   async function anxExcluir(pid, id) {
     const p = (E.projetos || []).find((x) => x.id === pid);
     const a = p && anexosProjeto(p).find((x) => x.id === id);
-    if (!a || !confirm('Excluir "' + (a.nome || 'arquivo') + '"?')) return;
+    if (!a || !await Dialogo.confirmar('Excluir "' + (a.nome || 'arquivo') + '"?')) return;
     const { data, error } = await sb().from('cliente_arquivos').delete().eq('id', id).select('id');
     if (error || !data || !data.length) { toast('Não foi possível excluir.'); return; }
     try { await sb().storage.from('crm-arquivos').remove([a.storage_path]); } catch (_) { /* objeto fica órfão */ }
@@ -2482,7 +2482,7 @@
     const p = (E.projetos || []).find((x) => x.id === id);
     const pd = p && pendencias(p);
     const faltam = pd ? pd.docs.filter((d) => !d.chegou).map((d) => d.rotulo) : [];
-    if (faltam.length && !confirm('Ainda não foi trocado: ' + faltam.join(', ') + '.\n\nReenviar à engenharia mesmo assim?')) return;
+    if (faltam.length && !await Dialogo.confirmar('Ainda não foi trocado: ' + faltam.join(', ') + '.\n\nReenviar à engenharia mesmo assim?')) return;
     await ocupado('eg-reenv-btn-' + ctx, async () => {
       try {
         await rpc('eng_reenviar_validacao', { p_id: id, p_texto: t });
@@ -2539,7 +2539,7 @@
     const p = (E.projetos || []).find((x) => x.id === id);
     if (!p || !central() || p._artSalvando) return;
     const paga = !p.art_paga_em;
-    if (!paga && !confirm('Desmarcar a ART como paga? Ela volta para "a pagar".')) return;
+    if (!paga && !await Dialogo.confirmar('Desmarcar a ART como paga? Ela volta para "a pagar".')) return;
     const antes = { art_paga_em: p.art_paga_em, art_paga_por: p.art_paga_por };
     Object.assign(p, paga ? { art_paga_em: new Date().toISOString(), art_paga_por: (state.profile && state.profile.nome) || 'você' } : { art_paga_em: null, art_paga_por: null });
     p._artSalvando = true;
@@ -2568,7 +2568,7 @@
     try { await rpc('eng_atualizar', { p_id: id, p_campos: { compensacao: comp } }); fecharModal(); await recarregarProjeto(id); pintar(); toast('Compensação atualizada'); } catch (e) { erro(e.message); toast(e.message); }
   }
   async function gerarOS(id, revisao) {
-    if (revisao && !confirm('Gerar uma nova revisão da OS com os dados atuais do projeto? A anterior fica guardada.')) return;
+    if (revisao && !await Dialogo.confirmar('Gerar uma nova revisão da OS com os dados atuais do projeto? A anterior fica guardada.')) return;
     try {
       const num = await rpc('eng_gerar_os', { p_id: id, p_equipe: val('eg-os-eq') || null });
       toast((revisao ? 'Nova revisão: ' : 'OS gerada: ') + num);
@@ -3182,7 +3182,7 @@ addEventListener('load',function(){caber();if(document.fonts)document.fonts.read
     stMenu: (v) => { if (v === false) { fecharStMenu(); return; } E.stMenu = !E.stMenu; pintarDrawer(); },
     cheia: () => { E.cheia = !E.cheia; lsSet('eng_cheia', E.cheia ? '1' : '0'); pintarDrawer(); },
     copiar, confirmarMudar, assumir, reenviar, comentar, salvarConc,
-    compModal, salvarComp, compFeita: (id) => salvarComp(id, 'feita'), compRemover: (id) => { if (confirm('Remover a compensação deste projeto?')) salvarComp(id, 'remover'); },
+    compModal, salvarComp, compFeita: (id) => salvarComp(id, 'feita'), compRemover: async (id) => { if (await Dialogo.confirmar('Remover a compensação deste projeto?')) salvarComp(id, 'remover'); },
     gerarOS, imprimirOS, recalcular, calculadora, prioRecusar, prioRecusarOk,
     // calculadora
     cSet: (k, v) => {

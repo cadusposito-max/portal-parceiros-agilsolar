@@ -407,7 +407,7 @@
     if (os.status === 'deslocamento') {
       let lat=null,lng=null,ts=new Date().toISOString();
       try { const p = await getGPS(); lat=p.coords.latitude; lng=p.coords.longitude; }
-      catch (_) { if (!confirm('Não foi possível obter o GPS.\n\nRegistrar a chegada mesmo assim, sem localização?')) return; }
+      catch (_) { if (!await Dialogo.confirmar('Não foi possível obter o GPS.\n\nRegistrar a chegada mesmo assim, sem localização?')) return; }
       os.gpsChegada = { lat, lng, ts };
       os.status = 'em_campo';
       toast(lat==null ? 'Chegada registrada (sem GPS)' : 'Chegada registrada · GPS capturado', 'ok');

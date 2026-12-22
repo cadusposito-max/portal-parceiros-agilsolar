@@ -132,8 +132,14 @@
   }
 
   // ---- abrir o lugar certo --------------------------------------------------
-  async function abrirAlvo(a) {
+  // destinos fora dos Arquivos: se há um documento sendo escrito, pergunta antes
+  const SAI_DOS_ARQUIVOS = ['cliente', 'eng', 'os', 'mkt', 'propostas'];
+  function abrirAlvo(a) {
     a = a || {};
+    if (SAI_DOS_ARQUIVOS.includes(a.tela) && has('sairDoDocumento')) sairDoDocumento(() => irAoAlvo(a));
+    else irAoAlvo(a);
+  }
+  async function irAoAlvo(a) {
     try {
       if (a.tela === 'cliente' && a.id) {
         if (state.environment !== 'comercial' && has('setEnvironment')) setEnvironment('comercial');

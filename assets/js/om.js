@@ -3674,13 +3674,11 @@ function omCopiarLinkProposta(token, tipo) {
   if (!token) { if (typeof showToast === 'function') showToast('Link público indisponível.'); return; }
   const url = omPublicLink(token, tipo);
   const done = () => { if (typeof showToast === 'function') showToast('Link da proposta copiado.'); };
+  const naMao = () => Dialogo.copiar('Copie o link:', url).then((ok) => { if (ok) done(); });
   if (navigator.clipboard?.writeText) {
-    navigator.clipboard.writeText(url).then(done, () => {
-      try { window.prompt('Copie o link:', url); } catch (_) {}
-    });
+    navigator.clipboard.writeText(url).then(done, naMao);
   } else {
-    try { window.prompt('Copie o link:', url); } catch (_) {}
-    done();
+    naMao();
   }
 }
 

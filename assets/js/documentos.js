@@ -768,8 +768,8 @@ async function fecharDocumentosVenda() {
     _docCtx.fechando = true;
     const ok = await _docSalvar();
     if (ok) showToast('Dados do contrato salvos.');
-    else if (!confirm('Não foi possível salvar os dados preenchidos. Fechar mesmo assim e perder o que foi digitado?')) {
-      _docCtx.fechando = false;
+    else if (!await Dialogo.confirmar('Não foi possível salvar os dados preenchidos. Fechar mesmo assim e perder o que foi digitado?')) {
+      if (_docCtx) _docCtx.fechando = false;
       return;
     }
   }

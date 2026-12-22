@@ -867,7 +867,7 @@
       const pos = await getGPS();
       lat = pos.coords.latitude; lng = pos.coords.longitude;
     } catch (_) {
-      if (!confirm('Não foi possível obter o GPS.\n\nRegistrar a chegada mesmo assim, sem localização?')) {
+      if (!await Dialogo.confirmar('Não foi possível obter o GPS.\n\nRegistrar a chegada mesmo assim, sem localização?')) {
         flowBusy = false; return;
       }
     }
@@ -875,7 +875,7 @@
       const s = cache.detalhe.sistema;
       if (s && s.latitude != null && s.longitude != null) {
         const dist = haversine(lat, lng, +s.latitude, +s.longitude);
-        if (dist > 500 && !confirm(`Você está a ${fmtDist(dist)} do endereço cadastrado do sistema.\n\nConfirmar chegada mesmo assim?`)) {
+        if (dist > 500 && !await Dialogo.confirmar(`Você está a ${fmtDist(dist)} do endereço cadastrado do sistema.\n\nConfirmar chegada mesmo assim?`)) {
           flowBusy = false; return;
         }
       }
@@ -1129,7 +1129,7 @@
       || fotos.filter(f => f.categoria === 'depois').length < 2
       || fotos.filter(f => f.categoria === 'inversor').length < 1;
     if (faltaFoto) {
-      if (!confirm('Fotos mínimas não atingidas.\n\nFinalizar o atendimento mesmo assim?')) return;
+      if (!await Dialogo.confirmar('Fotos mínimas não atingidas.\n\nFinalizar o atendimento mesmo assim?')) return;
     }
     flowBusy = true;
     const { data, error } = await sb.rpc('os_finalizar', {
@@ -1418,12 +1418,12 @@
     const dt = parseYmd(key); dt.setHours(hh, mm, 0, 0);
     omAgReagendar(id, dt.toISOString());
   }
-  function omAgReagendarPrompt(id) {
+  async function omAgReagendarPrompt(id) {
     const o = (listRows || []).find(x => x.id === id);
     if (!o) return;
     const val = o.agendado_para ? agToLocalInput(o.agendado_para) : agDefaultInput();
     if (typeof omOpenModal !== 'function') {
-      const r = window.prompt('Nova data e hora (AAAA-MM-DD HH:MM):', val.replace('T', ' '));
+      const r = await Dialogo.perguntar('Nova data e hora (AAAA-MM-DD HH:MM):', val.replace('T', ' '));
       if (!r) return;
       const dt = new Date(r.replace(' ', 'T'));
       if (isNaN(dt)) { toast('Data inválida.'); return; }

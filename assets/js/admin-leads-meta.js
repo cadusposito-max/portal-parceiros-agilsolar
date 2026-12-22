@@ -256,8 +256,8 @@
     paginaUnidade(pageId, franquiaId) {
       return gravar(supabaseClient.from('meta_leads_paginas').update({ franquia_id: franquiaId }).eq('page_id', pageId), `Página agora manda leads pra ${nomeUnidade(franquiaId)}`);
     },
-    paginaAtiva(pageId, ativo) {
-      if (!ativo && !confirm('Pausar esta página? Os leads dela vão ficar parados até você ligar de novo.')) return;
+    async paginaAtiva(pageId, ativo) {
+      if (!ativo && !await Dialogo.confirmar('Pausar esta página? Os leads dela vão ficar parados até você ligar de novo.')) return;
       return gravar(supabaseClient.from('meta_leads_paginas').update({ ativo }).eq('page_id', pageId), ativo ? 'Página ligada' : 'Página pausada');
     },
     regraCriar() {
@@ -276,8 +276,8 @@
       return gravar(supabaseClient.from('meta_leads_regras').insert({ tipo, valores, rotulo, franquia_id }), 'Regra adicionada');
     },
     regraAtiva(id, ativo) { return gravar(supabaseClient.from('meta_leads_regras').update({ ativo }).eq('id', id), ativo ? 'Regra ligada' : 'Regra pausada'); },
-    regraApagar(id) {
-      if (!confirm('Apagar esta regra?')) return;
+    async regraApagar(id) {
+      if (!await Dialogo.confirmar('Apagar esta regra?')) return;
       return gravar(supabaseClient.from('meta_leads_regras').delete().eq('id', id), 'Regra apagada');
     },
     rodizioAtivo(id, ativo) {

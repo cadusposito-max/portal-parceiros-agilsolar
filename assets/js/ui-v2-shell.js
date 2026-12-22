@@ -358,18 +358,18 @@
       if (!p) return;
       const preco = has('propostaPreco') ? propostaPreco(p) : null;
       const valor = preco ? ' · ' + Number(preco).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }) : '';
-      items.push({ g: 'prop', t: `${p.numero ? '#' + p.numero + ' · ' : ''}${p.cliente_nome || 'Proposta'}`, s: `${p.kit_nome || ''}${valor}${p.status ? ' · ' + sentence(p.status) : ''}`, k: 'proposta', i: 'file-signature', run: () => { if (p.cliente_id && has('openCrm360')) openCrm360(p.cliente_id, 'propostas'); else if (has('setTab')) { setEnvironmentIf('comercial'); setTab('propostas'); } } });
+      items.push({ g: 'prop', t: `${p.numero ? '#' + p.numero + ' · ' : ''}${p.cliente_nome || 'Proposta'}`, s: `${p.kit_nome || ''}${valor}${p.status ? ' · ' + sentence(p.status) : ''}`, k: 'proposta', i: 'file-signature', run: () => { if (p.cliente_id && has('openCrm360')) openCrm360(p.cliente_id, 'propostas'); else if (has('setTab')) irPara('comercial', () => { setTab('propostas'); }) } });
     });
     if (envAllowed('engenharia')) EXTRA.eng.forEach((p) => {
       const st = has('engStatusInfo') ? engStatusInfo(p.status) : null;
       items.push({ g: 'eng', t: `P-${String(p.numero || 0).padStart(4, '0')} · ${p.cliente_nome || 'Projeto'}`, s: juntar(st ? st.n : sentence(p.status), p.cidade, p.kwp ? String(p.kwp).replace('.', ',') + ' kWp' : ''),
-        k: `projeto engenharia ${p.numero || ''} ${p.uc || ''} ${p.protocolo || ''}`, i: 'ruler', run: () => { setEnvironmentIf('engenharia'); setTab('funil'); if (window.EV && EV.abrir) EV.abrir(p.id); } });
+        k: `projeto engenharia ${p.numero || ''} ${p.uc || ''} ${p.protocolo || ''}`, i: 'ruler', run: () => irPara('engenharia', () => { setTab('funil'); if (window.EV && EV.abrir) EV.abrir(p.id); }) });
     });
     if (envAllowed('om')) {
       EXTRA.os.forEach((o) => items.push({ g: 'om', t: `${o.numero || 'OS'} · ${o.cliente || 'Cliente'}`, s: juntar('OS', o.tipo_servico, OS_ST[o.status] || sentence(o.status)),
-        k: 'os ordem de servico manutencao', i: 'clipboard-list', run: () => { setEnvironmentIf('om'); setTab('os'); if (has('omOsAbrir')) omOsAbrir(o.id); } }));
+        k: 'os ordem de servico manutencao', i: 'clipboard-list', run: () => irPara('om', () => { setTab('os'); if (has('omOsAbrir')) omOsAbrir(o.id); }) }));
       EXTRA.propOm.forEach((p) => items.push({ g: 'om', t: `${p.numero || 'Proposta O&M'} · ${p.cliente || 'Cliente'}`, s: juntar('Proposta O&M', p.tipo_servico || p.titulo, has('omPropStatusLabel') ? omPropStatusLabel(p.status) : sentence(p.status)),
-        k: 'proposta om manutencao', i: 'file-signature', run: () => { setEnvironmentIf('om'); setTab('propostas'); if (has('omOpenPropostaDetail')) omOpenPropostaDetail(p.id); } }));
+        k: 'proposta om manutencao', i: 'file-signature', run: () => irPara('om', () => { setTab('propostas'); if (has('omOpenPropostaDetail')) omOpenPropostaDetail(p.id); }) }));
     }
     // títulos do Financeiro pela venda (mesmo atalho da aba Vendas)
     if (envAllowed('financeiro') && window.vendasAndamento) (state.vendas || []).forEach((v) => {
@@ -379,20 +379,20 @@
     if (envAllowed('rede') && state.isAdmin) {
       const nomeUn = (id) => ((EXTRA.unidades.find((f) => f.id === id) || {}).nome || '');
       EXTRA.unidades.forEach((f) => items.push({ g: 'rede', t: f.nome, s: juntar(f.tipo === 'franquia' ? 'Franquia' : 'Unidade própria', [f.cidade, f.uf].filter(Boolean).join('/'), f.ativo === false ? 'inativa' : ''),
-        k: 'unidade franquia', i: 'store', run: () => { setEnvironmentIf('rede'); if (has('redeAbrirUnidade')) redeAbrirUnidade(f.id); } }));
+        k: 'unidade franquia', i: 'store', run: () => irPara('rede', () => { if (has('redeAbrirUnidade')) redeAbrirUnidade(f.id); }) }));
       EXTRA.cnpjs.forEach((e) => items.push({ g: 'rede', t: e.razao_social || e.nome_fantasia || e.cnpj, s: juntar('CNPJ ' + (e.cnpj || '—'), nomeUn(e.franquia_id)),
-        k: `cnpj empresa ${String(e.cnpj || '').replace(/\D/g, '')} ${e.nome_fantasia || ''}`, i: 'landmark', run: () => { setEnvironmentIf('rede'); if (has('redeAbrirUnidade')) redeAbrirUnidade(e.franquia_id, 'empresas'); } }));
+        k: `cnpj empresa ${String(e.cnpj || '').replace(/\D/g, '')} ${e.nome_fantasia || ''}`, i: 'landmark', run: () => irPara('rede', () => { if (has('redeAbrirUnidade')) redeAbrirUnidade(e.franquia_id, 'empresas'); }) }));
     }
     Object.entries(ENVS).filter(([k]) => envAllowed(k)).forEach(([k, v]) => {
       const list = withEnv(k, () => tabs());
-      list.forEach((t) => items.push({ g: 'nav', t: sentence(t.label), s: `Ir para ${v.n} › ${sentence(t.label)}`, k: v.n + ' tela aba' + (k === 'arquivos' ? ' documentação documentacao treinamentos manuais' : ''), i: t.icon || 'circle', run: () => { setEnvironmentIf(k); setTab(t.id); } }));
+      list.forEach((t) => items.push({ g: 'nav', t: sentence(t.label), s: `Ir para ${v.n} › ${sentence(t.label)}`, k: v.n + ' tela aba' + (k === 'arquivos' ? ' documentação documentacao treinamentos manuais' : ''), i: t.icon || 'circle', run: () => irPara(k, () => { setTab(t.id); }) }));
     });
     const acts = [];
     const cta = ctaFor('comercial');
-    if (cta && envAllowed('comercial')) acts.push(['Nova proposta', 'Escolher cliente e montar proposta', 'file-plus-2', () => { setEnvironmentIf('comercial'); window[cta[1]](); }]);
+    if (cta && envAllowed('comercial')) acts.push(['Nova proposta', 'Escolher cliente e montar proposta', 'file-plus-2', () => irPara('comercial', () => { window[cta[1]](); })]);
     if (has('openClientModal') && envAllowed('comercial')) acts.push(['Novo cliente', 'Cadastrar cliente no funil', 'user-plus', () => openClientModal()]);
     const ctaOm = ctaFor('om');
-    if (ctaOm && envAllowed('om') && !state.isTecnico) acts.push([ctaOm[0], 'Manutenção e limpeza', 'wrench', () => { setEnvironmentIf('om'); window[ctaOm[1]](); }]);
+    if (ctaOm && envAllowed('om') && !state.isTecnico) acts.push([ctaOm[0], 'Manutenção e limpeza', 'wrench', () => irPara('om', () => { window[ctaOm[1]](); })]);
     if (has('openProfileModal')) acts.push(['Meu perfil', 'Nome, foto, senha e segurança', 'user', () => openProfileModal()]);
     if (has('setThemePreference')) acts.push([document.documentElement.getAttribute('data-theme') === 'dark' ? 'Tema claro' : 'Tema escuro', 'Trocar a aparência', 'sun-moon', () => setThemePreference(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark')]);
     if (has('userCanAccessAdminPanel') && userCanAccessAdminPanel()) acts.push(['Painel administrativo', 'Usuários, kits, financiadoras', 'settings', () => openAdmin()]);
@@ -401,7 +401,12 @@
   }
   // lê as abas de outro ambiente sem trocar de tela
   function withEnv(k, fn) { const prev = state.environment; state.environment = k; try { return fn(); } finally { state.environment = prev; } }
-  function setEnvironmentIf(k) { if (state.environment !== k && has('setEnvironment')) setEnvironment(k); }
+  // vai pro ambiente e faz o resto; com documento sendo escrito nos Arquivos, só depois da confirmação
+  function irPara(k, fn) {
+    if (state.environment === k || !has('setEnvironment')) { fn(); return; }
+    const ir = () => { setEnvironment(k); fn(); };
+    if (has('sairDoDocumento')) sairDoDocumento(ir); else ir();
+  }
   function hl(text, q) {
     const tok = norm(q).split(/\s+/).filter(Boolean)[0]; const safe = esc(text);
     if (!tok) return safe;

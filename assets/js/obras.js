@@ -1270,7 +1270,7 @@
   // devolver para "aguardando liberação" (também pelo card da venda; só antes de agendar)
   async function devolver(alvo, depois) {
     if (!alvo || !alvo.venda_id) return;
-    if (!confirm(`Devolver ${alvo.cliente_nome || 'esta venda'} para "aguardando liberação"? Ela sai das obras até ser liberada de novo.`)) return;
+    if (!await Dialogo.confirmar(`Devolver ${alvo.cliente_nome || 'esta venda'} para "aguardando liberação"? Ela sai das obras até ser liberada de novo.`)) return;
     try {
       await rpc('obra_liberar', { p_venda_id: alvo.venda_id, p_liberar: false, p_motivo: null, p_texto: null });
       if (O.aberta === alvo.venda_id) fechar();
@@ -1411,9 +1411,9 @@
   function elAdd() { const R = O.el[O.aberta]; if (!R) return; R.itens.push({ nome: '', qtd: 1, un: 'un', valor: 0, comprado: false, falta: false }); R.sujo = true; elRepintar(); setTimeout(() => { const l = document.querySelectorAll('.ob-el tbody input.tx'); const ult = l[l.length - 2]; if (ult) ult.focus(); }, 30); }
   function elDel(i) { const R = O.el[O.aberta]; if (!R) return; R.itens.splice(i, 1); R.sujo = true; elRepintar(); }
   function elForn(v) { const R = O.el[O.aberta]; if (!R) return; R.forn = String(v || '').trim(); R.sujo = true; mostrarSalvar(); }
-  function elGerar() {
+  async function elGerar() {
     const o = achar(O.aberta); const R = O.el[O.aberta]; if (!o || !R) return;
-    if (R.itens.length && !confirm('Refazer a lista pela OS? Os itens e valores que estão aqui serão trocados.')) return;
+    if (R.itens.length && !await Dialogo.confirmar('Refazer a lista pela OS? Os itens e valores que estão aqui serão trocados.')) return;
     R.itens = gerarItens(o); R.gerada = true; R.sujo = true; elRepintar();
   }
   const itensLimpos = (itens) => itens.filter((x) => x.nome).map((x) => ({ nome: x.nome, qtd: Number(x.qtd) || 0, un: x.un || '', valor: Math.round((Number(x.valor) || 0) * 100) / 100, comprado: !!x.comprado, falta: !!x.falta }));
@@ -1426,10 +1426,10 @@
       await depoisDeGravar(msg || 'Lista da elétrica salva');
     } catch (e) { toast('Não foi possível salvar: ' + (e.message || e)); }
   }
-  function elStatus(s) {
+  async function elStatus(s) {
     const R = O.el[O.aberta]; if (!R) return;
     if (s !== 'a_comprar') R.itens.forEach((x) => { x.comprado = true; });
-    if (s === 'comprada' && !totalItens(R.itens) && !confirm('A lista está sem valores. Marcar como comprada mesmo assim? (o custo da elétrica fica zerado no resultado da venda)')) return;
+    if (s === 'comprada' && !totalItens(R.itens) && !await Dialogo.confirmar('A lista está sem valores. Marcar como comprada mesmo assim? (o custo da elétrica fica zerado no resultado da venda)')) return;
     elSalvar({ eletrica_status: s }, 'Elétrica: ' + (ELET.find((x) => x[0] === s) || [, s])[1].toLowerCase());
   }
   function confAbrir() {
@@ -1502,9 +1502,9 @@
     comentar,
     salvar: (d) => salvar(d),
     kit: (d) => kit(d),
-    desfazerEntrega: () => { if (confirm('Desfazer o registro de entrega do kit?')) kit({ entregue_em: '' }, 'Entrega desfeita'); },
-    desmarcar: () => { if (confirm('Tirar esta obra da agenda? A data sai e ela volta para a fila.')) salvar({ obra_status: 'a_agendar', obra_data: '' }, 'Obra tirada da agenda'); },
-    desfazerConclusao: () => { if (confirm('Desfazer a conclusão? A obra volta para Agendada.')) salvar({ obra_status: 'agendada' }, 'Conclusão desfeita'); },
+    desfazerEntrega: async () => { if (await Dialogo.confirmar('Desfazer o registro de entrega do kit?')) kit({ entregue_em: '' }, 'Entrega desfeita'); },
+    desmarcar: async () => { if (await Dialogo.confirmar('Tirar esta obra da agenda? A data sai e ela volta para a fila.')) salvar({ obra_status: 'a_agendar', obra_data: '' }, 'Obra tirada da agenda'); },
+    desfazerConclusao: async () => { if (await Dialogo.confirmar('Desfazer a conclusão? A obra volta para Agendada.')) salvar({ obra_status: 'agendada' }, 'Conclusão desfeita'); },
     recadoSujo: () => { const b = document.getElementById('ob-recado-bt'); if (b) b.style.display = ''; },
     salvarRecado: () => salvar({ obra_recado: val('ob-recado') }, 'Recado salvo'),
     monSalvar: (d) => monSalvar(d),

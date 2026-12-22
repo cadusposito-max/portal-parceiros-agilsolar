@@ -259,7 +259,7 @@
     ligarGuia();
     app.querySelector('[data-acao="trocar"]').addEventListener('click', trocarConta);
     app.querySelectorAll('.iac-grants button').forEach((b) => b.addEventListener('click', async () => {
-      if (!confirm('Desconectar esta IA? Ela perde o acesso na hora.')) return;
+      if (!await Dialogo.confirmar('Desconectar esta IA? Ela perde o acesso na hora.')) return;
       b.disabled = true;
       const id = b.getAttribute('data-cliente');
       const r = await revogar.call(o, { clientId: id }).catch((e) => ({ error: e }));

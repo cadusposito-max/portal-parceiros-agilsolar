@@ -265,7 +265,7 @@
   async function cheguei(btn) {
     btn.disabled = true; btn.innerHTML = '<span class="osq-spin"></span>Pegando a localização…';
     const c = await posicao();
-    if (!c && !window.confirm('Não deu para pegar a localização. Marcar a chegada mesmo assim?')) { render(); return; }
+    if (!c && !await Dialogo.confirmar('Não deu para pegar a localização. Marcar a chegada mesmo assim?')) { render(); return; }
     await acao('os_link_chegada', { p_nome: E.nome, p_lat: c ? c.latitude : null, p_lng: c ? c.longitude : null }, 'Chegada registrada');
   }
   async function gpsPadrao(btn) {
@@ -330,7 +330,7 @@
     }
   }
   async function tirarFoto(id) {
-    if (!window.confirm('Tirar esta foto da OS?')) return;
+    if (!await Dialogo.confirmar('Tirar esta foto da OS?')) return;
     await acao('os_link_foto_tirar', { p_foto: id }, 'Foto retirada');
   }
 
