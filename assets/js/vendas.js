@@ -485,7 +485,7 @@ function renderVendaCard(sale, index, options = {}) {
   const waNum = digitsOnly(sale?.cliente_telefone);
   const firstName = String(sale?.cliente_nome || '').split(' ')[0] || 'cliente';
   const waLink = waNum
-    ? `https://wa.me/55${waNum}?text=${encodeURIComponent(`Olá ${firstName}, parabéns pela aquisição do seu sistema solar!`)}`
+    ? `https://wa.me/55${waNum}?text=${encodeURIComponent(`Olá ${firstName}, parabéns pela ${Number(sale?.kit_power) > 0 ? 'aquisição do seu sistema solar' : 'sua compra'}!`)}`
     : '';
 
   return `

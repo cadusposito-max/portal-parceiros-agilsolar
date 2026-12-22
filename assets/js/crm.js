@@ -1060,6 +1060,7 @@ function crmPropostaTitulo(nome) {
 }
 
 function crmPropostaTipo(p) {
+  if (p.custom_config?.tipo === 'produto') return 'Produto';
   if (/H[IÍ]B|BATERIA/i.test(p.kit_nome || '')) return 'Híbrido';
   if (p.proposal_mode === 'PERSONALIZADA' || p.proposal_mode === 'EQUIPAMENTOS') return 'Personalizada';
   return 'Kit promocional';
@@ -1074,7 +1075,8 @@ async function crmPropostaEnviar(id, via) {
     if (fone.length < 10) { showToast('CLIENTE SEM WHATSAPP CADASTRADO'); return; }
     const nome = String(client?.nome || 'cliente').trim().split(' ')[0];
     const nomeBonito = nome.charAt(0).toUpperCase() + nome.slice(1).toLowerCase();
-    const msg = encodeURIComponent(`Olá, ${nomeBonito}! Segue a sua proposta de energia solar da Ágil Solar: ${link}\nQualquer dúvida, é só me chamar por aqui.`);
+    const produto = (state.propostas || []).find((p) => String(p.id) === String(id))?.custom_config?.tipo === 'produto';
+    const msg = encodeURIComponent(`Olá, ${nomeBonito}! Segue a sua proposta ${produto ? '' : 'de energia solar '}da Ágil Solar: ${link}\nQualquer dúvida, é só me chamar por aqui.`);
     window.open(`https://wa.me/55${fone}?text=${msg}`, '_blank', 'noopener');
   } else {
     copiarTextoBlindado(link);
@@ -1190,7 +1192,7 @@ function crmPropostaCartaoHTML(p, client) {
     ['message-circle', 'Mandar no WhatsApp', `crmPropostaEnviar('${p.id}', 'whatsapp')`],
   ];
   if (state.isAdmin || state.isGestor) interno.push(['calculator', 'Precificação', `openOrcamentoDre('${p.id}')`]);
-  if (podeAjustarGeracao() && window.uiV2Geracao) interno.push(['sun', 'Ajustar geração', `uiV2Geracao.abrir('${p.id}')`]);
+  if (tipo !== 'Produto' && podeAjustarGeracao() && window.uiV2Geracao) interno.push(['sun', 'Ajustar geração', `uiV2Geracao.abrir('${p.id}')`]);
   if (st === 'ACEITA' && crmPodeGerirVenda(p)) interno.push(['undo-2', 'Desfazer aceite', `crmDesfazerAceite('${p.id}')`, true]);
   // parceiro: avisa a unidade que o cliente fechou esta proposta (parceiro.js)
   if (state.isParceiro && st !== 'ACEITA' && client) interno.push(['trophy', 'Cliente fechou esta', `parceiroAvisarFechamento('${client.id}', '${p.id}')`]);
@@ -1203,7 +1205,7 @@ function crmPropostaCartaoHTML(p, client) {
   return `
     <div class="crm-pa ${st.toLowerCase()} ${aberta ? 'aberta' : ''}" data-pa="${p.id}">
       <div class="crm-pa-top" onclick="if (!event.target.closest('a, button')) crmPropostaExpandir('${p.id}')">
-        <div class="crm-pa-ico ${tipo === 'Híbrido' ? 'hib' : ''}"><i data-lucide="${tipo === 'Híbrido' ? 'battery-charging' : 'sun'}"></i></div>
+        <div class="crm-pa-ico ${tipo === 'Híbrido' ? 'hib' : ''}"><i data-lucide="${tipo === 'Híbrido' ? 'battery-charging' : tipo === 'Produto' ? 'package' : 'sun'}"></i></div>
         <div class="crm-pa-tit">
           <b>${(() => { const cp = crmPropostaCampanhaDe(p); return cp ? Campanhas.tagHTML(cp, 'crm-pa-camp-tag') : ''; })()}${escapeHTML(crmPropostaTitulo(p.kit_nome))}</b>
           <small>${tipo} · criada em ${formatDate(p.created_at)}${autor ? ` por ${escapeHTML(autor)}` : ''}</small>
@@ -1558,7 +1560,7 @@ function crmVendaCardHTML(v) {
       <div class="crm-venda-h">
         <div class="t">
           <p class="text-white font-black text-xs uppercase">${escapeHTML(v.kit_nome || 'Venda')}${seloKit}</p>
-          <p class="text-neutral-600 text-[10px] font-mono lg:font-sans lg:font-semibold lg:text-neutral-400 mt-0.5">${formatDate(v.created_at)} · ${escapeHTML(String(v.kit_power || '-'))} kWp${vendedor ? ' · vendedor ' + escapeHTML(vendedor) : ''}</p>
+          <p class="text-neutral-600 text-[10px] font-mono lg:font-sans lg:font-semibold lg:text-neutral-400 mt-0.5">${formatDate(v.created_at)}${Number(v.kit_power) > 0 ? ` · ${escapeHTML(String(v.kit_power))} kWp` : ''}${vendedor ? ' · vendedor ' + escapeHTML(vendedor) : ''}</p>
           ${equip.length ? `<div class="crm-venda-pay crm-venda-equip">${equip.map((e) => `<span class="chip" title="${escapeHTML(e.titulo)}"><i data-lucide="${e.tipo === 'modulo' ? 'solar-panel' : 'cpu'}"></i>${e.qtd}× ${e.tipo === 'modulo' ? 'Módulo' : 'Inversor'} ${escapeHTML(e.label)}</span>`).join('')}</div>` : ''}
         </div>
         <div class="crm-venda-acoes">

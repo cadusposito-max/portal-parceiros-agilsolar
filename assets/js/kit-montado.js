@@ -170,7 +170,8 @@ function _kmFaixaTxt(f) {
 }
 
 // ---------- telhado ----------
-function _kmTelhados(o, mod) {
+// distId: distribuidora dos telhados (a aba Avulso compara várias); sem ela, a escolhida em _km.
+function _kmTelhados(o, mod, distId) {
   if (!o || !mod) return [];
   if (typeof _pbEstrutura !== 'undefined' && !_pbEstrutura.opcoes && typeof pbEstruturaCarregarOpcoes === 'function') pbEstruturaCarregarOpcoes();
   // Integração (Belenus): um item por telhado que ela monta; o id é a chave do telhado, que vai na cotação.
@@ -179,8 +180,8 @@ function _kmTelhados(o, mod) {
       .map((t) => ({ id: t.telhado, nome: t.nome, telhado: t.telhado, linha: t.linha, padrao: t.telhado === 'ceramico' }));
   }
   const ops = (typeof _pbEstrutura !== 'undefined' && _pbEstrutura.opcoes) || [];
-  const dist = _kmDist();
-  return ops.filter((e) => String(e.distribuidora_id) === dist?.id && Number(e.tamanho) === mod.tam)
+  const dist = distId || _kmDist()?.id;
+  return ops.filter((e) => String(e.distribuidora_id) === dist && Number(e.tamanho) === mod.tam)
     .map((e) => ({ id: e.id, nome: e.telhado === 'solo' ? 'Solo' : `${e.telhado_nome}${e.linha === 'flex' ? ' · Flex' : ''}`, telhado: e.telhado, linha: e.linha, padrao: e.padrao }));
 }
 
@@ -203,9 +204,10 @@ const KM_MARCAS = ['SOFAR', 'SOLIS', 'GROWATT'];
 const KM_MARCAS_MICRO = ['HOYMILES'];
 const KM_OVERLOAD_SUGESTAO = 1.35;
 
-function _kmSugestoes(o, mod) {
-  const lista = _kmDaFase(o);
-  const n = _km.placas;
+// ctx { n, lista }: outra quantidade de placas e outros inversores (aba Avulso); sem ele, os de _km.
+function _kmSugestoes(o, mod, ctx) {
+  const lista = ctx ? ctx.lista : _kmDaFase(o);
+  const n = ctx ? ctx.n : _km.placas;
   const kwp = n * mod.w / 1000;
   const cabe = (i, p) => { const f = _kmFaixa(i, mod); return !f || (p >= f[0] && p <= f[1]); };
   const marca = (i) => { const k = (i.fase === 'micro' ? KM_MARCAS_MICRO : KM_MARCAS).indexOf(i.marca); return k < 0 ? 99 : k; };
@@ -225,14 +227,15 @@ function _kmSugestoes(o, mod) {
   return out;
 }
 
-function _kmAnalisar(o, mod) {
-  const n = _km.placas;
-  const invs = _km.linhas.map((l) => ({ ...l, inv: o.inversores.find((i) => i.id === l.id) })).filter((l) => l.inv);
+// ctx { n, linhas, tel }: conta de outra montagem (aba Avulso); sem ele, a de _km.
+function _kmAnalisar(o, mod, ctx) {
+  const n = ctx ? ctx.n : _km.placas;
+  const invs = (ctx ? ctx.linhas : _km.linhas).map((l) => ({ ...l, inv: o.inversores.find((i) => i.id === l.id) })).filter((l) => l.inv);
   const res = { linhas: invs.map(() => ({ txt: '', cls: 'km-ok' })), erros: [], avisos: [], resumo: '' };
   if (!invs.length) { res.erros.push('Escolha pelo menos um inversor.'); return res; }
   const micros = invs.filter((l) => l.inv.fase === 'micro'), strs = invs.filter((l) => l.inv.fase !== 'micro');
   if (micros.length && strs.length) { res.erros.push('Não dá pra misturar microinversor com inversor de string no mesmo kit.'); return res; }
-  const tel = _kmEstrutura(o, mod);
+  const tel = ctx ? ctx.tel : _kmEstrutura(o, mod);
   if (micros.length) {
     const cap = micros.reduce((s, l) => s + l.qtd * (l.inv.porMicro || 4), 0);
     const qtd = micros.reduce((s, l) => s + l.qtd, 0);

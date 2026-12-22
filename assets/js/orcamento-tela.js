@@ -5,16 +5,16 @@
 // Cadastro/busca continuam no popup; a ficha fica como atalho de consulta.
 //
 // Layout: topo com o cliente e o seletor único (Promocionais · Catálogo
-// completo · Personalizada); à esquerda o construtor (consumo ou lista de
+// completo · Avulso); à esquerda o construtor (consumo ou lista de
 // kits); à direita uma coluna de tamanho fixo com o kit da vez, o Gerar e o
 // ajuste de um módulo a menos/a mais. No celular a coluna desce e o Gerar fica
-// no rodapé. A Personalizada usa a tela inteira e o rodapé, como antes.
+// no rodapé. A aba Avulso (orcamento-avulso.js) junta kit montado, item solto e
+// carregador numa lista só e tem a própria coluna da direita.
 let _orcamentoClientId = null;
 let _orcamentoKitId = null;
 let _orcamentoOrigemFicha = null;
 let _orcamentoOrigemPicker = null;
 let _orcamentoGerando = false;
-let _orcamentoCarregador = false; // aba Carregador aberta (venda separada, carregador-venda.js)
 
 function orcamentoAberto() {
   return Boolean(_orcamentoClientId);
@@ -54,8 +54,9 @@ function openOrcamento(clientId, pickerTab = null) {
     state.adminKitsFranquia = state.franquiaId;
     _orcamentoKitId = null;
   }
-  if (_orcamentoClientId !== clientId) { _orcamentoKitId = null; _orcamentoCarregador = false; }
+  if (_orcamentoClientId !== clientId) _orcamentoKitId = null;
   _orcamentoClientId = clientId;
+  avulsoReset(); // preços e catálogo do Avulso novos a cada abertura
   renderContent();
   window.scrollTo({ top: 0 });
   orcamentoAtualizarCatalogo();
@@ -95,8 +96,7 @@ document.addEventListener('visibilitychange', () => {
 function closeOrcamento(render = true) {
   _orcamentoEstacionar();
   if (typeof closeProposalSharePanel === 'function') closeProposalSharePanel();
-  if (_orcamentoCarregador && window.CarregadorVenda) CarregadorVenda.fechar();
-  _orcamentoCarregador = false;
+  avulsoReset();
   _orcamentoClientId = null;
   _orcamentoKitId = null;
   _orcamentoOrigemFicha = null;
@@ -120,39 +120,24 @@ function orcamentoVerFicha() {
   openCrm360(id, 'propostas');
 }
 
-// "Montar kit" (17/11) junta o antigo modo Avançado (equipamentos da distribuidora, preço
-// calculado) e a Personalizada (itens livres, preço digitado). Gestor monta pela
-// distribuidora; itens livres seguem só admin e franqueado.
-let _orcMontarFonte = '';
-function orcamentoPodeMontarDist() { return typeof kitMontadoPermitido === 'function' && kitMontadoPermitido(); }
-function orcamentoPodeMontar() { return !state.isParceiro && (orcamentoPodeMontarDist() || canUsePersonalizada()); }
-
-// Carregador: mesma tela, mas é outro produto (proposta, PDF e venda próprios). Só quem tem a chave.
+// Carregador: venda separada da do sistema solar, só para quem tem a chave. Entra pela aba Avulso.
 function _orcamentoPodeCarregador() {
   return Boolean(window.CarregadorVenda && CarregadorVenda.pode((state.clientes || []).find((c) => c.id === _orcamentoClientId)));
 }
-function _orcamentoCarregadorSync() {
-  if (_orcamentoCarregador && !_orcamentoPodeCarregador()) _orcamentoCarregador = false;
-  const host = document.getElementById('orcamento-carregador');
-  document.querySelector('.orcamento-tela')?.classList.toggle('is-carregador', _orcamentoCarregador);
-  if (!host) return;
-  host.hidden = !_orcamentoCarregador;
-  if (_orcamentoCarregador) CarregadorVenda.abrir(_orcamentoClientId, host);
-}
 
-// Seletor do topo: a campanha no ar (quando tem) + Promocionais · Catálogo completo · Montar kit · Carregador.
+// Seletor do topo: a campanha no ar (quando tem) + Promocionais · Catálogo completo · Avulso.
 function _orcamentoLinhasHTML() {
   const camp = window.Campanhas ? Campanhas.noAr() : null;
   // parceiro só tem os promocionais: sem seletor (com campanha, Campanha × Promocionais)
-  const carregador = _orcamentoPodeCarregador() ? [['carregador', 'plug-zap', 'Carregador']] : [];
-  if (state.isParceiro && !camp && !carregador.length) return '';
+  // (e o Avulso, se vende carregador)
+  const avulso = avulsoPode() ? [['avulso', 'list-plus', 'Avulso']] : [];
+  if (state.isParceiro && !camp && !avulso.length) return '';
   const opcoes = state.isParceiro
-    ? [['promocional', 'tag', 'Promocionais'], ...carregador]
+    ? [['promocional', 'tag', 'Promocionais'], ...avulso]
     : [
       ['promocional', 'tag', 'Promocionais'],
       ['catalogo', 'layout-grid', 'Catálogo completo'],
-      ...(orcamentoPodeMontar() ? [['montar', 'wrench', 'Montar kit']] : []),
-      ...carregador,
+      ...avulso,
     ];
   const botaoCamp = camp
     ? `<button type="button" class="orc-camp" data-orc-linha="${escapeHTML(camp.linha)}" style="${Campanhas.vars(camp.cor)}" onclick="orcamentoEscolherLinha(this.dataset.orcLinha)" title="${escapeHTML(camp.nome)}">${Campanhas.tagHTML(camp)}<span class="ate">até ${escapeHTML(new Date(camp.fim).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }))}</span></button>`
@@ -162,91 +147,24 @@ function _orcamentoLinhasHTML() {
 }
 
 function _orcamentoLinhaAtual() {
-  if (state.pbProposalMode === PB_PROPOSAL_MODES.PERSONALIZADA) return 'montar';
-  if (typeof kitMontadoAtivo === 'function' && kitMontadoAtivo()) return 'montar';
+  if (state.pbProposalMode === PB_PROPOSAL_MODES.PERSONALIZADA) return 'avulso';
   return typeof pbLinhaAtual === 'function' ? pbLinhaAtual() : 'promocional';
 }
 
 function orcamentoEscolherLinha(v) {
-  if (v === 'personalizada') v = 'montar'; // nome antigo (atalhos e tour)
+  if (['personalizada', 'montar', 'carregador'].includes(v)) v = 'avulso'; // abas antigas, agora numa só
   if (_orcamentoGerando) return;
-  if (v === 'carregador') {
-    if (_orcamentoCarregador || !_orcamentoPodeCarregador()) return;
-    _orcamentoCarregador = true;
-    _orcamentoCarregadorSync();
-    orcamentoAtualizarResumo();
-    return;
-  }
-  if (_orcamentoCarregador) { // volta para os kits como estavam
-    _orcamentoCarregador = false;
-    _orcamentoCarregadorSync();
-    orcamentoAtualizarResumo();
-  }
   if (v === _orcamentoLinhaAtual()) return;
-  if (state.isParceiro && v !== 'promocional' && !(window.Campanhas && Campanhas.daLinha(v))) return;
-  if (v === 'montar') {
-    const fonte = _orcMontarFonte || (orcamentoPodeMontarDist() ? 'dist' : 'livre');
-    orcamentoMontarFonte(fonte);
+  if (v === 'avulso') {
+    setPBProposalMode(PB_PROPOSAL_MODES.PERSONALIZADA);
     return;
   }
-  // Saindo do Montar kit: o catálogo volta a ser a lista simples.
-  if (typeof _km !== 'undefined' && _km.ativo) {
-    _km.ativo = false;
-    if (typeof orcamentoLimparKit === 'function') orcamentoLimparKit();
-  }
+  if (state.isParceiro && v !== 'promocional' && !(window.Campanhas && Campanhas.daLinha(v))) return;
   if (state.pbProposalMode !== PB_PROPOSAL_MODES.PROMOCIONAL) setPBProposalMode(PB_PROPOSAL_MODES.PROMOCIONAL);
   if (typeof pbLinhaEscolher === 'function' && pbLinhaAtual() !== v) pbLinhaEscolher(v);
   else if (typeof pbFornecimentoSync === 'function') pbFornecimentoSync();
   if (typeof pbDimSync === 'function') pbDimSync();
   orcamentoAtualizarResumo();
-}
-
-// Montar kit: "dist" = equipamentos da distribuidora (kit-montado.js); "livre" = itens livres (personalizada).
-function orcamentoMontarFonte(fonte) {
-  if (_orcamentoGerando) return;
-  if (fonte === 'livre' && !canUsePersonalizada()) return;
-  if (fonte === 'dist' && !orcamentoPodeMontarDist()) return;
-  _orcMontarFonte = fonte;
-  if (fonte === 'livre') {
-    if (typeof _km !== 'undefined') _km.ativo = false;
-    if (state.pbProposalMode !== PB_PROPOSAL_MODES.PERSONALIZADA) setPBProposalMode(PB_PROPOSAL_MODES.PERSONALIZADA);
-    else orcamentoAtualizarResumo();
-    return;
-  }
-  if (typeof hibridoAtivo === 'function' && hibridoAtivo()) hibridoModo('ongrid');
-  if (state.pbProposalMode !== PB_PROPOSAL_MODES.PROMOCIONAL) setPBProposalMode(PB_PROPOSAL_MODES.PROMOCIONAL);
-  if (typeof pbLinhaAtual === 'function' && pbLinhaAtual() !== 'catalogo') pbLinhaEscolher('catalogo');
-  if (typeof kitMontadoModo === 'function') kitMontadoModo('avancado');
-  orcamentoAtualizarResumo();
-}
-
-// Cabeçalho do Montar kit: como montar (distribuidora × itens livres). Fica no topo do painel.
-function _orcamentoMontarRender() {
-  const panel = document.getElementById('pb-embedded-panel');
-  if (!panel) return;
-  let box = document.getElementById('pb-montar');
-  if (!box) {
-    box = document.createElement('div');
-    box.id = 'pb-montar';
-    box.className = 'pb-montar';
-    panel.insertBefore(box, document.getElementById('pb-linha') || panel.firstChild);
-    box.addEventListener('click', (e) => {
-      const b = e.target.closest('[data-montar]');
-      if (b && !b.disabled) orcamentoMontarFonte(b.dataset.montar);
-    });
-  }
-  const ativo = _orcamentoLinhaAtual() === 'montar';
-  box.classList.toggle('hidden', !ativo);
-  if (!ativo) return;
-  const fonte = state.pbProposalMode === PB_PROPOSAL_MODES.PERSONALIZADA ? 'livre' : 'dist';
-  const pDist = orcamentoPodeMontarDist(), pLivre = canUsePersonalizada();
-  const btn = (v, ic, t, pode, trava) => `<button type="button" data-montar="${v}" class="${fonte === v ? 'is-on' : ''}" aria-pressed="${fonte === v}" ${pode ? '' : 'disabled'}><i data-lucide="${ic}"></i>${t}${pode ? '' : ` <small class="pb-montar-trava">${trava}</small>`}</button>`;
-  box.innerHTML = `<div class="pbd-sec">Como montar</div>
-    <div class="pbl-tipo" role="group" aria-label="Como montar o kit">${btn('dist', 'warehouse', 'Equipamentos da distribuidora', pDist, 'admin, gestor e franqueado')}${btn('livre', 'list-plus', 'Itens livres', pLivre, 'admin e franqueado')}</div>
-    <p class="pbd-hint">${fonte === 'dist'
-      ? 'Preço calculado pela plataforma (custo da distribuidora + margem da unidade). Fica travado e o custo vai pro DRE.'
-      : 'Você digita o preço de cada item: serviço, equipamento fora do catálogo ou kit com condição especial.'}</p>`;
-  if (window.lucide) lucide.createIcons();
 }
 
 function renderOrcamento() {
@@ -273,7 +191,6 @@ function renderOrcamento() {
         <div id="orcamento-builder-slot"></div>
         <aside id="orcamento-lado" class="orcamento-lado" aria-label="Kit do orçamento" aria-live="polite"></aside>
       </div>
-      <div id="orcamento-carregador" class="orcamento-carregador" hidden></div>
       <footer class="orcamento-footer">
         <div class="orcamento-resumo" aria-live="polite"><small id="orcamento-selecao-label">Selecionado</small><strong id="orcamento-selecao">Escolha um kit para continuar</strong></div>
         <button type="button" id="orcamento-gerar" class="btn btn-primary" onclick="orcamentoGerar(event)" disabled><i data-lucide="file-text"></i> Gerar proposta</button>
@@ -300,8 +217,9 @@ function renderOrcamento() {
     });
   }
   pbEmbedSetup(client);
-  _orcamentoCarregadorSync();
+  if (state.pbProposalMode === PB_PROPOSAL_MODES.PERSONALIZADA && !avulsoPode()) setPBProposalMode(PB_PROPOSAL_MODES.PROMOCIONAL);
   orcamentoAtualizarResumo();
+  avulsoAtualizar();
   if (window.uiV2Shell) window.uiV2Shell.refresh();
   if (window.lucide) window.lucide.createIcons();
 }
@@ -351,7 +269,7 @@ function orcamentoLimparKit() {
 function orcamentoAtualizarResumo() {
   if (!orcamentoAberto()) return;
   const personalizada = state.pbProposalMode === PB_PROPOSAL_MODES.PERSONALIZADA;
-  const linha = _orcamentoCarregador ? 'carregador' : _orcamentoLinhaAtual();
+  const linha = _orcamentoLinhaAtual();
   document.querySelectorAll('#orcamento-linha [data-orc-linha]').forEach((b) => {
     const on = b.dataset.orcLinha === linha;
     b.classList.toggle('is-on', on);
@@ -359,18 +277,14 @@ function orcamentoAtualizarResumo() {
     b.disabled = _orcamentoGerando && !on;
   });
   document.querySelector('.orcamento-tela')?.classList.toggle('is-personalizada', personalizada);
-  _orcamentoMontarRender();
 
   const r = personalizada ? null : _orcamentoResumoDim();
   const kit = personalizada ? null : _orcamentoKitAtual(r);
+  const avulso = personalizada ? avulsoResumo() : null;
   let texto = 'Escolha um kit para continuar';
   let valido = Boolean(kit);
   if (personalizada) {
-    const draft = _pbDraft();
-    const tot = calcularTotaisPersonalizada(draft);
-    const pendencia = pbPersonalizadaPendencia(draft, tot);
-    valido = canUsePersonalizada() && !pendencia;
-    texto = pendencia || `${_pbNomeProposta(draft, tot)} · ${formatCurrency(tot.total)}`;
+    ({ valido, texto } = avulso);
   } else if (kit) {
     const dist = typeof pbKitDistribuidoraNome === 'function' ? pbKitDistribuidoraNome(kit) : '';
     const adic = typeof mobTotalOrcamento === 'function' ? mobTotalOrcamento() : 0;
@@ -379,9 +293,13 @@ function orcamentoAtualizarResumo() {
   const label = document.getElementById('orcamento-selecao-label');
   const resumo = document.getElementById('orcamento-selecao');
   const btn = document.getElementById('orcamento-gerar');
-  if (label) label.textContent = personalizada ? 'Itens livres' : (kit && r?.recomendado && String(r.recomendado.id) === String(kit.id) && !_orcamentoKitId ? 'Recomendado' : 'Selecionado');
+  if (label) label.textContent = personalizada ? avulso.rotulo : (kit && r?.recomendado && String(r.recomendado.id) === String(kit.id) && !_orcamentoKitId ? 'Recomendado' : 'Selecionado');
   if (resumo) resumo.textContent = texto;
-  if (btn) btn.disabled = !valido || _orcamentoGerando;
+  if (btn) {
+    btn.disabled = !valido || _orcamentoGerando;
+    const rotulo = avulso ? avulso.botao : 'Gerar proposta';
+    if (!_orcamentoGerando && btn.dataset.rotulo !== rotulo) { btn.dataset.rotulo = rotulo; btn.lastChild.textContent = ' ' + rotulo; }
+  }
 
   const atualId = kit ? String(kit.id) : null;
   document.querySelectorAll('#orcamento-builder-slot [data-orcamento-kit]').forEach((card) => {
@@ -533,7 +451,7 @@ async function orcamentoGerar(event) {
   }
   try {
     if (personalizada) {
-      await handleEquipamentosProposalSubmit({ preventDefault() {} });
+      await avulsoGerar();
     } else {
       await copyProposalLink(kit, { currentTarget: btn });
     }
@@ -541,6 +459,7 @@ async function orcamentoGerar(event) {
     _orcamentoGerando = false;
     if (personalizada) btn.innerHTML = original;
     orcamentoAtualizarResumo();
+    avulsoAtualizar();
   }
 }
 

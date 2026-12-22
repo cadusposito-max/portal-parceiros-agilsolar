@@ -284,7 +284,7 @@
         <h1 class="text-3xl md:text-4xl font-extrabold text-tinta leading-tight relative">
             Olá, <span id="client-name" class="text-tinta underline decoration-laranja decoration-[5px] underline-offset-[7px]">...</span>!
         </h1>
-        <p class="text-suave mt-3 text-sm md:text-base max-w-lg mx-auto relative">Aqui está a proposta ideal para você economizar com energia solar nas melhores condições.</p>
+        <p id="topo-lead" class="text-suave mt-3 text-sm md:text-base max-w-lg mx-auto relative">Aqui está a proposta ideal para você economizar com energia solar nas melhores condições.</p>
         <a id="btn-download-pdf" href="#" target="_blank" rel="noopener"
             class="hidden relative mt-6 inline-flex items-center justify-center gap-2 bg-azul hover:bg-[#0072AA] text-white font-marca font-extrabold text-sm py-3.5 px-6 rounded-2xl shadow-[0_6px_18px_rgba(0,143,212,0.25)] transition-colors">
             <i data-lucide="file-down" class="w-5 h-5"></i> Baixar proposta em PDF
@@ -314,6 +314,9 @@
             </div>
 
             <h2 id="kit-name" class="text-2xl md:text-3xl font-extrabold text-tinta mb-6 leading-tight">...</h2>
+
+            <!-- PROPOSTA DE PRODUTO: itens com "Incluso", sem valor por item (proposta.js renderProduto) -->
+            <div id="produto-itens" class="hidden mb-6"></div>
 
             <div class="grid grid-cols-2 gap-3 mb-4">
                 <div class="bg-azul-claro p-4 rounded-2xl flex flex-col items-center justify-center text-center">
@@ -363,7 +366,7 @@
 
                     <div class="flex items-start gap-3">
                         <i data-lucide="landmark" class="w-5 h-5 text-azul shrink-0 mt-0.5"></i>
-                        <p class="text-texto text-sm"><span class="text-tinta font-bold">Financiamento (boleto):</span> Consulte opções de financiamento de <span class="text-azul-txt font-bold">100%</span> em até <span class="text-azul-txt font-bold">84 meses</span> com carência de <span class="text-azul-txt font-bold">120 dias</span>.</p>
+                        <p id="fin-texto" class="text-texto text-sm"><span class="text-tinta font-bold">Financiamento (boleto):</span> Consulte opções de financiamento de <span class="text-azul-txt font-bold">100%</span> em até <span class="text-azul-txt font-bold">84 meses</span> com carência de <span class="text-azul-txt font-bold">120 dias</span>.</p>
                     </div>
 
                     <div id="custom-payment-note-row" class="hidden flex items-start gap-3">
@@ -512,7 +515,7 @@
     </div>
 
     <!-- 5. O QUE ESTÁ INCLUSO (Chave na mão) -->
-    <div class="card p-6">
+    <div id="chave-mao" class="card p-6">
         <div class="flex items-center gap-3 mb-4">
             <div class="ico"><i data-lucide="package-check" class="w-6 h-6"></i></div>
             <h3 class="text-xl font-extrabold text-tinta">Projeto chave na mão</h3>
@@ -544,7 +547,7 @@
         <div class="p-6">
             <div class="flex items-center gap-3 mb-5">
                 <div class="ico"><i data-lucide="user-check" class="w-6 h-6"></i></div>
-                <h3 class="text-xl font-extrabold text-tinta">Seu consultor de energia solar</h3>
+                <h3 id="vendor-titulo" class="text-xl font-extrabold text-tinta">Seu consultor de energia solar</h3>
             </div>
             <div class="flex items-center gap-4">
                 <div id="vendor-avatar" class="shrink-0 w-14 h-14 rounded-full bg-azul flex items-center justify-center text-white font-marca font-extrabold text-2xl">?</div>
@@ -599,7 +602,7 @@
 <script src="/assets/js/utils.js?v=20261013-link"></script>
 <script src="/assets/js/geracao-chart.js?v=20261111-black-tema"></script>
 <script src="/assets/js/proposta-calc.js?v=20261210-mobilidade"></script>
-<script src="/assets/js/proposta.js?v=20261215-retorno"></script>
+<script src="/assets/js/proposta.js?v=20261222-avulso"></script>
 <script>
 // Claro/escuro: fica salvo na aba (como no link atual).
 function iconeTema() {

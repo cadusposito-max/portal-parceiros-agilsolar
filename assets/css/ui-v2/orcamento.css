@@ -40,7 +40,6 @@ html[data-ui="v2"] body #orcamento-builder-slot #pb-embedded-panel {
   display: block; background: var(--v2-card) !important; border: 0 !important; border-radius: var(--v2-r-card) !important;
   box-shadow: var(--v2-shadow); overflow: hidden; padding-bottom: 4px;
 }
-html[data-ui="v2"] #orcamento-builder-slot #pb-equip-submit { display: none; }
 html[data-ui="v2"] body #orcamento-builder-slot [data-orcamento-kit] { cursor: pointer; min-width: 0; }
 html[data-ui="v2"] body #orcamento-builder-slot .orcamento-kit-selecionado {
   border-color: var(--v2-blue) !important; box-shadow: inset 0 0 0 1px var(--v2-blue); background: var(--v2-blue-50) !important;
@@ -51,24 +50,12 @@ html[data-ui="v2"] body #orcamento-builder-slot .orcamento-kit-selecionado butto
 
 /* Linha de kits: o seletor mora no topo; aqui fica só a descrição da linha. */
 html[data-ui="v2"] body #orcamento-builder-slot #pb-linha { padding: 16px 18px 0; }
-/* Montar kit (17/11): "Como montar" no topo do painel. */
-html[data-ui="v2"] body #orcamento-builder-slot #pb-montar { padding: 4px 18px 14px; border-bottom: 1px solid var(--v2-line); }
-html[data-ui="v2"] body #orcamento-builder-slot #pb-montar.hidden { display: none !important; }
-html[data-ui="v2"] #pb-montar .pbl-tipo { flex-wrap: wrap; }
-html[data-ui="v2"] #pb-montar .pbl-tipo svg { width: 15px; height: 15px; }
-html[data-ui="v2"] body #pb-montar .pbl-tipo button:disabled { opacity: .55; cursor: not-allowed; }
-html[data-ui="v2"] #pb-montar .pb-montar-trava { font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 6px; background: var(--v2-card); color: var(--v2-ink-2); }
-html[data-ui="v2"] #pb-montar .pbd-hint { margin-top: 8px; }
-/* Itens livres: o "Como montar" já diz o que é e quem pode; o cabeçalho antigo da personalizada sai. */
-html[data-ui="v2"] body #orcamento-builder-slot #pb-pers-head { display: none !important; }
-@media (max-width: 640px) { html[data-ui="v2"] #pb-montar .pbl-tipo { display: flex; width: 100%; } html[data-ui="v2"] body #pb-montar .pbl-tipo button { flex: 1 1 100%; } }
 html[data-ui="v2"] body #orcamento-builder-slot #pb-linha.hidden { display: none !important; }
 html[data-ui="v2"] #orcamento-builder-slot #pb-linha .pbd-hint { margin-top: 0; }
 
 html[data-ui="v2"] body #orcamento-builder-slot #pb-dim-panel { padding: 2px 18px 16px; border-bottom: 1px solid var(--v2-line); }
 html[data-ui="v2"] body #orcamento-builder-slot #pb-dim-panel.hidden { display: none !important; }
 html[data-ui="v2"] body #orcamento-builder-slot #pbd-resultado:empty { display: none; }
-html[data-ui="v2"] body #orcamento-builder-slot #pb-pers-head { padding: 16px 18px 0; }
 
 /* Lista de kits: busca + tipo, filtros do catálogo e uma linha por kit. */
 html[data-ui="v2"] .pbl-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 18px 0; }
@@ -192,7 +179,7 @@ html[data-ui="v2"] body .orc-aj-btn:hover:not(:disabled) { border-color: var(--v
 html[data-ui="v2"] body .orc-aj-btn:disabled { opacity: .45; cursor: default; }
 html[data-ui="v2"] .orc-aj-btn b { display: block; font-size: 13px; font-weight: 800; color: var(--v2-ink); }
 
-/* Rodapé: Gerar da Personalizada e do celular (no computador, o promocional usa a coluna). */
+/* Rodapé: Gerar do celular (no computador, cada aba tem o botão na coluna da direita). */
 html[data-ui="v2"] .orcamento-footer {
   position: sticky; bottom: 12px; z-index: 20; display: flex; align-items: center; gap: 16px;
   padding: 14px 20px; margin-top: 16px; border: 1px solid var(--v2-line); border-radius: var(--v2-r-card);
@@ -204,13 +191,13 @@ html[data-ui="v2"] .orcamento-resumo strong { display: block; margin-top: 3px; f
 html[data-ui="v2"] body #orcamento-gerar { flex-shrink: 0; min-height: 46px; text-transform: none; }
 html[data-ui="v2"] body #orcamento-gerar:disabled { opacity: .5; cursor: not-allowed; box-shadow: none !important; }
 @media (min-width: 1001px) {
-  html[data-ui="v2"] .orcamento-tela:not(.is-personalizada) .orcamento-footer { display: none; }
+  html[data-ui="v2"] .orcamento-footer { display: none; }
 }
 
 @media (max-width: 1000px) {
   html[data-ui="v2"] .orcamento-corpo { grid-template-columns: minmax(0, 1fr); }
   html[data-ui="v2"] .orcamento-lado { position: static; }
-  html[data-ui="v2"] body .orcamento-lado .orc-gerar { display: none; }
+  html[data-ui="v2"] body :is(.orcamento-lado .orc-gerar, #av-gerar) { display: none; }
 }
 @media (max-width: 760px) {
   html[data-ui="v2"] .orcamento-header { gap: 10px; padding: 14px; }

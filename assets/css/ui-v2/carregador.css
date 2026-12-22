@@ -88,17 +88,12 @@ html[data-ui="v2"] .v2s .vfin-car > :only-child { grid-column: 1 / -1; }
 
 html[data-ui="v2"] .cvd-vazio { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
 
-/* Aba Carregador dentro da tela do orçamento (orcamento-tela.js) */
-html[data-ui="v2"] .orcamento-tela.is-carregador :is(.orcamento-corpo, .orcamento-footer) { display: none; }
-html[data-ui="v2"] .orcamento-carregador { color: var(--v2-ink); }
-html[data-ui="v2"] .orcamento-carregador[hidden], html[data-ui="v2"] .orcamento-carregador [hidden] { display: none !important; }
-html[data-ui="v2"] :where(.orcamento-carregador) svg { width: 17px; height: 17px; flex: none; }
-/* celular: 5 opções (campanha no ar + Carregador) não cabem numa linha só */
+/* celular: 5 opções (campanha no ar) não cabem numa linha só */
 @media (max-width: 640px) {
   html[data-ui="v2"] .orcamento-linha:has(> button:nth-child(5)) { grid-auto-flow: row; grid-template-columns: repeat(6, minmax(0, 1fr)); }
   html[data-ui="v2"] .orcamento-linha:has(> button:nth-child(5)) > button { grid-column: span 2; }
   html[data-ui="v2"] .orcamento-linha:has(> button:nth-child(5)) > button:nth-child(n + 4) { grid-column: span 3; }
 }
 @media (max-width: 640px) {
-  html[data-ui="v2"] body .orcamento-linha:has(> button:nth-child(4)) > button { white-space: normal; min-width: 0; padding: 7px 3px; font-size: 11px; line-height: 1.15; text-align: center; justify-content: center; }
+  html[data-ui="v2"] body .orcamento-linha:has(> button:nth-child(3)) > button { white-space: normal; min-width: 0; padding: 7px 3px; font-size: 11px; line-height: 1.15; text-align: center; justify-content: center; }
 }

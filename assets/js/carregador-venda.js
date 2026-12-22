@@ -57,15 +57,13 @@
   let O = null; // orçamento aberto
   let seq = 0, timer = null;
 
-  // host = dentro da tela do orçamento (aba Carregador); sem host = janela, a partir da ficha.
-  async function abrir(clienteId, host) {
+  // Janela, a partir da ficha do cliente. (No orçamento o carregador entra pela aba Avulso.)
+  async function abrir(clienteId) {
     const client = (state.clientes || []).find((c) => String(c.id) === String(clienteId));
     if (!pode(client)) { toast('SEM PERMISSÃO PARA ESTE CLIENTE'); return; }
-    // a tela do orçamento redesenha sozinha: volta o que já estava preenchido
-    if (host && O && O.host && O.client.id === client.id) { O.host = host; redesenhar(); return; }
-    O = { host: host || null, client, itens: null, comp: null, qtd: 1, inst: true, forma: 'avista', det: '', obs: '', val: emDias(7), valor: 0, cot: null, erro: '', calculando: false, gerando: false };
+    O = { host: null, client, itens: null, comp: null, qtd: 1, inst: true, forma: 'avista', det: '', obs: '', val: emDias(7), valor: 0, cot: null, erro: '', calculando: false, gerando: false };
     const meu = O;
-    if (host) redesenhar(); else { janela('cvd-orc', corpo()); pintar(); }
+    janela('cvd-orc', corpo()); pintar();
     try {
       const { data, error } = await supabaseClient.rpc('carregador_catalogo', { p_franquia: client.franquia_id });
       if (error) throw error;
@@ -76,6 +74,24 @@
     } catch (e) { if (O !== meu) return; O.itens = []; O.erro = msgErro(e); }
     redesenhar();
     if (O.comp) cotar();
+  }
+
+  // Dentro da lista da aba Avulso (orcamento-avulso.js): linha compacta, o Gerar é o da aba.
+  function avulsoAbrir(client, host, comp, itens, mudou) {
+    if (!pode(client)) return;
+    O = { host, av: mudou, client, itens, comp, qtd: 1, inst: true, forma: 'avista', det: '', obs: '', val: emDias(7), valor: 0, cot: null, erro: '', calculando: true, gerando: false };
+    redesenhar();
+    cotar();
+  }
+  function avulsoEstado() {
+    if (!O || !O.av) return null;
+    const item = O.itens.find((x) => x.id === O.comp);
+    return { comp: O.comp, nome: item ? item.nome : 'Carregador', qtd: O.qtd, inst: O.inst, total: total(), calculando: O.calculando, pronto: prontoParaGerar(), erro: O.calculando ? '' : O.erro || (O.val ? '' : 'Informe a validade da proposta do carregador.') };
+  }
+  async function catalogo(franquia) {
+    const { data, error } = await supabaseClient.rpc('carregador_catalogo', { p_franquia: franquia });
+    if (error) { console.warn('[carregador]', error.message); return []; }
+    return data || [];
   }
 
   async function cotar() {
@@ -94,14 +110,32 @@
   const total = () => (O && O.cot && O.cot.pronto ? (O.cot.gestao && O.valor ? O.valor : Number(O.cot.venda)) : 0);
   const prontoParaGerar = () => Boolean(O && O.comp && total() && !O.calculando && !O.gerando && O.val);
 
+  const condicoes = () => `<div class="cvd-2"><label class="cvd-f">Pagamento<select onchange="CarregadorVenda.set('forma', this.value)">${['avista', 'cartao', 'entrada_financiamento'].map((k) => `<option value="${k}" ${k === O.forma ? 'selected' : ''}>${PAG[k]}</option>`).join('')}</select></label>
+            <label class="cvd-f">Validade<input type="date" value="${O.val}" min="${emDias(0)}" max="${emDias(60)}" onchange="CarregadorVenda.set('val', this.value)"></label></div>
+            <label class="cvd-f" id="cvd-det" ${O.forma === 'avista' ? 'hidden' : ''}>Combinado do pagamento (opcional)<input type="text" maxlength="200" placeholder="Ex.: entrada de R$ 2.000,00 + 5 parcelas" value="${esc(O.det)}" oninput="CarregadorVenda.set('det', this.value)"></label>
+            <label class="cvd-f">Observação para o cliente (opcional)<textarea rows="2" maxlength="500" oninput="CarregadorVenda.set('obs', this.value)">${esc(O.obs)}</textarea></label>`;
+  // Linha do carregador na lista da aba Avulso.
+  function corpoAvulso(item) {
+    return `<div class="av-car">
+        <div class="av-car-l"><span class="pbp-ic">${ic('plug-zap')}</span>
+          <div class="av-car-n"><b>${esc(item ? item.nome : 'Carregador')}</b><small>${esc((item && (item.resumo || item.marca)) || '')}</small></div>
+          <span class="pbp-step"><button type="button" aria-label="Menos um" onclick="CarregadorVenda.qtd(-1)">−</button><span id="cvd-q" class="av-car-q">${O.qtd}</span><button type="button" aria-label="Mais um" onclick="CarregadorVenda.qtd(1)">+</button></span>
+          <b id="cvd-total" class="av-car-t"></b>
+          <button type="button" class="pbp-icon-btn is-danger" data-av-acao="tirar-carregador" title="Tirar o carregador" aria-label="Tirar o carregador">${ic('trash-2')}</button></div>
+        <label class="av-chk"><input type="checkbox" ${O.inst ? 'checked' : ''} onchange="CarregadorVenda.set('inst', this.checked)"><span><b>Com instalação</b><small>Desmarque se o cliente tem eletricista próprio: os custos da instalação saem do preço.</small></span></label>
+        <div id="cvd-res"></div>
+        <details class="av-det"><summary>Pagamento, validade e observação do carregador</summary><div>${condicoes()}</div></details>
+      </div>`;
+  }
+
   function corpo() {
     const c = O.client;
     const item = (O.itens || []).find((x) => x.id === O.comp);
+    if (O.av) return corpoAvulso(item);
     const cidade = [c.cidade, c.uf].filter(Boolean).join('/');
     const itens = O.itens || [];
-    return `${O.host ? '' : `
-      <header class="cvd-h"><div><h3>Proposta do carregador</h3><small>${esc(c.nome)}${cidade ? ' · ' + esc(cidade) : ''}</small></div>
-        <button type="button" class="v2-sq" onclick="CarregadorVenda.fechar()" aria-label="Fechar">${ic('x')}</button></header>`}
+    return `<header class="cvd-h"><div><h3>Proposta do carregador</h3><small>${esc(c.nome)}${cidade ? ' · ' + esc(cidade) : ''}</small></div>
+        <button type="button" class="v2-sq" onclick="CarregadorVenda.fechar()" aria-label="Fechar">${ic('x')}</button></header>
       <div class="cvd-g">
         <div class="cvd-col">
           <section class="cvd-card"><h4>${ic('plug-zap')}Carregador</h4>
@@ -112,10 +146,7 @@
             <label class="cvd-sw"><input type="checkbox" ${O.inst ? 'checked' : ''} onchange="CarregadorVenda.set('inst', this.checked)"><span><b>Com instalação</b><small>Desmarque se o cliente tem eletricista próprio: os custos da instalação saem do preço.</small></span></label>
           </section>
           <section class="cvd-card"><h4>${ic('calendar-check')}Condições</h4>
-            <div class="cvd-2"><label class="cvd-f">Pagamento<select onchange="CarregadorVenda.set('forma', this.value)">${['avista', 'cartao', 'entrada_financiamento'].map((k) => `<option value="${k}" ${k === O.forma ? 'selected' : ''}>${PAG[k]}</option>`).join('')}</select></label>
-            <label class="cvd-f">Validade<input type="date" value="${O.val}" min="${emDias(0)}" max="${emDias(60)}" onchange="CarregadorVenda.set('val', this.value)"></label></div>
-            <label class="cvd-f" id="cvd-det" ${O.forma === 'avista' ? 'hidden' : ''}>Combinado do pagamento (opcional)<input type="text" maxlength="200" placeholder="Ex.: entrada de R$ 2.000,00 + 5 parcelas" value="${esc(O.det)}" oninput="CarregadorVenda.set('det', this.value)"></label>
-            <label class="cvd-f">Observação para o cliente (opcional)<textarea rows="2" maxlength="500" oninput="CarregadorVenda.set('obs', this.value)">${esc(O.obs)}</textarea></label>
+            ${condicoes()}
           </section>
         </div>
         <aside class="cvd-card cvd-res"><h4>${ic('receipt')}Resumo</h4><div id="cvd-res"></div>
@@ -142,7 +173,11 @@
       document.getElementById('cvd-total').textContent = O.calculando ? 'Calculando…' : brl(total());
       document.getElementById('cvd-int-n').innerHTML = internoHTML(res);
     } else if (!campo || !O.calculando) {
-      el.innerHTML = linhas + aviso + custo;
+      el.innerHTML = (O.av ? '' : linhas) + aviso + custo;
+    }
+    if (O.av) {
+      document.getElementById('cvd-total').textContent = O.calculando ? 'Calculando…' : ok ? brl(total()) : '—';
+      O.av();
     }
     el.classList.toggle('abaixo', Boolean(abaixo));
     const b = document.getElementById('cvd-ok');
@@ -180,8 +215,10 @@
     timer = setTimeout(cotar, 350);
   }
 
-  async function gerar() {
-    if (!prontoParaGerar()) return;
+  // opts.silencioso: a aba Avulso gera duas propostas e mostra as duas juntas; devolve { id, link } ou dá erro.
+  async function gerar(opts) {
+    const calado = Boolean(opts && opts.silencioso);
+    if (!prontoParaGerar()) { if (calado) throw new Error(O && O.erro || 'O preço do carregador ainda não saiu.'); return; }
     const meu = O;
     meu.gerando = true; pintar();
     try {
@@ -191,6 +228,11 @@
         forma_pagamento: meu.forma, pagamento_detalhes: meu.forma === 'avista' ? '' : meu.det, observacao: meu.obs, validade: meu.val,
       } });
       if (error) throw error;
+      if (calado) {
+        if (O === meu) fechar();
+        recarregarFicha(meu.client.id).catch((e) => console.warn('[carregador]', e));
+        return { id: data.id, link: link(data) };
+      }
       const naTela = O === meu && meu.host;
       if (O === meu) fechar();
       if (naTela) await openCrm360(meu.client.id, 'propostas'); // sai do orçamento e mostra a ficha
@@ -199,7 +241,8 @@
       pronta(acha(data.id) || { ...data, qtd: meu.qtd, cliente: meu.client.id }, meu.client);
     } catch (e) {
       meu.gerando = false;
-      if (O === meu) { meu.erro = msgErro(e); pintar(); } else toast(msgErro(e));
+      if (O === meu) { meu.erro = msgErro(e); pintar(); } else if (!calado) toast(msgErro(e));
+      if (calado) throw e;
     }
   }
 
@@ -238,6 +281,8 @@
     }
     try { await acao(id, 'enviada'); } catch (e) { console.warn('[carregador]', e); }
   }
+
+  const marcarEnviada = (id) => acao(id, 'enviada').catch((e) => console.warn('[carregador]', e));
 
   function vender(id) {
     const p = acha(id);
@@ -351,6 +396,6 @@
 
   window.CarregadorVenda = {
     PAG, pode, lista, vendidos, buscar, abrir, fechar, set, qtd, valor, gerar, enviar, vender, confirmarVenda, desfazer, excluir, expandir,
-    propostasHTML, vendasHTML, botao,
+    propostasHTML, vendasHTML, botao, avulsoAbrir, avulsoEstado, catalogo, marcarEnviada,
   };
 })();

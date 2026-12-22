@@ -430,18 +430,44 @@ function renderGeracaoWeb() {
   el.innerHTML = renderGeracaoChartSVG(_geracaoMensalValores, { tema: black ? 'black' : isLight ? 'marca' : 'marca-escuro', compacto });
 }
 
-// Adicionais de mobilidade elétrica (carregador veicular, scooter/bike): cada item com
-// o selo "Incluso", SEM valor (pedido do dono: proposta não mostra preço por item).
-function renderAdicionais(data) {
-  const box = document.getElementById('adicionais-section');
-  const itens = Array.isArray(data.adicionais) ? data.adicionais.filter((i) => Number(i.qtd) > 0) : [];
-  if (!box || !itens.length) return;
+// Item com o selo "Incluso", SEM valor (pedido do dono: proposta não mostra preço por item).
+function linhaInclusa(icone, titulo, sub) {
   const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const linha = (icone, titulo, sub) => `<div class="flex items-center gap-3 py-3 border-t border-linha">
+  return `<div class="flex items-center gap-3 py-3 border-t border-linha">
       <div class="ico" style="background:rgb(var(--laranja-claro));color:rgb(var(--laranja-txt))"><i data-lucide="${icone}" class="w-5 h-5"></i></div>
       <div class="flex-1 min-w-0"><p class="text-tinta font-bold text-sm">${esc(titulo)}</p>${sub ? `<p class="text-suave text-xs mt-0.5">${esc(sub)}</p>` : ''}</div>
       <span class="bg-azul-claro text-azul-txt px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-widest shrink-0">Incluso</span>
     </div>`;
+}
+
+// Proposta de produto (aba Avulso do orçamento: módulo, bateria, inversor ou serviço solto):
+// mostra os itens e o total, sem nenhum texto de sistema solar.
+const PRODUTO_ICONES = { modulo: 'sun', inversor: 'zap', bateria: 'battery-charging', servico: 'wrench', estrutura: 'layers' };
+function renderProduto(data) {
+  if (data.proposta_tipo !== 'produto') return;
+  const itens = (Array.isArray(data.produto_itens) ? data.produto_itens : []).filter((i) => i && i.descricao);
+  const servico = itens.length > 0 && itens.every((i) => i.tipo === 'servico');
+  const lista = document.getElementById('produto-itens');
+  const nome = String(data.kit_nome || '');
+  const nomeDosItens = itens.length > 0 && nome.includes(itens[0].descricao); // ninguém digitou um nome próprio
+  // um item só, sem nome próprio: o título já diz o que a lista diria
+  if (lista && itens.length && !(itens.length === 1 && nomeDosItens)) {
+    lista.innerHTML = itens.map((i) => linhaInclusa(PRODUTO_ICONES[i.tipo] || 'package', `${Number(i.qtd) || 1}× ${i.descricao}`, '')).join('');
+    lista.classList.remove('hidden');
+    if (nomeDosItens) document.getElementById('kit-name').innerText = `${itens.length} itens nesta proposta`;
+  }
+  document.getElementById('topo-lead').innerText = servico ? 'Aqui está a proposta do serviço que você pediu.' : 'Aqui está a proposta do que você pediu.';
+  document.getElementById('fin-texto').innerHTML = '<span class="text-tinta font-bold">Financiamento:</span> consulte as condições com o seu consultor.';
+  document.getElementById('vendor-titulo').innerText = 'Seu consultor';
+  document.getElementById('chave-mao').classList.add('hidden');
+}
+
+// Adicionais de mobilidade elétrica (carregador veicular, scooter/bike).
+function renderAdicionais(data) {
+  const box = document.getElementById('adicionais-section');
+  const itens = Array.isArray(data.adicionais) ? data.adicionais.filter((i) => Number(i.qtd) > 0) : [];
+  if (!box || !itens.length) return;
+  const linha = linhaInclusa;
   let html = '';
   itens.forEach((i) => {
     const q = Number(i.qtd) || 1;
@@ -527,6 +553,7 @@ function renderData(data) {
   }
 
   renderAdicionais(data);
+  renderProduto(data);
 
   const priceParts = formatter.format(displayPrice).split(',');
   document.getElementById('kit-price').innerHTML = `

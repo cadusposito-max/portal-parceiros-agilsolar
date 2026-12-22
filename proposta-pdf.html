@@ -225,6 +225,11 @@ p{margin:0}
 .mob-pdf .tx{flex:1;min-width:0}
 .mob-pdf .tx b{display:block;color:var(--tinta);font-size:11pt;line-height:1.25}
 .mob-pdf .tx span{display:block;font-size:8.6pt;color:var(--suave,#5b6472);margin-top:1mm;line-height:1.4}
+.prod-pdf{gap:3.5mm 5mm}
+.prod-pdf .it{padding:3.6mm 5mm}
+.prod-pdf .bola{width:12mm;height:12mm}
+.prod-pdf .bola .ic{width:6.5mm;height:6.5mm}
+.faixa-res.prod-res{grid-template-columns:1fr auto;margin-top:auto}
 .mob-pdf .inc{background:var(--azul-claro);color:var(--azul-txt,#006a9e);font-weight:800;font-size:7.5pt;letter-spacing:.12em;text-transform:uppercase;border-radius:99px;padding:1.3mm 3.2mm;flex-shrink:0}
 .mob-sol{display:flex;align-items:center;gap:4mm;margin-top:7mm;background:var(--azul);color:#fff;border-radius:5mm;padding:6mm 8mm;font-size:11pt;font-weight:700;line-height:1.4}
 .mob-sol .ic{width:9mm;height:9mm;color:var(--laranja);flex-shrink:0}
@@ -654,6 +659,8 @@ body.is-capturing *{box-shadow:none!important}
       modulo: modulo,
       inversor: inversor,
       hib: hib,
+      // proposta de produto (aba Avulso): só os itens e o total, sem as páginas de sistema solar
+      produto: p.proposta_tipo === 'produto' ? (Array.isArray(p.produto_itens) ? p.produto_itens : []).filter(function (i) { return i && i.descricao; }) : null,
       obras: obrasDaVitrine(p.vitrine),
       telhado: p.estrutura_nome || '',
       garantiaPlacas: Number(p.franquia_garantia_paineis_anos) || 25,
@@ -830,10 +837,14 @@ body.is-capturing *{box-shadow:none!important}
       + P.selos.map(selo).join('');
   }
 
+  // Produto: até 10 itens por folha para caber sem cortar.
+  var PRODUTO_ICONES = { modulo: 'placa', inversor: 'inversor', bateria: 'bateria', servico: 'ferramenta', estrutura: 'telhado' };
+  var PRODUTO_POR_FOLHA = 10;
+
   // ---------- páginas ----------
   function montarPaginas() {
     var nomeCli = esc(D.cliente), primeiro = esc(D.primeiro), cidade = esc(D.cidade);
-    var mod = D.modulo, inv = D.inversor, H = D.hib;
+    var mod = D.modulo, inv = D.inversor, H = D.hib, P = D.produto;
     var parcelas = propostaParcelasCartao(D.precoTotal, D.cartaoTaxas);
     var parcela = function (n) { return parcelas[n - 1].parcela; };
     var paginas = [];
@@ -850,15 +861,20 @@ body.is-capturing *{box-shadow:none!important}
     paginas.push({ capa: true, html: '<section class="pg capa">' + fundoCapa()
       + '<div class="conteudo"><div class="marca"><img src="' + IMG + 'logo-cor.png" alt="Ágil Solar"></div>'
       + '<h1>Proposta<br>comercial</h1><div class="traco"></div>' + (H ? '<div class="tipo-sis">' + (H.bat ? 'Sistema solar híbrido com bateria' : 'Sistema solar híbrido · pronto para bateria') + '</div>' : '')
+      // nome que o vendedor digitou (o automático só repete os itens)
+      + (P && P.length && D.kit.indexOf(P[0].descricao) < 0 ? '<div class="tipo-sis">' + esc(D.kit) + '</div>' : '')
       + '<div class="cliente">' + nomeCli + '</div>' + (cidade ? '<div class="cidade">' + cidade + '</div>' : '')
       + '<div class="rodape-capa"><div class="dados">'
       + '<div>Proposta<b>' + esc(D.numero) + '</b></div>'
-      + '<div>Sistema<b class="kwp">' + kwpFmt(D.kwp) + ' kWp</b></div>'
+      + (P ? '' : '<div>Sistema<b class="kwp">' + kwpFmt(D.kwp) + ' kWp</b></div>')
       + (H && H.bat ? '<div>Bateria<b class="kwp">' + brl(H.nominal, 2) + ' kWh</b></div>' : '<div>Emitida em<b>' + esc(D.dataCurta) + '</b></div>')
       + '<div>Responsável comercial<b>' + esc(D.consultor.nome) + '</b></div>'
       + '</div><div class="redes"><span>' + ic('insta') + ' ' + esc(D.empresa.insta) + '</span><span>' + ic('globo') + ' ' + esc(D.empresa.site) + '</span></div></div>'
       + '</div></section>' });
 
+    if (P) {
+      paginasProduto();
+    } else {
     // 2. Resumo: a conta de hoje × a conta com solar
     var mini = '<div><span class="num">' + kwpFmt(D.kwp) + '<small>kWp</small></span><span class="k">potência</span></div>'
       + (D.temGeracao && !H ? '<div><span class="num">' + int(D.geracao) + '<small>kWh</small></span><span class="k">geração por mês</span></div>' : '')
@@ -890,6 +906,8 @@ body.is-capturing *{box-shadow:none!important}
         + faixaRes);
     }
 
+    }
+
     // 3. Quem somos: números grandes + fotos dos clientes (vitrine da unidade)
     var caso = function (o) {
       var foto = String(o.foto || '').replace(/["\\\n\r]/g, '');
@@ -899,6 +917,9 @@ body.is-capturing *{box-shadow:none!important}
       + '<div class="numeros-faixa"><div><span class="num">+4.000</span><span class="k">projetos instalados</span></div><div><span class="num">+35</span><span class="k">unidades</span></div><div><span class="num">8</span><span class="k">estados com presença</span></div><div><span class="num">+150</span><span class="k">municípios atendidos</span></div></div>'
       + '<div class="fotos">' + D.obras.map(caso).join('') + '</div>');
 
+    // As páginas 4 a 7 e a 9 falam do sistema solar: a proposta de produto pula todas.
+    if (!P) paginasSistema();
+    function paginasSistema() {
     // 4. Seu projeto (só com geração)
     if (D.temGeracao) {
       var heroi = D.consumo
@@ -1058,6 +1079,23 @@ body.is-capturing *{box-shadow:none!important}
         + '<p class="miudo" style="margin-top:2.5mm">Conta conservadora: tarifa média de ' + esc(D.tarifaTexto) + ', economia de 85% da conta e sem considerar os reajustes anuais da energia, que costumam deixar o retorno ainda mais rápido.</p>');
     }
 
+    }
+
+    // Produto: o que está incluso + o total, com o QR da proposta online
+    function paginasProduto() {
+      var icone = function (i) { return PRODUTO_ICONES[i.tipo] || 'ok'; };
+      for (var de = 0; de < Math.max(P.length, 1); de += PRODUTO_POR_FOLHA) {
+        var parte = P.slice(de, de + PRODUTO_POR_FOLHA), ultima = de + PRODUTO_POR_FOLHA >= P.length;
+        folha(cab('Sua proposta em uma página', 'Olá, ' + primeiro + '. Esta é a sua proposta.', 'O valor total já inclui todos os itens abaixo.')
+          + '<div class="mob-pdf prod-pdf">' + parte.map(function (i) {
+            return '<div class="it"><div class="bola">' + ic(icone(i)) + '</div><div class="tx"><b>' + (Number(i.qtd) || 1) + '× ' + esc(i.descricao) + '</b></div><span class="inc">Incluso</span></div>';
+          }).join('') + '</div>'
+          + (ultima ? '<div class="faixa-res prod-res"><div><div class="rot">Investimento</div><div class="preco">' + din(D.precoTotal) + '</div>'
+            + '<div class="ou">ou <b>18× de R$ ' + brl(parcela(18)) + '</b> no cartão</div></div>'
+            + '<div><div class="qr-p"><div class="box" data-qr="' + esc(D.linkProposta) + '"></div><div><b>Proposta online</b>aponte a câmera do celular</div></div></div></div>' : ''));
+      }
+    }
+
     // 8. Pagamento
     var col = [0, 1, 2, 3, 4, 5].map(function (i) {
       return [i + 1, i + 7, i + 13].map(function (n) {
@@ -1070,7 +1108,7 @@ body.is-capturing *{box-shadow:none!important}
     ].filter(Boolean);
     // quanto o à vista sai mais barato que o cartão em 18× (taxas da própria proposta)
     var economiaCartao = parcela(18) * 18 - D.precoTotal;
-    folha(cab('Investimento', 'Escolha como prefere pagar', 'Todas as condições valem para o mesmo sistema e o mesmo serviço completo.')
+    folha(cab('Investimento', 'Escolha como prefere pagar', P ? 'Todas as condições valem para os mesmos itens desta proposta.' : 'Todas as condições valem para o mesmo sistema e o mesmo serviço completo.')
       + '<div class="pagto"><div class="vista' + (D.precoDe ? ' com-desc' : '') + '"><span class="tag">Melhor condição</span><h3>À vista</h3><div class="como">no Pix ou transferência bancária</div>'
       + (D.precoDe ? '<div class="de">De R$ ' + brl(D.precoDe) + '</div>' : '')
       + '<div class="preco">' + din(D.precoTotal) + '</div>'
@@ -1079,14 +1117,15 @@ body.is-capturing *{box-shadow:none!important}
       + (economiaCartao > 0 ? '<div class="vs-cartao">' + ic('cartao') + '<div><span class="num">R$ ' + brl(economiaCartao) + '</span><p>a menos do que pagando no cartão em 18×</p></div></div>' : '')
       + '</div>'
       + '<div class="opcao"><div class="topo-op"><div><div class="tit">' + ic('cartao') + ' Cartão de crédito</div><div class="sub" style="margin-top:1mm">Na maquininha, nas principais bandeiras</div></div><div class="chamada">18×<small>de</small>R$ ' + brl(parcela(18)) + '</div></div><div class="parcelas">' + col + '</div></div>'
+      + (P ? '<div class="opcao fin"><div class="topo-op"><div class="tit">' + ic('banco') + ' Financiamento</div><div class="sub">Sujeito à análise de crédito</div></div><div class="fin-rodape"><span>' + ic('ok') + ' Consulte as condições com o seu consultor</span></div></div>' : ''
       + '<div class="opcao fin"><div class="topo-op"><div class="tit">' + ic('banco') + ' Financiamento</div><div class="sub">Parceiros homologados · sujeito à análise de crédito</div></div>'
       + '<div class="financ"><div class="cem">100%<small>do sistema financiado</small></div><div class="linha-tempo"><div><b>Hoje</b>assinatura</div><div><b>120 dias</b>1ª parcela</div><div><b>84 meses</b>para pagar</div></div></div>'
-      + '<div class="fin-rodape"><span>' + ic('ok') + ' Sem entrada</span><span>' + ic('ok') + ' 1ª parcela só depois de 120 dias</span><span>' + ic('ok') + ' Simulação com o seu consultor</span></div></div>'
+      + '<div class="fin-rodape"><span>' + ic('ok') + ' Sem entrada</span><span>' + ic('ok') + ' 1ª parcela só depois de 120 dias</span><span>' + ic('ok') + ' Simulação com o seu consultor</span></div></div>')
       + '</div>'
       + (notas.length ? '<div class="nota">' + notas.join('<br>') + '</div>' : ''));
 
     // 9. Fases do projeto + garantias
-    folha(cab('Fases do projeto', 'Cuidamos de tudo para você', 'Projeto registrado no CREA com ART e acompanhamento da instalação até a produção de energia.')
+    if (!P) folha(cab('Fases do projeto', 'Cuidamos de tudo para você', 'Projeto registrado no CREA com ART e acompanhamento da instalação até a produção de energia.')
       + '<div class="fases9"><div class="jornada"><div class="prazo-chave"><span>Estimativa de <b>até 90 dias</b> até a geração</span></div><div class="passos5">'
       + '<div class="e"><div class="bola">' + ic('documento') + '</div><div class="n">ETAPA 1</div><h3>Projeto</h3><p>Feito pelos nossos engenheiros, dentro de todas as normas, com ART.</p></div>'
       + '<div class="e"><div class="bola">' + ic('caminhao') + '</div><div class="n">ETAPA 2</div><h3>Frete</h3><p>Levamos os equipamentos até o local da instalação.</p></div>'
@@ -1112,14 +1151,15 @@ body.is-capturing *{box-shadow:none!important}
       ic('insta') + ' ' + esc(e.insta),
     ].filter(Boolean).map(function (x) { return '<span>' + x + '</span>'; }).join('');
     folha('<div class="fecho"><div class="esq"><div><div class="olho">Vamos começar</div>'
-      + '<h2 class="chamada-f">Obrigado pela confiança, <span>' + primeiro + '</span>.<br>Vamos juntos gerar a sua própria energia.</h2>'
-      + '<p class="apoio">Ficou com alguma dúvida ou quer seguir com o seu sistema? É só chamar o seu consultor no WhatsApp ou ligar.</p></div>'
+      + '<h2 class="chamada-f">Obrigado pela confiança, <span>' + primeiro + '</span>.' + (P ? '' : '<br>Vamos juntos gerar a sua própria energia.') + '</h2>'
+      + '<p class="apoio">Ficou com alguma dúvida ou quer seguir com ' + (P ? 'a compra' : 'o seu sistema') + '? É só chamar o seu consultor no WhatsApp ou ligar.</p></div>'
       + '<div class="contatos-u">' + contatos + '</div>'
-      + '<div class="letra"><b>Informações importantes</b>Para o dimensionamento e o preço finais, a nossa visita técnica é fundamental: a face e a inclinação do telhado podem alterar a geração do sistema. Na visita avaliamos também a estrutura e a parte elétrica. Esta proposta considera que o telhado tem estrutura adequada para a fixação dos equipamentos; reforços ou adequações na rede elétrica do imóvel, se forem necessários, são avaliados na vistoria, para a sua segurança e para a correta homologação na distribuidora.</div></div>'
+      + (P ? '<div class="letra"><b>Informações importantes</b>A garantia de cada equipamento é a do fabricante. Prazo de entrega e disponibilidade são confirmados no fechamento do pedido. Serviços e materiais que não estão na lista desta proposta não estão incluídos no valor.</div>' : '<div class="letra"><b>Informações importantes</b>Para o dimensionamento e o preço finais, a nossa visita técnica é fundamental: a face e a inclinação do telhado podem alterar a geração do sistema. Na visita avaliamos também a estrutura e a parte elétrica. Esta proposta considera que o telhado tem estrutura adequada para a fixação dos equipamentos; reforços ou adequações na rede elétrica do imóvel, se forem necessários, são avaliados na vistoria, para a sua segurança e para a correta homologação na distribuidora.</div>') + '</div>'
       + '<div class="cv"><div class="cv-faixa"></div><div class="cv-topo"><div class="av">' + esc(c.nome.charAt(0).toUpperCase()) + '</div><div><div class="k">Seu consultor</div><div class="nome">' + esc(c.nome) + '</div><div class="uni">' + esc(c.unidade) + '</div></div></div>'
       + '<div class="cv-meio">'
       + (c.tel ? (c.wa ? '<a class="tel" href="' + esc(c.wa) + '" target="_blank" rel="noopener" data-pdf-link>' : '<div class="tel">') + ic('fone') + ' ' + esc(c.tel) + (c.wa ? '</a>' : '</div>') : '')
-      + '<ul class="cv-faz"><li>' + ic('ok') + ' Tira as suas dúvidas sobre o projeto</li><li>' + ic('ok') + ' Agenda a visita técnica no seu imóvel</li><li>' + ic('ok') + ' Acompanha você até o sistema gerando</li></ul></div>'
+      + (P ? '<ul class="cv-faz"><li>' + ic('ok') + ' Tira as suas dúvidas</li><li>' + ic('ok') + ' Confirma prazo e disponibilidade</li><li>' + ic('ok') + ' Acompanha o pedido até a entrega</li></ul></div>'
+      : '<ul class="cv-faz"><li>' + ic('ok') + ' Tira as suas dúvidas sobre o projeto</li><li>' + ic('ok') + ' Agenda a visita técnica no seu imóvel</li><li>' + ic('ok') + ' Acompanha você até o sistema gerando</li></ul></div>')
       + (c.wa
         ? '<a class="cv-qr" href="' + esc(c.wa) + '" target="_blank" rel="noopener" data-pdf-link><div class="box" data-qr="' + esc(c.wa) + '"></div><div><b>Fale comigo no WhatsApp</b><p>Aponte a câmera do celular para o código e a conversa já abre comigo.</p></div></a>'
         : '<a class="cv-qr" href="' + esc(D.linkProposta) + '" target="_blank" rel="noopener" data-pdf-link><div class="box" data-qr="' + esc(D.linkProposta) + '"></div><div><b>Sua proposta online</b><p>Aponte a câmera do celular para ver a versão digital, sempre atualizada.</p></div></a>')

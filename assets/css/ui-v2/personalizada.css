@@ -1,17 +1,8 @@
 /* ==========================================
-   NOVA PROPOSTA · PERSONALIZADA (proposta-builder.js)
-   Itens à esquerda, resumo (potência, desconto, frete, total) à direita.
+   NOVA PROPOSTA · ABA AVULSO (orcamento-avulso.js, proposta-builder.js)
+   Lista única à esquerda, uma ou duas propostas à direita.
    Só tokens do v2 (tokens.css): claro e Azul-noite saem de graça.
    ========================================== */
-
-/* cabeçalho: ocupa a linha do seletor de modo (orcamento.css posiciona) */
-#pb-embedded-panel .pbp-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px; color: var(--v2-ink); }
-#pb-embedded-panel .pbp-head.hidden { display: none; }
-#pb-embedded-panel .pbp-head-txt { flex: 1; min-width: 0; }
-#pb-embedded-panel .pbp-head-t { font-size: 16px; font-weight: 800; line-height: 1.25; }
-#pb-embedded-panel .pbp-head-s { font-size: 12px; color: var(--v2-ink-2); margin-top: 2px; }
-#pb-embedded-panel .pbp-lock { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; font-size: 12px; font-weight: 600; color: var(--v2-ink-2); white-space: nowrap; }
-#pb-embedded-panel .pbp-lock svg { width: 14px; height: 14px; }
 
 html[data-ui="v2"] body #pb-embedded-panel #pb-equip-panel.pbp {
   background: transparent !important;
@@ -21,13 +12,13 @@ html[data-ui="v2"] body #pb-embedded-panel #pb-equip-panel.pbp {
 }
 #pb-embedded-panel .pbp-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-columns: minmax(0, 1fr) 330px;
   gap: 20px;
   max-width: 1180px;
   margin: 0 auto;
   align-items: start;
 }
-@media (max-width: 900px) { #pb-embedded-panel .pbp-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1000px) { #pb-embedded-panel .pbp-grid { grid-template-columns: minmax(0, 1fr); } }
 #pb-embedded-panel .pbp-main { min-width: 0; container-type: inline-size; }
 
 /* rótulos, campos e botões */
@@ -191,20 +182,18 @@ html[data-ui="v2"] body #pb-embedded-panel .pbp-obs-btn { justify-content: space
 #pb-embedded-panel .pbp-obs { display: grid; gap: 4px; }
 #pb-embedded-panel .pbp-obs.hidden { display: none; }
 #pb-embedded-panel .pbp-obs .pbp-lb { margin-top: 4px; }
-@media (max-width: 900px) { #pb-embedded-panel .pbp-side { position: static; } }
+@media (max-width: 1000px) { #pb-embedded-panel .pbp-side { position: static; } }
 @container (max-width: 560px) {
   #pb-embedded-panel .pbp-add { flex-wrap: wrap; }
   #pb-embedded-panel .pbp-busca { flex-basis: 100%; order: 3; }
   #pb-embedded-panel .pbp-add .pbp-btn { flex: 1; }
 }
-@media (max-width: 760px) { #pb-embedded-panel .pbp-lock { display: none; } }
 @media (max-width: 520px) {
   html[data-ui="v2"] body #pb-embedded-panel #pb-equip-panel.pbp { padding: 14px 12px; }
   #pb-embedded-panel .pbp-it-nome { flex-wrap: wrap; }
   html[data-ui="v2"] body #pb-embedded-panel .pbp-it select.pbp-input { width: 100%; }
   html[data-ui="v2"] body #pb-embedded-panel .pbp-preco .pbp-input { width: 112px; }
   #pb-embedded-panel .pbp-it-sub { min-width: 0; }
-  #pb-embedded-panel .pbp-head-s { display: none; }
 }
 
 /* ---------- híbrido (chave On-grid / Híbrido, bateria e aparelhos do backup) ---------- */
@@ -255,3 +244,91 @@ html[data-ui="v2"] body #pb-embedded-panel .pbp-tag.is-mao:hover { filter: brigh
 #pb-embedded-panel .pbp-res-p.is-sug { color: var(--v2-green); }
 html[data-ui="v2"] body #pb-embedded-panel .pbp-link { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--v2-blue-text); cursor: pointer; text-decoration: underline; }
 @media (max-width: 520px) { #pb-embedded-panel .pbp-nome-auto .pbp-tag { display: none; } }
+
+/* ---------- aba Avulso (22/12/2026) ---------- */
+#pb-equip-panel [hidden] { display: none !important; }
+#pb-embedded-panel .av-h { margin: 0; font-size: 18px; font-weight: 800; line-height: 1.3; }
+#pb-embedded-panel .av-sub { margin: 2px 0 12px; }
+html[data-ui="v2"] body #pb-embedded-panel .av-busca .pbp-input { height: 52px; padding-left: 44px; font-size: 15px; border-radius: 16px !important; }
+#pb-embedded-panel .av-busca > svg { left: 15px; width: 18px; height: 18px; }
+#pb-embedded-panel .av-grupo { margin: 12px 8px 2px; font-size: 12px; font-weight: 800; color: var(--v2-ink-2); }
+#pb-embedded-panel .av-grupo:first-child { margin-top: 4px; }
+#pb-embedded-panel .av-grupo span { font-weight: 500; }
+#pb-embedded-panel .pbp-cat-lista { max-height: 380px; }
+#pb-embedded-panel .av-ini { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+#pb-embedded-panel .pbp-it-nome { flex-wrap: wrap; }
+#pb-embedded-panel .pbp-it-nome .pbp-it-desc { flex: 1 1 160px; width: auto; min-width: 0; }
+#pb-embedded-panel .av-nota { flex: 1 0 100%; font-size: 12px; font-weight: 600; color: var(--v2-ink-2); line-height: 1.4; }
+#pb-embedded-panel .av-nota.is-ruim, #pb-embedded-panel .av-erro { color: var(--v2-red); font-weight: 700; }
+#pb-embedded-panel .av-sem { font-size: 13px; font-weight: 600; color: var(--v2-ink-2); white-space: nowrap; }
+
+/* caixas: preço do kit e opções */
+#pb-embedded-panel .av-caixa { margin-top: 12px; padding: 14px; border: 1px solid var(--v2-line); border-radius: 16px; background: var(--v2-soft); }
+#pb-embedded-panel .av-caixa > * + * { margin-top: 10px; }
+#pb-embedded-panel .av-t { font-size: 14px; font-weight: 800; }
+#pb-embedded-panel .av-t + .pbp-hint { margin-top: 2px; }
+#pb-embedded-panel .av-campos, #pb-embedded-panel .av-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+#pb-embedded-panel .av-campos label { display: grid; gap: 5px; min-width: 0; font-size: 12px; font-weight: 700; color: var(--v2-ink-2); }
+html[data-ui="v2"] body #pb-embedded-panel .av-valor .pbp-input { width: 100%; }
+#pb-embedded-panel .av-erro { font-size: 13px; line-height: 1.45; }
+#pb-embedded-panel .av-aviso { padding: 10px 12px; border-radius: 12px; background: var(--v2-orange-50); color: var(--v2-orange-text); font-size: 13px; line-height: 1.45; }
+html[data-ui="v2"] body #pb-embedded-panel .av-link {
+  border: 0; background: none; padding: 4px 0; font: inherit; font-size: 13px; font-weight: 700; color: var(--v2-blue-text); cursor: pointer; text-transform: none; min-height: 0; box-shadow: none;
+}
+html[data-ui="v2"] body #pb-embedded-panel .av-link:hover { text-decoration: underline; }
+#pb-embedded-panel .av-sug { display: flex; flex-wrap: wrap; gap: 8px; }
+html[data-ui="v2"] body #pb-embedded-panel .av-sug .pbp-btn { max-width: 100%; height: auto; min-height: 40px; white-space: normal; text-align: left; }
+#pb-embedded-panel .av-chk { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+#pb-embedded-panel .av-chk input { width: 18px; height: 18px; margin: 1px 0 0; flex-shrink: 0; accent-color: var(--v2-blue); }
+#pb-embedded-panel .av-chk b { display: block; font-size: 13.5px; font-weight: 700; }
+#pb-embedded-panel .av-chk small { display: block; margin-top: 1px; font-size: 12px; color: var(--v2-ink-2); line-height: 1.4; }
+
+/* carregador (carregador-venda.js, corpoAvulso) */
+#pb-embedded-panel .av-car { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--v2-line); border-radius: 16px; background: var(--v2-card); }
+#pb-embedded-panel .av-car > * + * { margin-top: 10px; }
+#pb-embedded-panel .av-car svg { width: 16px; height: 16px; flex: none; }
+#pb-embedded-panel .av-car-l { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto minmax(104px, auto) 32px; gap: 10px; align-items: center; }
+#pb-embedded-panel .av-car-n b { display: block; font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
+#pb-embedded-panel .av-car-n small { display: block; font-size: 12px; color: var(--v2-ink-2); }
+#pb-embedded-panel .av-car-q { min-width: 40px; text-align: center; font-size: 13px; font-weight: 700; }
+#pb-embedded-panel .av-car-t { text-align: right; font-size: 14px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#pb-embedded-panel #cvd-res:empty { display: none; }
+#pb-embedded-panel #cvd-res > :last-child { margin-bottom: 0; }
+#pb-embedded-panel .av-det summary { font-size: 13px; font-weight: 700; color: var(--v2-blue-text); cursor: pointer; }
+#pb-embedded-panel .av-det > div { margin-top: 10px; }
+
+/* detalhes da proposta */
+#pb-embedded-panel .av-detalhes { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--v2-line); display: grid; gap: 12px; }
+#pb-embedded-panel :is(.av-detalhes, .av-detalhes .hidden).hidden { display: none; }
+#pb-embedded-panel #av-ajustes { display: grid; gap: 10px; }
+#pb-embedded-panel #av-ajustes > :is(.pbp-lb, .pbp-hint) { margin: 0; }
+#pb-embedded-panel #av-ajustes.hidden { display: none; }
+#pb-embedded-panel .av-2 .pbp-campo-top { min-height: 32px; }
+#pb-embedded-panel .av-2 > .pbp-pot:only-child, #pb-embedded-panel .av-2 > .hidden + .pbp-pot { grid-column: 1 / -1; }
+
+/* coluna da direita: um cartão por proposta */
+#pb-embedded-panel .av-prop { padding: 14px; border: 1px solid var(--v2-line-strong); border-radius: 16px; background: var(--v2-card); }
+#pb-embedded-panel .av-prop + .av-prop { margin-top: 10px; }
+#pb-embedded-panel .av-prop h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14.5px; font-weight: 800; }
+#pb-embedded-panel .av-prop h3 svg { width: 18px; height: 18px; color: var(--v2-orange); }
+#pb-embedded-panel .av-prop-n { margin-top: 6px; font-size: 13px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+#pb-embedded-panel .av-prop ul { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 6px; }
+#pb-embedded-panel .av-prop li { display: flex; gap: 7px; font-size: 12.5px; color: var(--v2-ink-2); line-height: 1.4; }
+#pb-embedded-panel .av-prop li svg { width: 14px; height: 14px; margin-top: 2px; flex: none; color: var(--v2-blue); }
+#pb-embedded-panel .av-prop li svg.lucide-x { color: var(--v2-gray); }
+#pb-embedded-panel .av-prop .pbp-linha { padding: 3px 0; }
+#pb-embedded-panel .av-tot { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding-top: 10px; border-top: 1px solid var(--v2-line); }
+#pb-embedded-panel .av-tot span { font-size: 13px; font-weight: 700; color: var(--v2-ink-2); }
+#pb-embedded-panel .av-tot b { font-size: 22px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+html[data-ui="v2"] body #av-gerar { width: 100%; min-height: 48px; justify-content: center; text-transform: none; }
+html[data-ui="v2"] body #av-gerar:disabled { opacity: .5; cursor: not-allowed; box-shadow: none !important; }
+@media (max-width: 640px) {
+  #pb-embedded-panel .av-campos, #pb-embedded-panel .av-2 { grid-template-columns: minmax(0, 1fr); }
+  #pb-embedded-panel .av-car-l { grid-template-columns: 36px minmax(0, 1fr) 32px; }
+  #pb-embedded-panel .av-car-l .pbp-step { grid-row: 2; grid-column: 2; justify-self: start; }
+  #pb-embedded-panel .av-car-l .av-car-t { grid-row: 2; grid-column: 2 / -1; justify-self: end; }
+  #pb-embedded-panel .av-car-l .pbp-icon-btn { grid-row: 1; grid-column: 3; }
+  html[data-ui="v2"] body #pb-embedded-panel :is(.pbp-it .pbp-input, .pbp-input) { font-size: 16px; }
+}
+html[data-ui="v2"] body #pb-embedded-panel .av-campos .v2-dd { width: 100%; max-width: 100%; min-width: 0; height: 42px; justify-content: space-between; }
+@container (max-width: 520px) { #pb-embedded-panel .av-campos { grid-template-columns: minmax(0, 1fr); } }

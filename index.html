@@ -64,8 +64,8 @@
   <link rel="stylesheet" href="assets/css/ui-v2/arquivos.css?v=20261109-arqv2" data-ui-v2 media="not all">
   <link rel="stylesheet" href="assets/css/ui-v2/dimensionar.css?v=20261117-limpeza" data-ui-v2 media="not all">
   <link rel="stylesheet" href="assets/css/ui-v2/etiquetas.css?v=20261006-etq" data-ui-v2 media="not all">
-  <link rel="stylesheet" href="assets/css/ui-v2/orcamento.css?v=20261215-carregador-venda" data-ui-v2 media="not all">
-  <link rel="stylesheet" href="assets/css/ui-v2/personalizada.css?v=20261210-nome-auto" data-ui-v2 media="not all">
+  <link rel="stylesheet" href="assets/css/ui-v2/orcamento.css?v=20261222-avulso" data-ui-v2 media="not all">
+  <link rel="stylesheet" href="assets/css/ui-v2/personalizada.css?v=20261222-avulso" data-ui-v2 media="not all">
   <link rel="stylesheet" href="assets/css/ui-v2/catalogo-distribuidoras.css?v=20261125-ordenar2" data-ui-v2 media="not all">
   <link rel="stylesheet" href="assets/css/ui-v2/hibrido.css?v=20261023-hibrido" data-ui-v2 media="not all">
   <link rel="stylesheet" href="assets/css/ui-v2/campanhas.css?v=20261209-camp-desconto" data-ui-v2 media="not all">
@@ -78,7 +78,7 @@
   <link rel="stylesheet" href="assets/css/ui-v2/om-crm.css?v=20261217-desemp-tipo" data-ui-v2 media="not all">
   <link rel="stylesheet" href="assets/css/ui-v2/om-custos.css?v=20261211-om-custos2" data-ui-v2 media="not all">
   <link rel="stylesheet" href="assets/css/ui-v2/fin.css?v=20261217-premios2" data-ui-v2 media="not all">
-  <link rel="stylesheet" href="assets/css/ui-v2/carregador.css?v=20261216-aba-orcamento" data-ui-v2 media="not all">
+  <link rel="stylesheet" href="assets/css/ui-v2/carregador.css?v=20261222-avulso" data-ui-v2 media="not all">
   <link rel="stylesheet" href="assets/css/ui-v2/metas.css?v=20261209-ritmo" data-ui-v2 media="not all">
   <link rel="stylesheet" href="assets/css/ui-v2/conteudo.css?v=20261203-acervo" data-ui-v2 media="not all">
   <link rel="stylesheet" href="assets/css/ui-v2/mobile.css?v=20261118-barra-jornada" data-ui-v2 media="not all">
@@ -687,7 +687,7 @@
 <div id="pb-parking" class="hidden">
   <div id="pb-embedded-panel" class="border border-neutral-800 bg-[#050505]">
 
-      <!-- O seletor Promocionais · Catálogo · Montar kit fica no topo da tela (orcamento-tela.js). -->
+      <!-- O seletor Promocionais · Catálogo · Avulso fica no topo da tela (orcamento-tela.js). -->
       <!-- ===== DESCRIÇÃO DA LINHA + chave On-grid/Híbrido (catalogo-distribuidoras.js, hibrido.js) ===== -->
       <div id="pb-linha" class="pbd-linha hidden">
         <p id="pb-linha-hint" class="pbd-hint"></p>
@@ -708,116 +708,94 @@
         </div>
       </div>
 
-      <!-- ===== PERSONALIZADA: cabeçalho (fica na linha do seletor de modo) ===== -->
-      <div id="pb-pers-head" class="pbp-head hidden">
-        <div class="pbp-head-txt">
-          <p class="pbp-head-t">Proposta personalizada</p>
-          <p class="pbp-head-s">Monte item a item. O cliente vê o nome e o valor total.</p>
-        </div>
-        <span id="pb-personalizada-role-badge" class="pbp-lock"><i data-lucide="lock"></i> <span id="pb-personalizada-role-badge-label">Admin e franqueado</span></span>
-      </div>
-
-      <!-- ===== PAINEL PERSONALIZADA (admin/gestor, oculto por padrao) ===== -->
+      <!-- ===== ABA AVULSO (orcamento-avulso.js e proposta-builder.js): uma lista só, o tipo da proposta sai dela ===== -->
       <div id="pb-equip-panel" class="pbp hidden">
         <form id="pb-equip-form" autocomplete="off">
           <div class="pbp-grid">
 
-            <!-- Coluna 1: nome + itens -->
             <div class="pbp-main">
-              <div class="pbp-sis">
-                <div id="pb-equip-sistema" class="pbd-sistema" role="group" aria-label="Tipo de sistema">
-                  <button type="button" data-sis="ongrid" class="is-on" aria-pressed="true"><i data-lucide="sun"></i>On-grid</button>
-                  <button type="button" data-sis="hibrido" aria-pressed="false"><i data-lucide="battery-charging"></i>Híbrido</button>
-                </div>
-                <p id="pb-equip-sistema-hint" class="pbp-hint">Sistema ligado na rede, sem bateria.</p>
-              </div>
+              <h2 class="av-h">O que o cliente vai levar?</h2>
+              <p class="pbp-hint av-sub">Um item só ou o sistema inteiro. Busque no catálogo ou escreva algo que não está nele.</p>
 
-              <label class="pbp-lb" for="pb-equip-descricao">Nome na proposta</label>
-              <div id="pb-equip-nome-auto" class="pbp-nome-auto hidden">
-                <i data-lucide="sparkles"></i>
-                <span id="pb-equip-nome-auto-txt" class="pbp-nome-auto-txt"></span>
-                <span class="pbp-tag is-sug">automático</span>
-                <button type="button" id="pb-equip-nome-editar" class="pbp-btn pbp-btn-xs"><i data-lucide="pencil"></i> <span>Editar</span></button>
+              <div class="pbp-busca av-busca">
+                <i data-lucide="search"></i>
+                <input type="text" id="pb-catalogo-busca" class="pbp-input" placeholder="Buscar módulo, inversor, bateria, carregador ou serviço" aria-label="Buscar item" aria-controls="pb-catalogo">
               </div>
-              <input type="text" id="pb-equip-descricao" class="pbp-input" placeholder="Proposta personalizada">
-              <p id="pb-equip-nome-hint" class="pbp-hint">Em branco, usa o nome sugerido.</p>
-
-              <p class="pbp-sec">Itens <span id="pb-equip-preview-qtd" class="pbp-sec-n"></span></p>
-              <div class="pbp-add">
-                <div class="pbp-seg pbp-seg-lg" id="pb-catalogo-fonte">
-                  <button type="button" data-pb-cat-fonte="kits" class="is-on" aria-pressed="true">Kits</button>
-                  <button type="button" data-pb-cat-fonte="equipamentos" aria-pressed="false">Equipamentos</button>
-                </div>
-                <div class="pbp-busca">
-                  <i data-lucide="search"></i>
-                  <input type="text" id="pb-catalogo-busca" class="pbp-input" placeholder="Buscar kit por nome, marca ou potência" aria-controls="pb-catalogo">
-                </div>
-                <button type="button" id="pb-itens-add-manual" class="pbp-btn"><i data-lucide="plus"></i> Item avulso</button>
-                <button type="button" id="pb-itens-add-bateria" class="pbp-btn pbp-btn-bat hidden"><i data-lucide="battery"></i> Bateria</button>
-              </div>
-
-              <!-- Catálogo (kits ou equipamentos, conforme o seletor ao lado da busca) -->
               <div id="pb-catalogo" class="pbp-cat hidden">
                 <div class="pbp-cat-top">
-                  <span id="pb-catalogo-titulo" class="pbp-cat-titulo"></span>
+                  <span class="pbp-cat-titulo">Clique para adicionar</span>
                   <button type="button" id="pb-catalogo-fechar" class="pbp-icon-btn" title="Fechar catálogo" aria-label="Fechar catálogo"><i data-lucide="x"></i></button>
                 </div>
                 <div id="pb-catalogo-lista" class="pbp-cat-lista custom-scrollbar"></div>
               </div>
 
               <div id="pb-itens-lista" class="pbp-itens"></div>
+              <div id="av-kit" class="av-caixa" hidden></div>
+              <div id="av-opcoes" class="av-caixa" hidden></div>
               <div id="pb-equip-backup" class="pbp-backup hidden"></div>
-            </div>
+              <div id="av-carregador" class="av-carro"></div>
 
-            <!-- Coluna 2: resumo -->
-            <aside class="pbp-side">
-              <div class="pbp-pot">
-                <div class="pbp-pot-top">
-                  <span class="pbp-lb">Potência do sistema</span>
-                  <button type="button" id="pb-equip-potencia-editar" class="pbp-btn pbp-btn-xs"><i data-lucide="pencil"></i> <span>Editar</span></button>
-                </div>
-                <p id="pb-equip-potencia-valor" class="pbp-pot-v">—</p>
-                <input type="number" id="pb-equip-potencia" min="0" step="0.01" placeholder="kWp" class="pbp-input hidden" aria-label="Potência do sistema em kWp">
-                <p id="pb-equip-potencia-hint" class="pbp-hint"></p>
-              </div>
-
-              <div id="pb-equip-linha-bateria" class="pbp-linha hidden"><span>Bateria</span><b id="pb-equip-preview-bateria">—</b></div>
-              <div id="pb-equip-linha-backup" class="pbp-linha hidden"><span>Backup com os aparelhos</span><b id="pb-equip-preview-backup">—</b></div>
-              <div class="pbp-linha"><span>Itens</span><b id="pb-equip-preview-equip">—</b></div>
-
-              <div class="pbp-campo">
-                <div class="pbp-campo-top">
-                  <label class="pbp-lb" for="pb-equip-desconto">Desconto</label>
-                  <div class="pbp-seg" id="pb-equip-desconto-tipo">
-                    <button type="button" data-pb-desc-tipo="value">R$</button>
-                    <button type="button" data-pb-desc-tipo="percent">%</button>
+              <!-- Detalhes: consumo e potência só no sistema; nome, desconto e frete só com preço digitado -->
+              <div id="av-detalhes" class="av-detalhes hidden">
+                <div id="av-ajustes">
+                  <label class="pbp-lb" for="pb-equip-descricao">Nome na proposta</label>
+                  <div id="pb-equip-nome-auto" class="pbp-nome-auto hidden">
+                    <i data-lucide="sparkles"></i>
+                    <span id="pb-equip-nome-auto-txt" class="pbp-nome-auto-txt"></span>
+                    <span class="pbp-tag is-sug">automático</span>
+                    <button type="button" id="pb-equip-nome-editar" class="pbp-btn pbp-btn-xs"><i data-lucide="pencil"></i> <span>Editar</span></button>
+                  </div>
+                  <input type="text" id="pb-equip-descricao" class="pbp-input" placeholder="Proposta personalizada">
+                  <p id="pb-equip-nome-hint" class="pbp-hint">Em branco, usa o nome sugerido.</p>
+                  <div class="av-2">
+                    <div class="pbp-campo">
+                      <div class="pbp-campo-top">
+                        <label class="pbp-lb" for="pb-equip-desconto">Desconto</label>
+                        <div class="pbp-seg" id="pb-equip-desconto-tipo">
+                          <button type="button" data-pb-desc-tipo="value">R$</button>
+                          <button type="button" data-pb-desc-tipo="percent">%</button>
+                        </div>
+                      </div>
+                      <input type="number" id="pb-equip-desconto" min="0" step="0.01" placeholder="0" class="pbp-input">
+                    </div>
+                    <div class="pbp-campo">
+                      <div class="pbp-campo-top"><label class="pbp-lb" for="pb-equip-frete">Frete (R$)</label></div>
+                      <input type="number" id="pb-equip-frete" min="0" step="0.01" placeholder="0,00" class="pbp-input">
+                    </div>
+                  </div>
+                  <button type="button" id="pb-equip-obs-toggle" class="pbp-btn pbp-obs-btn" aria-expanded="false" aria-controls="pb-equip-obs">
+                    <span><i data-lucide="notebook-pen"></i> Pagamento e observações</span><i data-lucide="chevron-down" class="pbp-obs-ic"></i>
+                  </button>
+                  <div id="pb-equip-obs" class="pbp-obs hidden">
+                    <label class="pbp-lb" for="pb-equip-payment-note">Condição de pagamento</label>
+                    <input type="text" id="pb-equip-payment-note" class="pbp-input" placeholder="Pagamento antecipado via PIX">
+                    <label class="pbp-lb" for="pb-equip-commercial-note">Observação comercial</label>
+                    <input type="text" id="pb-equip-commercial-note" class="pbp-input" placeholder="Válido por 3 dias úteis">
                   </div>
                 </div>
-                <input type="number" id="pb-equip-desconto" min="0" step="0.01" placeholder="0" class="pbp-input">
+                <div class="av-2">
+                  <div id="av-potencia" class="pbp-pot">
+                    <div class="pbp-pot-top">
+                      <span class="pbp-lb">Potência do sistema</span>
+                      <button type="button" id="pb-equip-potencia-editar" class="pbp-btn pbp-btn-xs"><i data-lucide="pencil"></i> <span>Editar</span></button>
+                    </div>
+                    <p id="pb-equip-potencia-valor" class="pbp-pot-v">—</p>
+                    <input type="number" id="pb-equip-potencia" min="0" step="0.01" placeholder="kWp" class="pbp-input hidden" aria-label="Potência do sistema em kWp">
+                    <p id="pb-equip-potencia-hint" class="pbp-hint"></p>
+                  </div>
+                  <div id="av-consumo" class="pbp-pot">
+                    <label class="pbp-lb" for="av-consumo-in">Consumo médio do cliente, em kWh (opcional)</label>
+                    <input type="number" id="av-consumo-in" min="0" step="1" inputmode="numeric" placeholder="Ex.: 450" class="pbp-input">
+                    <p class="pbp-hint">A proposta mostra quanto do consumo o sistema cobre.</p>
+                  </div>
+                </div>
               </div>
-              <div class="pbp-campo">
-                <label class="pbp-lb" for="pb-equip-frete">Frete (R$)</label>
-                <input type="number" id="pb-equip-frete" min="0" step="0.01" placeholder="0,00" class="pbp-input">
-              </div>
+            </div>
 
-              <div id="pb-equip-linha-desconto" class="pbp-linha hidden"><span>Desconto</span><b id="pb-equip-preview-desconto" class="pbp-neg">—</b></div>
-              <div id="pb-equip-linha-frete" class="pbp-linha hidden"><span>Frete</span><b id="pb-equip-preview-frete">—</b></div>
-              <div class="pbp-total"><span>Total</span><b id="pb-equip-preview-total">—</b></div>
-
-              <button type="button" id="pb-equip-obs-toggle" class="pbp-btn pbp-obs-btn" aria-expanded="false" aria-controls="pb-equip-obs">
-                <span><i data-lucide="notebook-pen"></i> Pagamento e observações</span><i data-lucide="chevron-down" class="pbp-obs-ic"></i>
-              </button>
-              <div id="pb-equip-obs" class="pbp-obs hidden">
-                <label class="pbp-lb" for="pb-equip-payment-note">Condição de pagamento</label>
-                <input type="text" id="pb-equip-payment-note" class="pbp-input" placeholder="Pagamento antecipado via PIX">
-                <label class="pbp-lb" for="pb-equip-commercial-note">Observação comercial</label>
-                <input type="text" id="pb-equip-commercial-note" class="pbp-input" placeholder="Válido por 3 dias úteis">
-              </div>
-
-              <!-- Na tela de orçamento quem gera é o rodapé dela (este fica oculto) -->
-              <button type="submit" id="pb-equip-submit" disabled class="btn btn-primary btn-lg w-full opacity-50 cursor-not-allowed">
-                <i data-lucide="file-text"></i> Gerar proposta personalizada
-              </button>
+            <aside class="pbp-side av-lado">
+              <div id="av-resumo" aria-live="polite"></div>
+              <div id="av-aviso" hidden></div>
+              <button type="button" id="av-gerar" class="btn btn-primary" data-av-acao="gerar" disabled></button>
             </aside>
 
           </div>
@@ -1274,8 +1252,8 @@
   local('clientes.js',         '20261210-sem-mes');
   local('documentos.js',       '20261210-mobilidade');
   local('timeline-unificada.js', '20261110-obra');
-  local('crm.js',              '20261215-carregador-venda');
-  local('carregador-venda.js', '20261216-aba-orcamento');
+  local('crm.js',              '20261222-avulso');
+  local('carregador-venda.js', '20261222-avulso');
   local('crm-mencao.js',       '20261117-eng-geral');
   local('crm-arquivos.js',     '20261207-om-mudanca');
   local('crm-fila.js',         '20260917-modal-altura');
@@ -1286,15 +1264,15 @@
   local('crm-desempenho.js',   '20261217-desemp-origens');
   local('catalogo-distribuidoras.js', '20261216-belenus-catalogo');
   local('distribuidoras-integracao.js', '20261216-belenus-catalogo');
-  local('kit-montado.js',     '20261216-belenus-catalogo');
+  local('kit-montado.js',     '20261222-avulso');
   local('produtos.js',         '20261215-carregador');
   local('pb-dimensionar.js',   '20261210-mobilidade');
-  local('proposta-builder.js', '20261210-nome-auto');
+  local('proposta-builder.js', '20261222-avulso');
   local('centro-custo-calc.js', '20261125-micro');
   local('centro-custo-tela.js', '20261215-carregador-venda');
   local('centro-custo-carregador.js', '20261217-carregador-kw');
   local('orcamento-dre.js',    '20261125-micro');
-  local('vendas.js',           '20261216-vendas-periodo');
+  local('vendas.js',           '20261222-avulso');
   local('vendas-andamento.js', '20261118-lib-aviso');
   local('os-link.js',          '20261116-os-link');
   local('obras.js',            '20261118-lib-aviso');
@@ -1330,7 +1308,8 @@
   local('ui-v2-ficha.js',      '20261215-carregador-venda');
   local('ui-v2-modais.js',     '20261215-carregador');
   local('ui-v2-admin.js',      '20261118-tarefas-auto');
-  local('orcamento-tela.js',   '20261216-aba-orcamento');
+  local('orcamento-tela.js',   '20261222-avulso');
+  local('orcamento-avulso.js', '20261222-avulso');
   local('mobilidade.js',       '20261215-sem-veiculo');
   local('hibrido.js',         '20261215-belenus-tabela');
   local('update-notice.js',    '20260929-rel3');
