@@ -17,6 +17,8 @@ function normalizeCityText(value) {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
+    .replace(/['’`´]/g, '')   // "Palmeira d'Oeste" = "palmeira doeste"
+    .replace(/[-\s]+/g, ' ')
     .trim();
 }
 
@@ -50,14 +52,24 @@ function searchMunicipios(query, limit = 8) {
   const q = normalizeCityText(query);
   if (q.length < 2) return [];
 
-  const starts = [];
-  const contains = [];
-  for (const mun of _municipios) {
-    if (mun.busca.startsWith(q)) starts.push(mun);
-    else if (mun.busca.includes(q)) contains.push(mun);
-    if (starts.length >= limit) break;
-  }
-  return [...starts, ...contains].slice(0, limit);
+  const buscar = (termo, uf) => {
+    const exatos = [];
+    const starts = [];
+    const contains = [];
+    for (const mun of _municipios) {
+      if (uf && mun.uf !== uf) continue;
+      if (mun.busca === termo) exatos.push(mun);
+      else if (mun.busca.startsWith(termo)) starts.push(mun);
+      else if (mun.busca.includes(termo)) contains.push(mun);
+    }
+    return [...exatos, ...starts, ...contains].slice(0, limit);
+  };
+
+  const achados = buscar(q);
+  if (achados.length) return achados;
+  // Nada com o texto inteiro: "birigui sp" ou "BIRIGUI/SP" = cidade + UF.
+  const m = q.match(/^(.{2,}?)\s*[\/,\s]\s*([a-z]{2})$/);
+  return m ? buscar(m[1].trim(), m[2].toUpperCase()) : [];
 }
 
 // Interpreta texto livre tipo "ARAÇATUBA/SP", "Araçatuba - SP" ou "ARACATUBA".
@@ -67,15 +79,60 @@ function parseCidadeLivre(texto) {
   const raw = String(texto || '').trim();
   if (!raw) return null;
 
-  const m = raw.match(/^(.+?)\s*[\/\-–,]\s*([A-Za-z]{2})\s*$/);
-  const nome = normalizeCityText(m ? m[1] : raw);
-  const uf = m ? m[2].toUpperCase() : null;
-  if (!nome) return null;
+  const casar = (m) => {
+    const nome = normalizeCityText(m ? m[1] : raw);
+    const uf = m ? m[2].toUpperCase() : null;
+    if (!nome) return null;
+    const candidatos = _municipios.filter((mun) =>
+      mun.busca === nome && (!uf || mun.uf === uf)
+    );
+    return candidatos.length === 1 ? candidatos[0] : null;
+  };
+  const porBarra = raw.match(/^(.+?)\s*[\/\-–,]\s*([A-Za-z]{2})\s*$/);
+  const porEspaco = raw.match(/^(.+?)\s+([A-Za-z]{2})\s*$/); // "BIRIGUI SP"
+  return casar(porBarra) || (porEspaco ? casar(porEspaco) : null);
+}
 
-  const candidatos = _municipios.filter((mun) =>
-    mun.busca === nome && (!uf || mun.uf === uf)
-  );
-  return candidatos.length === 1 ? candidatos[0] : null;
+// ------------------------------------------
+// Cidade obrigatória da lista (cadastros feitos à mão)
+// ------------------------------------------
+const CIDADE_MSG_LISTA = 'Escolha a cidade na lista que aparece ao digitar.';
+
+// Aviso vermelho embaixo do campo; msg vazia limpa.
+function cidadeMarcarErro(inputEl, msg) {
+  if (!inputEl) return;
+  const caixa = inputEl.parentElement;
+  let el = inputEl._cidadeErro;
+  if (msg && (!el || !el.isConnected) && caixa) {
+    el = document.createElement('p');
+    el.className = 'cidade-ac-erro';
+    el.setAttribute('role', 'alert');
+    // fora da caixa do campo: a lista abre colada nele
+    caixa.insertAdjacentElement('afterend', el);
+    inputEl._cidadeErro = el;
+  }
+  if (el) { el.textContent = msg || ''; el.hidden = !msg; }
+  inputEl.classList.toggle('cidade-ac-invalida', Boolean(msg));
+  if (msg) inputEl.setAttribute('aria-invalid', 'true');
+  else inputEl.removeAttribute('aria-invalid');
+}
+
+// Município do campo: o escolhido na lista ou o nome completo digitado, quando só
+// existe um com esse nome no Brasil. Senão avisa, foca o campo e devolve null
+// (quem chamou não salva).
+async function cidadeExigirDaLista(inputEl, escolhida) {
+  if (escolhida) { cidadeMarcarErro(inputEl, ''); return escolhida; }
+  const lista = await loadMunicipios();
+  if (!lista.length) {
+    showToast('A lista de cidades não carregou. Confira a internet e tente de novo.');
+    return null;
+  }
+  const mun = parseCidadeLivre(inputEl?.value);
+  if (mun) { cidadeMarcarErro(inputEl, ''); return mun; }
+  cidadeMarcarErro(inputEl, CIDADE_MSG_LISTA);
+  showToast('Escolha a cidade na lista para continuar.');
+  if (inputEl) inputEl.focus();
+  return null;
 }
 
 // Busca HSP da cidade: memória -> cache Supabase -> NASA POWER (e grava cache).
@@ -241,6 +298,8 @@ async function adminEnriquecerCidades() {
 //  - dropdown com navegação por teclado (setas + Enter) e clique
 //  - onPick(mun|null): mun quando o usuário escolhe da lista; null quando
 //    edita o texto depois (invalida a seleção anterior).
+//  - ao sair do campo: nome completo e único vira a cidade escolhida; qualquer
+//    outro texto ganha o aviso para escolher na lista.
 function attachCidadeAutocomplete(inputEl, onPick) {
   if (!inputEl || inputEl._cidadeAutocomplete) return;
   inputEl._cidadeAutocomplete = true;
@@ -258,6 +317,7 @@ function attachCidadeAutocomplete(inputEl, onPick) {
 
   let results = [];
   let highlighted = -1;
+  let editado = false; // digitou e ainda não escolheu
 
   const hide = () => {
     dropdown.classList.add('hidden');
@@ -268,12 +328,24 @@ function attachCidadeAutocomplete(inputEl, onPick) {
 
   const pick = (mun) => {
     inputEl.value = `${mun.nome.toUpperCase()}/${mun.uf}`;
+    editado = false;
+    cidadeMarcarErro(inputEl, '');
     hide();
     if (typeof onPick === 'function') onPick(mun);
   };
 
   const renderDropdown = () => {
-    if (results.length === 0) { hide(); return; }
+    if (results.length === 0) {
+      hide();
+      if (_municipios && normalizeCityText(inputEl.value).length >= 3) {
+        const vazio = 'Nenhuma cidade com esse nome. Confira como escreveu.';
+        // aviso vermelho já na tela: troca o texto dele em vez de abrir a lista por cima
+        if (inputEl.classList.contains('cidade-ac-invalida')) { cidadeMarcarErro(inputEl, vazio); return; }
+        dropdown.innerHTML = `<p class="cidade-ac-vazio">${vazio}</p>`;
+        dropdown.classList.remove('hidden');
+      }
+      return;
+    }
     dropdown.innerHTML = results.map((mun, idx) => `
       <button type="button" data-idx="${idx}"
         class="cidade-ac-item w-full text-left px-3 py-2.5 text-[11px] font-bold uppercase tracking-wide border-b border-neutral-900 last:border-b-0 transition-colors ${idx === highlighted ? 'bg-orange-600/20 text-orange-400' : 'text-neutral-300 hover:bg-neutral-900'}">
@@ -293,6 +365,7 @@ function attachCidadeAutocomplete(inputEl, onPick) {
 
   const update = async () => {
     await loadMunicipios();
+    if (document.activeElement !== inputEl) return; // já saiu do campo
     results = searchMunicipios(inputEl.value, 8);
     highlighted = results.length > 0 ? 0 : -1;
     renderDropdown();
@@ -304,6 +377,9 @@ function attachCidadeAutocomplete(inputEl, onPick) {
   });
 
   inputEl.addEventListener('input', () => {
+    // Valor posto por código (painel da Receita, CEP) não é digitação.
+    editado = true;
+    cidadeMarcarErro(inputEl, '');
     if (typeof onPick === 'function') onPick(null); // edição invalida seleção anterior
     update();
   });
@@ -328,6 +404,15 @@ function attachCidadeAutocomplete(inputEl, onPick) {
 
   inputEl.addEventListener('blur', () => {
     // pequeno delay para o mousedown do item disparar antes
-    setTimeout(hide, 150);
+    setTimeout(async () => {
+      hide();
+      if (!editado || !inputEl.value.trim()) return;
+      const texto = inputEl.value;
+      if (!(await loadMunicipios()).length) return;
+      if (!editado || inputEl.value !== texto || document.activeElement === inputEl) return;
+      const mun = parseCidadeLivre(texto);
+      if (mun) pick(mun);
+      else cidadeMarcarErro(inputEl, CIDADE_MSG_LISTA);
+    }, 150);
   });
 }

@@ -947,6 +947,8 @@ function omClientesTableHTML(rows) {
 // opts.next === 'proposta' → abre a Nova proposta já com o cliente selecionado.
 let _omCreateClientOpts = {};
 let _omCreateCidadeMun = null;   // município escolhido no autocomplete
+let _omCreateSalvando = false;   // segura o segundo clique enquanto a lista de cidades carrega
+let _omPropNewCidadeMun = null;  // idem, no "cliente novo" dentro da proposta O&M
 let _omCreateDup = null;         // resultado da checagem de duplicata por telefone
 
 function _omRenderDupWarning() {
@@ -1060,9 +1062,13 @@ async function omSubmitCreateClient() {
     return;
   }
 
-  const mun = _omCreateCidadeMun
-    || (typeof parseCidadeLivre === 'function' ? parseCidadeLivre(cidadeTexto) : null);
-  const cidade = mun ? `${mun.nome.toUpperCase()}/${mun.uf}` : cidadeTexto;
+  // Só segue com cidade da lista (texto solto deixava o filtro e o HSP errados).
+  if (_omCreateSalvando) return;
+  _omCreateSalvando = true;
+  const mun = await cidadeExigirDaLista(document.getElementById('om-client-cidade'), _omCreateCidadeMun)
+    .finally(() => { _omCreateSalvando = false; });
+  if (!mun) return;
+  const cidade = `${mun.nome.toUpperCase()}/${mun.uf}`;
 
   omSetModalBusy(true);
   try {
@@ -1485,7 +1491,7 @@ function omPropCliStepHTML() {
         ${omField('Nome / razão social', `<input id="om-prop-newcli-nome" class="${OM_INPUT_CLS}" placeholder="Nome do cliente" />`)}
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
           ${omField('Telefone', `<input id="om-prop-newcli-tel" class="${OM_INPUT_CLS}" placeholder="(00) 00000-0000" />`)}
-          ${omField('Cidade', `<input id="om-prop-newcli-cidade" class="${OM_INPUT_CLS}" placeholder="Cidade/UF" />`)}
+          ${omField('Cidade *', `<div class="relative"><input id="om-prop-newcli-cidade" class="${OM_INPUT_CLS}" placeholder="Digite e escolha na lista" autocomplete="off" /></div>`)}
         </div>
         ${omField('Endereço', `<input id="om-prop-newcli-end" class="${OM_INPUT_CLS}" placeholder="Rua, número, bairro" />`)}
         <div class="text-[10px] text-neutral-600">O cliente é salvo na base ao criar a proposta.</div>
@@ -1504,6 +1510,9 @@ function omPropCliStepHTML() {
 function omPropCliRerender() {
   const el = document.getElementById('om-prop-cli-step');
   if (el) { el.innerHTML = omPropCliStepHTML(); queueAppLucideCreateIcons(); }
+  _omPropNewCidadeMun = null;
+  const cid = document.getElementById('om-prop-newcli-cidade');
+  if (cid && typeof attachCidadeAutocomplete === 'function') attachCidadeAutocomplete(cid, (mun) => { _omPropNewCidadeMun = mun; });
 }
 function omPropCliReset() { omPropCli = { mode: 'search', id: null, nome: '', cidade: '' }; omPropSisResetForClient(); omPropCliRerender(); }
 function omPropCliNew()   { omPropCli = { mode: 'create', id: null, nome: '', cidade: '' }; omPropSisResetForClient(); omPropCliRerender(); }
@@ -1763,9 +1772,14 @@ async function omSubmitProposta(nextAction = 'rascunho') {
   if (omPropCli.mode === 'create') {
     const nome = (document.getElementById('om-prop-newcli-nome')?.value || '').trim();
     if (!nome) { if (typeof showToast === 'function') showToast('Informe o nome do novo cliente.'); return; }
+    if (_omCreateSalvando) return;
+    _omCreateSalvando = true;
+    const mun = await cidadeExigirDaLista(document.getElementById('om-prop-newcli-cidade'), _omPropNewCidadeMun)
+      .finally(() => { _omCreateSalvando = false; });
+    if (!mun) return;
     omSetModalBusy(true);
     try {
-      const cidade = (document.getElementById('om-prop-newcli-cidade')?.value || '').trim();
+      const cidade = `${mun.nome.toUpperCase()}/${mun.uf}`;
       const { data: newCliId, error: cliErr } = await supabaseClient.rpc('create_om_cliente', {
         p_nome: nome,
         p_telefone: (document.getElementById('om-prop-newcli-tel')?.value || '').trim() || null,
@@ -1773,8 +1787,13 @@ async function omSubmitProposta(nextAction = 'rascunho') {
         p_endereco: (document.getElementById('om-prop-newcli-end')?.value || '').trim() || null,
         p_origem: 'manual',
         p_franquia_id: state.franquiaId || null,
+        p_cidade_ibge: mun.ibge,
+        p_uf: mun.uf,
+        p_latitude: mun.lat,
+        p_longitude: mun.lon,
       });
       if (cliErr || !newCliId) throw cliErr || new Error('Falha ao cadastrar o cliente.');
+      enrichClienteHsp(newCliId, mun); // HSP chega depois, sem travar a proposta
       clienteId = newCliId;
       _omClientCache[newCliId] = { id: newCliId, nome: nome.toUpperCase(), cidade };
       // O cliente já existe: se a proposta falhar, a próxima tentativa usa este

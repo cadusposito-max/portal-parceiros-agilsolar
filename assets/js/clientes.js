@@ -1361,6 +1361,7 @@ function openClientModal(options = {}) {
   _clientModalRenderDupWarning();
   const hspEl = document.getElementById('client-cidade-hsp');
   if (hspEl) { hspEl.classList.add('hidden'); hspEl.innerText = ''; }
+  if (typeof cidadeMarcarErro === 'function') cidadeMarcarErro(document.getElementById('client-cidade'), '');
   _initClientModalEnhancements();
 }
 
@@ -1423,8 +1424,9 @@ document.getElementById('client-form').addEventListener('submit', async (event) 
     return;
   }
 
-  // Se o usuário digitou sem escolher da lista, tenta casar o texto livre.
-  const mun = _clientModalCidade || (typeof parseCidadeLivre === 'function' ? parseCidadeLivre(cidadeTexto) : null);
+  // Só segue com cidade da lista: texto solto deixava o HSP e o filtro errados.
+  const mun = await cidadeExigirDaLista(document.getElementById('client-cidade'), _clientModalCidade);
+  if (!mun || _clientModalSaving) return; // segundo clique enquanto a lista carregava
 
   const btnSave = document.getElementById('btn-save-client');
   const afterSave = _clientModalOnSaved;
@@ -1432,18 +1434,25 @@ document.getElementById('client-form').addEventListener('submit', async (event) 
   btnSave.disabled = true;
   btnSave.innerText = 'SALVANDO...';
 
+  // O orçamento abre logo depois: espera o HSP da cidade (no máximo 4 s) para não cair na média da unidade.
+  let hspCidade = _clientModalCidade === mun ? _clientModalHsp : null;
+  if (!hspCidade) {
+    const achado = await Promise.race([getHspForCidade(mun), new Promise((ok) => setTimeout(ok, 4000, null))]);
+    hspCidade = achado ? achado.hsp_anual : null;
+  }
+
   const newClient = {
     vendedor_email: state.currentUser.email,
     nome: document.getElementById('client-nome').value.toUpperCase(),
     telefone,
-    cidade: mun ? `${mun.nome.toUpperCase()}/${mun.uf}` : cidadeTexto.toUpperCase(),
+    cidade: `${mun.nome.toUpperCase()}/${mun.uf}`,
     email: document.getElementById('client-email').value.trim() || null,
     origem: document.getElementById('client-origem').value || CLIENT_ORIGEM_VAZIA,
-    cidade_ibge: mun ? mun.ibge : null,
-    uf: mun ? mun.uf : null,
-    latitude: mun ? mun.lat : null,
-    longitude: mun ? mun.lon : null,
-    hsp: _clientModalHsp,
+    cidade_ibge: mun.ibge,
+    uf: mun.uf,
+    latitude: mun.lat,
+    longitude: mun.lon,
+    hsp: hspCidade,
     status: 'NOVO',
     franquia_id: state.franquiaId,
   };
@@ -1462,7 +1471,7 @@ document.getElementById('client-form').addEventListener('submit', async (event) 
 
   // HSP pendente (NASA lenta/fora do ar): enriquece async sem travar o fluxo.
   const savedId = data && data[0] ? data[0].id : null;
-  if (savedId && mun && !_clientModalHsp) {
+  if (savedId && !hspCidade) {
     enrichClienteHsp(savedId, mun);
   }
 

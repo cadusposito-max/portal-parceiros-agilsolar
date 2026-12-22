@@ -933,6 +933,7 @@ function crm360LigarCep() {
       const mun = typeof parseCidadeLivre === 'function' ? parseCidadeLivre(`${r.cidade}/${r.uf}`) : null;
       el('crm360-cidade').value = mun ? `${mun.nome.toUpperCase()}/${mun.uf}` : `${r.cidade}/${r.uf}`.toUpperCase();
       _crm360Cidade = mun;
+      cidadeMarcarErro(el('crm360-cidade'), mun ? '' : CIDADE_MSG_LISTA);
       piscar(el('crm360-cidade'));
     }
     if (r.rua && el('crm360-numero')) el('crm360-numero').focus();
@@ -982,6 +983,7 @@ function crm360LigarReceita() {
             aplicar: () => {
               el('crm360-cidade').value = mun ? `${mun.nome.toUpperCase()}/${mun.uf}` : cidade.toUpperCase();
               _crm360Cidade = mun;
+              cidadeMarcarErro(el('crm360-cidade'), mun ? '' : CIDADE_MSG_LISTA);
             },
           }),
           // telefone/e-mail da ficha costumam ser os do contato: só vêm marcados se estiverem vazios
@@ -1994,7 +1996,13 @@ async function crmSaveClient360() {
   if (btn) btn.innerText = 'SALVANDO...';
 
   const cidadeTexto = document.getElementById('crm360-cidade').value.trim();
-  const mun = _crm360Cidade || (typeof parseCidadeLivre === 'function' ? parseCidadeLivre(cidadeTexto) : null);
+  // Cidade alterada só entra se for da lista. Quem não mexeu nela salva o resto
+  // normalmente, mesmo com cidade antiga fora do padrão (ex.: lead do Meta).
+  let mun = _crm360Cidade || (typeof parseCidadeLivre === 'function' ? parseCidadeLivre(cidadeTexto) : null);
+  if (!mun && cidadeTexto && cidadeTexto.toUpperCase() !== String(client.cidade || '').trim().toUpperCase()) {
+    mun = await cidadeExigirDaLista(document.getElementById('crm360-cidade'), null);
+    if (!mun) { if (btn) btn.innerText = 'SALVAR ALTERAÇÕES'; return; }
+  }
   const cidadeMudou = mun && mun.ibge !== client.cidade_ibge;
 
   const proximaEmRaw = document.getElementById('crm360-proxima-em').value;
