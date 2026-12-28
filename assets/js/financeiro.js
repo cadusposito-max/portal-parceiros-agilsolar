@@ -2607,7 +2607,7 @@
   // Percentuais da precificação (mesmos da planilha): imposto sobre (venda − kit);
   // comissão, royalties e deduções sobre a venda.
   const FIN_CFG_LABELS = {
-    imposto_pct:'Imposto (%) · sobre venda − kit', comissao_pct:'Comissão (%) · sobre venda',
+    imposto_pct:'Imposto (%) · sobre venda − kit', comissao_pct:'Comissão (%) · unidade sem centro de custo',
     royalties_pct:'Royalties e fundo (%) · sobre venda', deducoes_pct:'Deduções (%) · sobre venda',
     margem_alvo:'Margem-alvo (%)', margem_min:'Margem mínima (%)', dias_alerta:'Dias p/ alerta',
   };
