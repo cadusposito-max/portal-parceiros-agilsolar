@@ -1864,8 +1864,9 @@ function crmDesfazerAceite(propostaId) {
     vendasLigadas.length
       ? `• a venda ligada a ela (${vendasLigadas.map((x) => formatCurrency(x.kit_price || 0)).join(', ')}) será EXCLUÍDA`
       : '• não tem venda ligada a ela, então nada mais muda',
+    vendasLigadas.length ? '• o Financeiro dela sai junto (título, o que foi recebido e a comissão); comissão já paga fica' : null,
     '• fica registrado na timeline',
-  ];
+  ].filter((l) => l !== null);
   showConfirmModal(linhas.join('\n'), async () => {
     const { data, error } = await supabaseClient.rpc('proposta_desfazer_aceite', { p_proposta_id: propostaId });
     if (error) { showToast('Não foi possível desfazer: ' + error.message); return; }
