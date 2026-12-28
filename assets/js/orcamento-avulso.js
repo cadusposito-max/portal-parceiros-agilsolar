@@ -470,7 +470,7 @@ async function avulsoBuscar() {
       .map((c) => ({ chave: 'car:' + c.id, tipo: 'carregador', titulo: c.nome, sub: c.resumo || c.marca || '', preco: '' }))]);
   }
   if (digita) {
-    grupos.push(['Kits prontos', (state.data || []).filter((k) => k.ativo !== false && _avCasa(`kit pronto ${k.name} ${k.brand} ${k.power} kwp`, termo))
+    grupos.push(['Kits prontos', (state.data || []).filter((k) => k.ativo !== false && (typeof pbKitDentroDaTrava !== 'function' || pbKitDentroDaTrava(k)) && _avCasa(`kit pronto ${k.name} ${k.brand} ${k.power} kwp`, termo))
       .map((k) => ({ chave: 'kit:' + k.id, tipo: 'kit', titulo: k.name, preco: _pbNum(k.price) > 0 ? _avBRL(k.price) : 'sem preço',
         sub: [k.linha === 'promocional' ? 'Promocional' : (window.Campanhas ? Campanhas.rotuloLinha(k.linha) : ''), k.brand, `${_pbKwp(k.power)} kWp`].filter(Boolean).join(' · ') }))]);
   }

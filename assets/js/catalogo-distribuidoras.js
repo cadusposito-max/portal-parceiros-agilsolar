@@ -22,17 +22,20 @@ async function carregarCatalogoDistribuidoras(force = false) {
   if (_catalogoDistrib.carregado && !force) return _catalogoDistrib;
   const promise = (async () => {
     try {
-      const [dist, ofertas, equipamentos] = await Promise.all([
+      const [dist, ofertas, equipamentos, trava] = await Promise.all([
         // regras_kit: distribuidora que monta kit por cálculo (modo avançado); sem a coluna, segue sem ela.
         supabaseClient.from('distribuidoras').select('id,nome,ativo,regras_kit').order('nome')
           .then((r) => (r.error ? supabaseClient.from('distribuidoras').select('id,nome,ativo').order('nome') : r)),
         supabaseClient.from('distribuidora_componentes').select('distribuidora_id,componente_id,preco_unitario,ativo'),
         supabaseClient.from('componentes').select('id,tipo,nome,marca,potencia_wp,unidade,preco_unitario,ativo,ficha').order('nome'),
+        // Trava comercial: se a leitura falhar, segue sem trava (nunca derruba o orçamento).
+        supabaseClient.from('configuracoes').select('chave,valor').in('chave', ['trava_placas_pct', 'trava_placas_ate_kw'])
+          .then((r) => r, () => ({ data: null })),
       ]);
       const error = dist.error || ofertas.error || equipamentos.error;
       if (error) throw error;
       if (_catalogoDistribUsuario !== usuario) return _catalogoDistrib;
-      _catalogoDistrib = { carregado: true, erro: null, distribuidoras: dist.data || [], ofertas: ofertas.data || [], equipamentos: equipamentos.data || [] };
+      _catalogoDistrib = { carregado: true, erro: null, distribuidoras: dist.data || [], ofertas: ofertas.data || [], equipamentos: equipamentos.data || [], trava: pbLerTrava(trava?.data) };
     } catch (error) {
       if (_catalogoDistribUsuario === usuario) _catalogoDistrib.erro = error;
       console.warn('[catálogo] Não foi possível carregar as distribuidoras.', error);
@@ -115,6 +118,38 @@ function pbKitDentroDaFaixa(kit) {
   const f = pbFaixaPlacas(kit.inversor_id, kit.modulo_id);
   if (!f) return true;
   return f[1] > 0 && Math.floor(placas / invs) >= f[0] && Math.ceil(placas / invs) <= f[1];
+}
+
+// ---------- trava comercial de placas (regra da empresa, NÃO é dado técnico) ----------
+// Tabela configuracoes: trava_placas_pct (ex.: 160; vazio = DESLIGADA) e trava_placas_ate_kw
+// (ex.: 4). Só esconde na hora de montar o orçamento: potência das placas ÷ potência do
+// inversor. Não vale para microinversor nem para a calculadora da engenharia, que usa a ficha.
+// A IA dos franqueados aplica a mesma conta no banco (public._ia_kits).
+function pbLerTrava(linhas) {
+  const ler = (chave) => {
+    const v = String((linhas || []).find((l) => l.chave === chave)?.valor ?? '').trim().replace(',', '.');
+    return /^\d+(\.\d+)?$/.test(v) ? Number(v) : 0;
+  };
+  const pct = ler('trava_placas_pct'), ateKw = ler('trava_placas_ate_kw');
+  return pct > 0 && ateKw > 0 ? { pct, ateKw } : null;
+}
+
+// Máximo de placas de potência w que UM inversor de kw pode levar. null = sem trava pra ele.
+function pbTravaMaxPlacas(kw, w) {
+  const t = _catalogoDistrib.trava;
+  if (!t || !(Number(kw) > 0) || !(Number(w) > 0) || Number(kw) > t.ateKw) return null;
+  return Math.floor(Number(kw) * 10 * t.pct / Number(w) + 1e-6);
+}
+
+function pbKitDentroDaTrava(kit) {
+  if (!_catalogoDistrib.trava || kit?.categoria === 'kitsMicro') return true;
+  const placas = Number(kit?.modulo_qtd), invs = Number(kit?.inversor_qtd);
+  if (!(placas > 0) || !(invs > 0)) return true;
+  const eq = (id) => _catalogoDistrib.equipamentos.find((e) => String(e.id) === String(id));
+  const inv = eq(kit.inversor_id), mod = eq(kit.modulo_id);
+  if (!inv || !mod || String(inv.ficha?.micro) === 'true') return true;
+  const max = pbTravaMaxPlacas(Number(inv.potencia_wp) / 1000, mod.potencia_wp);
+  return max === null || Math.ceil(placas / invs) <= max;
 }
 
 // ---------- linha de kits: promocionais × catálogo completo ----------
@@ -505,6 +540,7 @@ function pbKitCompativel(kit) {
   if (!pbKitDaLinha(kit)) return false;
   if (kit._semEstrutura && pbLinhaTemTelhado()) return false;
   if (!pbKitDentroDaFaixa(kit)) return false; // placas demais (ou de menos) pro inversor
+  if (!pbKitDentroDaTrava(kit)) return false; // trava comercial (configuracoes; vazia = desligada)
   const f = _pbFornecimento;
   // Kit sem distribuidora marcada vale para a distribuidora escolhida quando
   // ela oferece o módulo e o inversor dele (conferido no fim).

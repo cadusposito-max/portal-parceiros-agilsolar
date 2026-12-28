@@ -154,7 +154,16 @@ function _kmDaFase(o) {
 // de potência DC (kWp) que a distribuidora manda, convertida em placas.
 // [0, 0] = o inversor não aceita esse módulo.
 // A faixa que vem da distribuidora (distribuidora_componentes.ficha) manda, igual no cálculo do banco.
+// Por cima dela entra a trava comercial (pbTravaMaxPlacas), só quando ligada.
 function _kmFaixa(inv, mod) {
+  const f = _kmFaixaTecnica(inv, mod);
+  const max = inv && mod && inv.fase !== 'micro' && typeof pbTravaMaxPlacas === 'function' ? pbTravaMaxPlacas(inv.kw, mod.w) : null;
+  if (max === null) return f;
+  if (!f) return [0, max];
+  return max < f[0] ? [0, 0] : [f[0], Math.min(f[1], max)];
+}
+
+function _kmFaixaTecnica(inv, mod) {
   const daDist = inv?.faixaPlacas && mod ? inv.faixaPlacas[String(mod.id)] : null;
   if (Array.isArray(daDist) && daDist.length === 2 && daDist.every((v) => Number.isFinite(Number(v)))) return daDist.map(Number);
   const porPlaca = inv && mod && typeof pbFaixaPlacas === 'function' ? pbFaixaPlacas(inv.id, mod.id) : null;
